@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { type RenderResult, render } from "vitest-browser-react";
 import { learnDateLanguages } from "../dateNames";
 import "@fontsource/figtree/600.css";
 import "../../styles/tokens.css";
@@ -56,12 +56,16 @@ beforeEach(async () => {
   await page.viewport(1400, 900);
 });
 
-async function openField(words = WORDS) {
-  const screen = await render(
+function drawPage() {
+  return render(
     <EditorContext.Provider value={editor}>
       <Page index={0} info={A4} shownNumber={1} />
     </EditorContext.Provider>,
   );
+}
+
+async function openField(words = WORDS) {
+  const screen = await drawPage();
   const mark = screen.getByRole("button", { name: words });
   await expect.element(mark).toBeInTheDocument();
   mark.element().focus();
@@ -71,7 +75,7 @@ async function openField(words = WORDS) {
   return { screen, field };
 }
 
-function reasonIn(screen: Awaited<ReturnType<typeof render>>): HTMLElement | null {
+function reasonIn(screen: RenderResult): HTMLElement | null {
   const under = screen.getByRole("grid").element().nextElementSibling;
   return under?.querySelector<HTMLElement>("[data-shown]") ?? null;
 }
@@ -225,11 +229,7 @@ describe("the control's key", () => {
       aDoc({ spans: [due, amount], fonts: [aFont("Times-Roman", { glyphs })] }),
       2,
     );
-    const screen = await render(
-      <EditorContext.Provider value={editor}>
-        <Page index={0} info={A4} shownNumber={1} />
-      </EditorContext.Provider>,
-    );
+    const screen = await drawPage();
     // Opened by a press, as a mouse does: after a key, React Aria shows no tooltip on hover.
     await screen.getByRole("button", { name: words }).click();
     await screen.getByRole("button", { name: "Amount" }).hover();
@@ -262,11 +262,7 @@ describe("an amount in the field", () => {
   }
 
   async function clickDate() {
-    const screen = await render(
-      <EditorContext.Provider value={editor}>
-        <Page index={0} info={A4} shownNumber={1} />
-      </EditorContext.Provider>,
-    );
+    const screen = await drawPage();
     const mark = screen.getByRole("button", { name: BOTH });
     await expect.element(mark).toBeInTheDocument();
     const { width, height } = mark.element().getBoundingClientRect();
