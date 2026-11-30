@@ -71,9 +71,6 @@ class FontRecords:
             if first is None or last is None:
                 return None
             return range(max(first, 0), min(last, _ONE_BYTE_CODES - 1) + 1)
-        value_type, _value = self.doc.xref_get_key(font_object, "DescendantFonts")
-        if value_type == PDF_NULL:
-            return None
         # `/W` lists CIDs: only by Identity is a code its CID, so its letter can be read.
         if self._entry(font_object, "Encoding") not in _IDENTITY_ENCODINGS:
             return None
