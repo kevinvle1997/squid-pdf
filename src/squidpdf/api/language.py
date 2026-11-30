@@ -39,10 +39,6 @@ def _quality_of(weight: str) -> float:
     written = next((value for name, _, value in params if name.strip().lower() == "q"), None)
     if written is None:
         return 1.0
-    return _quality_written_as(written)
-
-
-def _quality_written_as(written: str) -> float:
     try:
         quality = float(written)
     except ValueError:
