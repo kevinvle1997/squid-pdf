@@ -38,12 +38,8 @@ export function splitAtCaret(editor: Editor, field: EventTarget | null): void {
   const input = field instanceof HTMLInputElement ? field : null;
   const at = input === null ? selectionIn(field)?.[0] : input.selectionStart;
   if (at == null) return;
-  let caret: number | null = null;
   // Drawn before it returns, so a field that stays has its new words for the caret to go in.
-  flushSync(() => {
-    caret = splitOrJoin(editor, at);
-  });
-  const to = caret as number | null;
+  const to = flushSync(() => splitOrJoin(editor, at));
   // One put in its place sets its own caret as it takes focus.
   if (to === null || !field.isConnected) return;
   if (input === null) selectIn(field, to, to);
