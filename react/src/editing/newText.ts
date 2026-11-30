@@ -226,6 +226,10 @@ export function keptNewTexts(reading: Reading): NewTextReading[] {
   return [...reading.pages].flatMap(([page, edits]) => (reading.deleted.has(page) ? [] : edits.newTexts));
 }
 
+export function keptNewText(reading: Reading, newTextId: number): NewTextReading | undefined {
+  return keptNewTexts(reading).find((text) => text.newTextId === newTextId);
+}
+
 export function focusAfterNewText(
   { layout, reading }: { layout: Pick<Layout, "pages">; reading: Pick<Reading, "order"> },
   { page, origin: [x, y] }: Pick<Insert, "page" | "origin">,
@@ -303,7 +307,7 @@ export function openNewTextOnBarePage(editor: Editor, page: number): void {
 
 export function openNewTextAgain(editor: Editor, newTextId: number): void {
   const { reading, layout, shippedFaces } = editor.store.get();
-  const text = keptNewTexts(reading).find((insert) => insert.newTextId === newTextId);
+  const text = keptNewText(reading, newTextId);
   if (text === undefined) return;
   const { page, origin, font_object: fontObject = null, size, color = BLACK } = text.edit;
   const font = fontNameOf(text.edit);
@@ -337,7 +341,7 @@ export function moveNewText(
   { by: [dx, dy], nudge, widthPt }: { by: PagePoint; nudge: boolean; widthPt: number },
 ): void {
   const { reading, doc, nudged } = editor.store.get();
-  const text = keptNewTexts(reading).find((insert) => insert.newTextId === newTextId);
+  const text = keptNewText(reading, newTextId);
   const info = text === undefined ? undefined : doc.pages[text.edit.page];
   if (text === undefined || info === undefined) return;
   const [x, y] = text.edit.origin;
@@ -368,7 +372,7 @@ export function keptOnPage(
 
 export function takeOutNewText(editor: Editor, newTextId: number): void {
   const { history, reading, layout, doc } = editor.store.get();
-  const text = keptNewTexts(reading).find((insert) => insert.newTextId === newTextId);
+  const text = keptNewText(reading, newTextId);
   if (text === undefined) return;
   const focusTo = focusAfterNewText({ layout, reading }, text.edit);
   change(

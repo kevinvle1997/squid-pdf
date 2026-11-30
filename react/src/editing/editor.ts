@@ -21,7 +21,7 @@ import {
 import type { FailedImage } from "./images";
 import { type Line, linesBySpan } from "./lines";
 import { type Mismatches, type MismatchPlace, mismatchesOf, placeOf } from "./mismatches";
-import { focusAfterNewText, keptNewTexts, newTextPlaceOf } from "./newText";
+import { focusAfterNewText, keptNewText, keptNewTexts, newTextPlaceOf } from "./newText";
 import {
   heardIn,
   NO_NOTICES,
@@ -466,10 +466,10 @@ function newTextStepped(
   { step, entry, key, on }: { step: Step; entry: Entry; key: "back_to" | "changed_to"; on: PressedOn },
 ): void {
   const { history, reading: before } = editor.store.get();
-  const newTextId = newTextIdsOf([...entriesOf(history), ...step]).get(entry.id);
-  const had = keptNewTexts(before).find((text) => text.newTextId === newTextId)?.edit.text ?? "";
+  const newTextId = newTextIdsOf([...entriesOf(history), ...step]).get(entry.id) ?? entry.id;
+  const had = keptNewText(before, newTextId)?.edit.text ?? "";
   change(editor, action, ({ reading, layout, doc }) => {
-    const now = keptNewTexts(reading).find((text) => text.newTextId === newTextId);
+    const now = keptNewText(reading, newTextId);
     if (now !== undefined) {
       const markShown = on.marginNote && editor.near.has(now.edit.page);
       return {
