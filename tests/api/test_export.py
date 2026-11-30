@@ -2456,6 +2456,17 @@ def test_the_words_a_redaction_takes_are_its_own_whole_wherever_the_file_has_the
     assert_equal(_info(saved, "Title"), title, "the title")
 
 
+def test_a_span_of_only_a_space_redacted_is_refused_at_once(mine):
+    # The space is red, so it's a span of its own; the title ends in a mark, as no word does.
+    line = "BT /F 12 Tf 72 100 Td (Total) Tj 1 0 0 rg ( ) Tj 0 g (due) Tj ET"
+    doc = upload(mine, drawn_page(line, title="Total due.")).json()
+    space = next(span for span in doc["spans"] if span["text"] == " ")
+
+    response = _export(mine, doc, [_redact(space)])
+
+    assert_problem(response, "redaction_failed", 422)
+
+
 def test_a_link_over_the_line_goes_when_it_holds_the_words_redacted(mine):
     line = "BT /F 12 Tf 72 100 Td (Mail jane@acme.com now) Tj ET"
     doc = upload(mine, drawn_page(line, link=("mailto:jane@acme.com", "Mail"))).json()
