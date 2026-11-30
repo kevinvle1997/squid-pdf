@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import "../styles/tokens.css";
-import { colorOf } from "../testing";
+import { colorOf } from "../browserTesting";
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
 import { Warn } from "./Warn";

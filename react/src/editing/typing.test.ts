@@ -12,6 +12,7 @@ import {
   PSEUDO_SENTENCES,
   SENTENCES,
 } from "../fixtures";
+import { typeAndKeep } from "../testing";
 import { change, createEditor, type Editor, undo } from "./editor";
 import { changeAll, openFind, typeQuery, typeReplacement } from "./find";
 import { caretRunValueIn, lineValueIn } from "./formattedValues";
@@ -60,12 +61,6 @@ beforeEach(() => {
     .mockReturnValue(new Promise<Render>(() => undefined));
   editor = createEditor(FILE, DOC, 2);
 });
-
-const typed = (spanId: string, text: string) => {
-  edit(editor, spanId, null);
-  typeInto(editor, text);
-  finish(editor, true);
-};
 
 describe("an edit", () => {
   test("as its field takes focus, what an edit there warns of is heard, until its font's warning is muted", () => {
@@ -213,7 +208,7 @@ describe("an edit", () => {
   });
 
   test("a pasted tab or line separator becomes a space, and a bidi control is dropped, since the server refuses new text with one", () => {
-    typed("own", "\u202A+1 555\t0100\u202C Invoices are\u2028due\u2029by\u0085May");
+    typeAndKeep(editor, "own", "\u202A+1 555\t0100\u202C Invoices are\u2028due\u2029by\u0085May");
     expect(editor.store.get().reading.spans.get("own")?.text).toBe("+1 555 0100 Invoices are due by May");
   });
 
@@ -255,8 +250,8 @@ describe("an edit", () => {
     edit(editor, "own", null);
     typeInto(editor, "now");
     finish(editor, false);
-    typed("own", "was own");
-    typed("own", "   ");
+    typeAndKeep(editor, "own", "was own");
+    typeAndKeep(editor, "own", "   ");
     expect(editor.store.get().history.done).toEqual([]);
   });
 
@@ -288,7 +283,7 @@ describe("a signed document", () => {
   test("the first edit's field hears that a change breaks the signature; once an edit is in, no more, until it's undone", () => {
     editor = createEditor(FILE, SIGNED, 2);
     expect(heardOnFocus()).toBe(SENTENCES.edit_breaks_signature);
-    typed("signed", "is signed");
+    typeAndKeep(editor, "signed", "is signed");
     expect(heardOnFocus()).not.toContain(SENTENCES.edit_breaks_signature);
     undo(editor);
     expect(heardOnFocus()).toBe(SENTENCES.edit_breaks_signature);

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import "../styles/tokens.css";
-import { colorOf } from "../testing";
+import { colorOf } from "../browserTesting";
 import { Warn } from "./Warn";
 
 test("a warning is in --warn and bold, so it never reads as decoration", async () => {

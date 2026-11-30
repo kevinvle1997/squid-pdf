@@ -7,6 +7,7 @@ import "../../styles/tokens.css";
 import "../../styles/base.css";
 import { ProblemError, pageImage, pageUrl, putFont, renderStrips } from "../../api/client";
 import type { Document, ImageInfo, PageInfo, Render } from "../../api/types";
+import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapAt } from "../../browserTesting";
 import {
   A4,
   aBoldSentence,
@@ -21,7 +22,7 @@ import {
   halfWideGlyphs,
   SENTENCES,
 } from "../../fixtures";
-import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapAt } from "../../testing";
+import { typeAndKeep } from "../../testing";
 import { NOTE_CLOSE_DELAY_MS, NOTE_DELAY_MS, PX_PER_PT } from "../constants";
 import { learnDateLanguages } from "../dateNames";
 import { createEditor, type Editor, undo } from "../editor";
@@ -152,12 +153,6 @@ async function changeSpan(screen: RenderResult, text: string) {
   await editSpan(screen);
   await screen.getByRole("textbox").fill(text);
   await userEvent.keyboard("{Enter}");
-}
-
-function typeAndKeep(text: string, spanId = span.id) {
-  edit(editor, spanId, null);
-  typeInto(editor, text);
-  finish(editor, true);
 }
 
 async function pressBareSlip(within: Element, pointer: "mouse" | "finger") {
@@ -785,7 +780,7 @@ describe("a page", () => {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>((resolve) => (land = resolve)));
     const screen = await draw(1);
     await drawnMark(screen, "was there");
-    typeAndKeep("is here");
+    typeAndKeep(editor, span.id, "is here");
     await imageLoadedOn(screen, 1);
     await settled();
     const before = drawn.margins;
@@ -800,12 +795,12 @@ describe("a page", () => {
     const screen = await draw();
     await drawnMark(screen);
     const settles = () => screen.container.querySelectorAll<HTMLElement>("[data-settle]");
-    typeAndKeep("is here");
+    typeAndKeep(editor, span.id, "is here");
     land(aReply({ fits: { [span.id]: aFit({ delta_pt: -10, missing: ["h"] }) } }));
     await expect.poll(() => settles().length).toBe(1);
     expect(getComputedStyle(settles()[0] as HTMLElement).animationDuration).toBe("0.4s");
 
-    typeAndKeep("as here");
+    typeAndKeep(editor, span.id, "as here");
     land(aReply({ fits: { [span.id]: aFit({ delta_pt: -5 }) } }));
     await expect.poll(() => editor.store.get().drawn.fits.get(0)?.[span.id]?.delta_pt).toBe(-5);
     expect(settles()).toHaveLength(0);
@@ -815,7 +810,7 @@ describe("a page", () => {
     vi.mocked(renderStrips).mockResolvedValue(aReply({ fits: { [span.id]: aFit({ delta_pt: 40 }) } }));
     const screen = await draw();
     await drawnMark(screen);
-    typeAndKeep("was here and more");
+    typeAndKeep(editor, span.id, "was here and more");
     const mark = screen.getByRole("button", { name: "was here and more" });
     await expect.poll(() => Number.parseFloat(mark.element().style.width)).toBeCloseTo((120 / A4.width) * 100);
   });
@@ -823,7 +818,7 @@ describe("a page", () => {
   test("a preview sets its words on the span's own line, so they don't move when the render lands", async () => {
     const screen = await draw();
     await drawnMark(screen);
-    typeAndKeep("is here");
+    typeAndKeep(editor, span.id, "is here");
     const preview = () => screen.container.querySelector<HTMLElement>("[data-preview]");
     await expect.poll(() => preview()?.textContent).toBe("is here");
     const style = getComputedStyle(preview() as HTMLElement);
@@ -835,7 +830,7 @@ describe("a page", () => {
     vi.mocked(renderStrips).mockResolvedValue(aReply({ fits: { [span.id]: aFit({ missing: ["h"], message }) } }));
     const screen = await draw();
     await drawnMark(screen);
-    typeAndKeep("is here");
+    typeAndKeep(editor, span.id, "is here");
     const mark = screen.getByRole("button", { name: "is here" });
     await expect.poll(() => editor.store.get().drawn.fits.get(0)?.[span.id]?.missing).toEqual(["h"]);
     const changed = getComputedStyle(mark.element(), "::after");
@@ -861,7 +856,7 @@ describe("a page", () => {
     vi.mocked(renderStrips).mockResolvedValue(aReply({ fits: { [span.id]: aFit({ delta_pt: 30 }) } }));
     const screen = await draw();
     await drawnMark(screen);
-    typeAndKeep("was here and more");
+    typeAndKeep(editor, span.id, "was here and more");
     await expect.poll(() => editor.store.get().drawn.fits.get(0)?.[span.id]?.delta_pt).toBe(30);
     openFind(editor);
     typeQuery(editor, "more");
@@ -882,7 +877,7 @@ describe("a page", () => {
       const screen = await draw();
       await expect.element(screen.getByRole("button", { name: WORDS }).first()).toBeInTheDocument();
       for (const id of [span.id, other.id]) {
-        typeAndKeep("is here", id);
+        typeAndKeep(editor, id, "is here");
       }
       await expect.poll(() => screen.container.querySelectorAll("img[data-strip]").length).toBe(images.length);
       vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
@@ -1692,7 +1687,7 @@ describe("a page", () => {
     const screen = await draw();
     await drawnMark(screen, "was below");
     for (const id of ["above", "below"]) {
-      typeAndKeep(`is ${id}`, id);
+      typeAndKeep(editor, id, `is ${id}`);
     }
     const lower = screen.getByRole("button", { name: "Undo: “is below” goes back to “was below”" });
     await expect.element(lower).toBeVisible();

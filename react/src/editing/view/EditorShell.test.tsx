@@ -6,6 +6,7 @@ import "../../styles/base.css";
 import SOME_FONT from "../../../../src/squidpdf/fonts/LiberationSans-Regular.ttf?url";
 import { exportPdf, fontList, ProblemError, putFont, renderStrips, stillThere, upload } from "../../api/client";
 import type { Document, Render, Sentences } from "../../api/types";
+import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapAt } from "../../browserTesting";
 import { type PersistedWork, persistFile, persistState } from "../../documents/localPersistence";
 import {
   A4,
@@ -24,7 +25,6 @@ import {
   halfWideGlyphs,
   SENTENCES,
 } from "../../fixtures";
-import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapAt } from "../../testing";
 import { EXPORT_INTENT_MS, LINE_BELOW_EM, NEW_TEXT_DESCENT_EM, NOTE_CLOSE_DELAY_MS } from "../constants";
 import { learnDateLanguages } from "../dateNames";
 import { EMPTY_HISTORY, historyReducer } from "../history";
