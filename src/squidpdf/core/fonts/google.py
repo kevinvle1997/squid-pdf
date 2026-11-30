@@ -26,7 +26,6 @@ from squidpdf.core.fonts.google_files import GoogleFile, google_file
 from squidpdf.core.fonts.names import strip_subset
 from squidpdf.core.fonts.pool import FontCopy, Lent, lent_widths
 from squidpdf.core.pdf.driver import DriverError, PdfDriver
-from squidpdf.core.types import PageFont
 
 _log = LogController.for_module(__name__)
 
@@ -83,13 +82,10 @@ class GoogleFontController:
     fonts: dict[str, EmbeddedFont | FontUnusable] = field(default_factory=dict, repr=False)
 
     def copy_of(self, own: FontCopy) -> FontCopy:
-        file = self._file_for(own.font)
+        file = google_file(own.font.name, self.driver.font_descriptor(own.font.font_object))
         embedded = recalled(self.fonts, file.source, partial(self._open, file))
         lent = Lent(file.source, strip_subset(own.font.name))
         return FontCopy(own.font, embedded, lent_widths(embedded), lent)
-
-    def _file_for(self, font: PageFont) -> GoogleFile:
-        return google_file(font.name, self.driver.font_descriptor(font.font_object))
 
     def _open(self, file: GoogleFile) -> EmbeddedFont:
         font_file = self.fetch(file)
