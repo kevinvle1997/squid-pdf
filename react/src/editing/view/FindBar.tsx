@@ -3,6 +3,7 @@ import { Input, Label, TextField } from "react-aria-components";
 import type { Sentences } from "../../api/types";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
+import { Icon } from "../../ui/Icon";
 import { Shortcut } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
 import { onEscape } from "../commands";
@@ -133,19 +134,9 @@ function FindFields() {
 
 function Chevron({ up = false }: { up?: boolean }) {
   return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
+    <Icon width={14}>
       <path d={up ? "M3.5 8.75 7 5.25l3.5 3.5" : "M3.5 5.25 7 8.75l3.5-3.5"} />
-    </svg>
+    </Icon>
   );
 }
 

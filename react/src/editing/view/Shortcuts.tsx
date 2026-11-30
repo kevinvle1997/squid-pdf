@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { coarsePointer, onPointerChange } from "../../ui/pointer";
 import { Shortcut } from "../../ui/Tooltip";
 import { BELOW_BAR_PX } from "../constants";
@@ -63,19 +64,9 @@ export function Shortcuts() {
 
 function KeyboardMark() {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
+    <Icon width={16}>
       <rect x="1.5" y="4" width="13" height="8.5" rx="1.5" />
       <path d="M4 6.75h.01M6.67 6.75h.01M9.33 6.75h.01M12 6.75h.01M4 9.5h.01M12 9.5h.01M6.5 9.75h3" />
-    </svg>
+    </Icon>
   );
 }
