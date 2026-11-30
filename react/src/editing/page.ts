@@ -12,7 +12,7 @@ import {
 } from "./editor";
 import type { FailedImage } from "./images";
 import type { Match } from "./matching";
-import { keptNewTexts, type NewTextDraft, type PagePoint } from "./newText";
+import { keptNewText, type NewTextDraft, type PagePoint } from "./newText";
 import type { PreviewDisagreement } from "./previewDisagreements";
 import type { NewTextReading, PageEdits } from "./project";
 import type { PageFits, PageNewTextFits, PageRedactions, Strip } from "./render";
@@ -96,8 +96,7 @@ function newTextDraftOn(state: EditorState, index: number): NewTextDraft | null 
 function focusNewTextOn(state: EditorState, index: number): FocusNewText | null {
   const sent = state.focusTo !== null && "newTextId" in state.focusTo ? state.focusTo : null;
   if (sent === null) return null;
-  const text = keptNewTexts(state.reading).find((each) => each.newTextId === sent.newTextId);
-  return text?.edit.page === index ? sent : null;
+  return keptNewText(state.reading, sent.newTextId)?.edit.page === index ? sent : null;
 }
 
 export function neverEdited(state: Pick<EditorState, "history">): boolean {
