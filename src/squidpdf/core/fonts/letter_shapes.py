@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from itertools import pairwise
 from typing import Any
 
 from fontTools.pens.basePen import decomposeQuadraticSegment, decomposeSuperBezierSegment
@@ -92,7 +93,7 @@ def _curves_of(command: str, points: tuple[_Point, ...]) -> list[tuple[_Point, .
 def _flattened(controls: tuple[_Point, ...]) -> list[_Edge]:
     along = [_point_on(controls, step / _CURVE_STEPS) for step in range(1, _CURVE_STEPS + 1)]
     points = [controls[0], *along]
-    return list(zip(points, points[1:], strict=False))
+    return list(pairwise(points))
 
 
 def _has_foot(edges: list[_Edge]) -> bool:
@@ -119,6 +120,6 @@ def _point_on(controls: tuple[_Point, ...], t: float) -> _Point:
     while len(controls) > 1:
         controls = tuple(
             ((1 - t) * a[0] + t * b[0], (1 - t) * a[1] + t * b[1])
-            for a, b in zip(controls, controls[1:], strict=False)
+            for a, b in pairwise(controls)
         )
     return controls[0]

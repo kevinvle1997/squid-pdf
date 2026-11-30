@@ -78,8 +78,7 @@ class Coverage:
         return tuple(ch for ch in previewed if self.covers(ch))
 
     def missing(self, text: str) -> list[str]:
-        unique = dict.fromkeys(text)
-        return [ch for ch in unique if not self.covers(ch)]
+        return [ch for ch in dict.fromkeys(text) if not self.covers(ch)]
 
 
 def coverage_of(
