@@ -4,7 +4,7 @@ from collections.abc import Iterator
 
 import pymupdf
 
-from squidpdf.core.pdf.lowlevel.objects import items_of, resources_of, values_of
+from squidpdf.core.pdf.lowlevel.objects import has_subtype, items_of, resources_of, values_of
 
 type _Drawing = tuple[pymupdf.mupdf.PdfObj, pymupdf.mupdf.PdfObj]
 
@@ -48,8 +48,7 @@ def _drawn_by(resources: pymupdf.mupdf.PdfObj) -> Iterator[_Drawing]:
 def _forms_in(resources: pymupdf.mupdf.PdfObj) -> Iterator[_Drawing]:
     mu = pymupdf.mupdf
     for xobject in values_of(mu.pdf_dict_get(resources, mu.PDF_ENUM_NAME_XObject)):
-        subtype = mu.pdf_dict_get(xobject, mu.PDF_ENUM_NAME_Subtype)
-        if mu.pdf_name_eq(subtype, mu.PDF_ENUM_NAME_Form):
+        if has_subtype(xobject, mu.PDF_ENUM_NAME_Form):
             yield xobject, resources_of(xobject)
 
 
@@ -72,7 +71,6 @@ def _soft_masks_in(resources: pymupdf.mupdf.PdfObj) -> Iterator[_Drawing]:
 def _type3_letters_in(resources: pymupdf.mupdf.PdfObj) -> Iterator[_Drawing]:
     mu = pymupdf.mupdf
     for font in values_of(mu.pdf_dict_get(resources, mu.PDF_ENUM_NAME_Font)):
-        subtype = mu.pdf_dict_get(font, mu.PDF_ENUM_NAME_Subtype)
-        if mu.pdf_name_eq(subtype, mu.PDF_ENUM_NAME_Type3):
+        if has_subtype(font, mu.PDF_ENUM_NAME_Type3):
             letters = mu.pdf_dict_get(font, mu.PDF_ENUM_NAME_CharProcs)
             yield from ((letter, resources_of(font)) for letter in values_of(letters))
