@@ -1,18 +1,8 @@
-import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { open } from "./open";
 import { test } from "./policy";
 
-const SAMPLE = fileURLToPath(new URL("../../fixtures/sample.pdf", import.meta.url));
 const DATED = "This agreement is made on 14 March 2026 between";
-
-async function open(page: Page) {
-  await page.goto("/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose a PDF" }).click();
-  await (await chooser).setFiles(SAMPLE);
-  await expect(page.getByRole("region", { name: "Page 1" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Export/ })).toBeVisible();
-}
 
 test.describe("on a touch screen", () => {
   // Not a device's descriptor, which would pin the browser too.

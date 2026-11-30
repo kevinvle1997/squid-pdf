@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type CDPSession, expect, type Page } from "@playwright/test";
+import { open } from "./open";
 import { test } from "./policy";
 
 const LINE = "This agreement is made on 14 March 2026 between";
@@ -230,10 +231,7 @@ async function openContract(page: Page) {
   execFileSync("uv", ["run", "squidpdf", "fixture", pdf, "--pages", String(PAGES)], { cwd: REPO });
 
   await page.addInitScript(instrument);
-  await page.goto("/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose a PDF" }).click();
-  await (await chooser).setFiles(pdf);
+  await open(page, pdf);
   await expect(page.getByRole("button", { name: LINE })).toBeVisible();
   await page.waitForLoadState("networkidle");
   const marks = await page.locator("main button").count();
