@@ -28,6 +28,7 @@ import { SignInScreen } from "./accounts/view/SignInScreen";
 import { forgetOrSayWhy, type Persisted, type PersistedWork, persistedDocument } from "./documents/localPersistence";
 import { type Landing, type Opened, openFile, type SignInFirst } from "./documents/open";
 import { Drop } from "./documents/view/Drop";
+import { askForFirstPages } from "./editing/view/pageImages";
 import { isTermsPath, type TermsAnswer, termsAnswer, termsHrefOf } from "./terms/terms";
 import { TermsScreen } from "./terms/view/TermsScreen";
 import { Button } from "./ui/Button";
@@ -149,6 +150,7 @@ function Screens() {
     const opening = await openFile(file, (sent, total) =>
       setScreen((now) => (now.kind === "opening" ? { ...now, sent, total } : now)),
     );
+    if (opening.kind === "open") askForFirstPages(opening.opened.doc);
     setScreen(opening);
     if (documentsLeft(account) === null) return;
     const asked = await accountAnswer();
