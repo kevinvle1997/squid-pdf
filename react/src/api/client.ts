@@ -46,7 +46,7 @@ async function problemOf(response: Response): Promise<Problem> {
   return { ...UNREACHABLE, status: response.status };
 }
 
-async function send(url: string, init: RequestInit): Promise<Response> {
+async function send(url: string, init: RequestInit = {}): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(url, init);
@@ -56,6 +56,11 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   }
   if (!response.ok) throw new ProblemError(await problemOf(response));
   return response;
+}
+
+async function jsonFrom<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(url, init);
+  return (await response.json()) as T;
 }
 
 /** XMLHttpRequest, not fetch: only it reports bytes sent. */
@@ -77,13 +82,12 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
 }
 
 export async function documentOf(docId: string): Promise<Document> {
-  const response = await send(`/api/documents/${docId}`, { method: "GET" });
-  return (await response.json()) as Document;
+  return jsonFrom(`/api/documents/${docId}`);
 }
 
 export async function stillThere(docId: string): Promise<boolean> {
   try {
-    await send(`/api/documents/${docId}`, { method: "GET" });
+    await send(`/api/documents/${docId}`);
     return true;
   } catch (error) {
     return !isGone(error);
@@ -91,58 +95,43 @@ export async function stillThere(docId: string): Promise<boolean> {
 }
 
 export async function putFont(docId: string, fontName: string, file: Blob): Promise<Document> {
-  const response = await send(`/api/documents/${docId}/fonts/${encodeURIComponent(fontName)}`, {
-    method: "PUT",
-    body: file,
-  });
-  return (await response.json()) as Document;
+  return jsonFrom(`/api/documents/${docId}/fonts/${encodeURIComponent(fontName)}`, { method: "PUT", body: file });
 }
 
 export async function deleteFont(docId: string, fontName: string): Promise<Document> {
-  const response = await send(`/api/documents/${docId}/fonts/${encodeURIComponent(fontName)}`, {
-    method: "DELETE",
-  });
-  return (await response.json()) as Document;
+  return jsonFrom(`/api/documents/${docId}/fonts/${encodeURIComponent(fontName)}`, { method: "DELETE" });
 }
 
 export async function fontList(build: string): Promise<FontList> {
-  const response = await send(`/api/fonts?${new URLSearchParams({ build })}`, { method: "GET" });
-  return (await response.json()) as FontList;
+  return jsonFrom(`/api/fonts?${new URLSearchParams({ build })}`);
 }
 
 export async function terms(): Promise<Terms | null> {
-  const response = await send("/api/terms", { method: "GET" });
-  return (await response.json()) as Terms | null;
+  return jsonFrom("/api/terms");
 }
 
 export async function account(): Promise<AccountState> {
-  const response = await send("/api/account", { method: "GET" });
-  return (await response.json()) as AccountState;
+  return jsonFrom("/api/account");
 }
 
 export async function askForLink(email: string): Promise<LinkSent> {
-  const response = await send("/api/account/link", json({ email }));
-  return (await response.json()) as LinkSent;
+  return jsonFrom("/api/account/link", json({ email }));
 }
 
 export async function signIn(token: string): Promise<AccountState> {
-  const response = await send("/api/account/sign-in", json({ token }));
-  return (await response.json()) as AccountState;
+  return jsonFrom("/api/account/sign-in", json({ token }));
 }
 
 export async function signOut(): Promise<AccountState> {
-  const response = await send("/api/account/sign-out", { method: "POST" });
-  return (await response.json()) as AccountState;
+  return jsonFrom("/api/account/sign-out", { method: "POST" });
 }
 
 export async function checkout(): Promise<PaymentPage> {
-  const response = await send("/api/account/checkout", { method: "POST" });
-  return (await response.json()) as PaymentPage;
+  return jsonFrom("/api/account/checkout", { method: "POST" });
 }
 
 export async function billingPortal(): Promise<PaymentPage> {
-  const response = await send("/api/account/billing-portal", { method: "POST" });
-  return (await response.json()) as PaymentPage;
+  return jsonFrom("/api/account/billing-portal", { method: "POST" });
 }
 
 function json(body: object): RequestInit {
@@ -157,17 +146,11 @@ export function pageUrl(doc: Document, page: number, scale: number): string {
 
 /** Asked again only to learn why it failed. */
 export async function pageImage(doc: Document, page: number, scale: number): Promise<void> {
-  await send(pageUrl(doc, page, scale), { method: "GET" });
+  await send(pageUrl(doc, page, scale));
 }
 
 export async function renderStrips(docId: string, body: RenderBody, signal: AbortSignal): Promise<Render> {
-  const response = await send(`/api/documents/${docId}/render`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  return (await response.json()) as Render;
+  return jsonFrom(`/api/documents/${docId}/render`, { ...json(body), signal });
 }
 
 export interface Exported {
@@ -181,12 +164,7 @@ export async function exportPdf(
   edits: Edit[],
   { pages, signal }: { pages?: readonly number[]; signal?: AbortSignal } = {},
 ): Promise<Exported> {
-  const response = await send(`/api/documents/${docId}/export`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ edits, pages }),
-    signal,
-  });
+  const response = await send(`/api/documents/${docId}/export`, { ...json({ edits, pages }), signal });
   const skipped = (response.headers.get("squid-skipped-edits") ?? "")
     .split(",")
     .filter((position) => position.trim() !== "")
