@@ -9,6 +9,16 @@ from dataclasses import dataclass
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
+@dataclass(slots=True)
+class WatchedSend:
+    send: Send
+    answering: bool = False
+
+    async def __call__(self, message: Message) -> None:
+        self.answering = self.answering or message["type"] == "http.response.start"
+        await self.send(message)
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class CancelOnDisconnect:
     app: ASGIApp
@@ -18,7 +28,7 @@ class CancelOnDisconnect:
             await self.app(scope, receive, send)
             return
         body_in = asyncio.Event()
-        answering = False
+        watched_send = WatchedSend(send)
         left = False
 
         async def watched_receive() -> Message:
@@ -26,11 +36,6 @@ class CancelOnDisconnect:
             if message["type"] != "http.request" or not message.get("more_body", False):
                 body_in.set()
             return message
-
-        async def watched_send(message: Message) -> None:
-            nonlocal answering
-            answering = answering or message["type"] == "http.response.start"
-            await send(message)
 
         async def handle() -> None:
             await self.app(scope, watched_receive, watched_send)
@@ -41,7 +46,7 @@ class CancelOnDisconnect:
             nonlocal left
             await body_in.wait()
             message = await receive()
-            if message["type"] == "http.disconnect" and not answering:
+            if message["type"] == "http.disconnect" and not watched_send.answering:
                 left = True
                 handler.cancel()
 
