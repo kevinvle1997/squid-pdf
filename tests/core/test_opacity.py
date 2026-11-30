@@ -3,9 +3,9 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from squidpdf.core import LineToDraw, open_pdf
+from squidpdf.core import open_pdf
 from tests.conftest import each_span
-from tests.core.conftest import TRANSLUCENT
+from tests.core.conftest import TRANSLUCENT, redraw_and_save
 from tests.helpers import assert_equal
 
 _BYTE_MAX = 255  # MuPDF reads opacity back as 0 to 255
@@ -25,9 +25,7 @@ def test_a_redraw_keeps_the_originals_opacity(request, tmp_path, fixture, text, 
     with open_pdf(request.getfixturevalue(fixture)) as engine:
         [span] = engine.index()
         missing = engine.fit.plan_for(span, text).missing
-        engine.remove([span], then_drawn=[LineToDraw(span, text)])
-        engine.draw(span, text)
-        engine.save(out)
+        redraw_and_save(engine, span, text, to=out)
 
     assert_equal(bool(missing), substitute, f"drawn in the substitute (it lacks {missing})")
     [drawn] = list(each_span(pymupdf.open(out)[0].get_text("dict")["blocks"]))

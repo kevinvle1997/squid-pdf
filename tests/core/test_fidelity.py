@@ -16,7 +16,6 @@ from squidpdf.core import (
     APPROXIMATE_REASONS,
     Engine,
     FidelityReport,
-    LineToDraw,
     Span,
     green_rate,
     index_of,
@@ -37,7 +36,13 @@ from tests.conftest import (
     named_only,
     saved_as,
 )
-from tests.core.conftest import LIST_MARKER, MERGED_TEXTS, TABULAR_PERIOD, coded_under
+from tests.core.conftest import (
+    LIST_MARKER,
+    MERGED_TEXTS,
+    TABULAR_PERIOD,
+    coded_under,
+    redraw_and_save,
+)
 from tests.helpers import (
     assert_all,
     assert_at_most,
@@ -120,9 +125,7 @@ def test_a_font_only_named_is_redrawn_in_its_look_alike_in_its_own_style(
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(path) as engine:
         span = next(iter(engine.index()))
-        engine.remove([span], then_drawn=[LineToDraw(span, "Hello again")])
-        engine.draw(span, "Hello again")
-        engine.save(out)
+        redraw_and_save(engine, span, "Hello again", to=out)
     with open_pdf(path) as engine:
         [report] = engine.assess(engine.index())
 
@@ -165,9 +168,7 @@ def test_a_serif_its_pdf_doesnt_call_serif_is_redrawn_in_a_serif(tmp_path, keeps
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(path) as engine:
         span = next(iter(engine.index()))
-        engine.remove([span], then_drawn=[LineToDraw(span, "Zed")])
-        engine.draw(span, "Zed")
-        engine.save(out)
+        redraw_and_save(engine, span, "Zed", to=out)
 
     [drawn] = _drawn(out)
     expected = ("Zed", saved_as("Liberation Serif Regular"))
@@ -179,9 +180,7 @@ def test_an_embedded_font_nothing_can_map_through_is_a_substitute(symbolic, tmp_
     with open_pdf(symbolic) as engine:
         span = next(iter(engine.index()))
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, "ABBA")])
-        engine.draw(span, "ABBA")
-        engine.save(str(out))
+        redraw_and_save(engine, span, "ABBA", to=str(out))
 
     assert_equal(report.state, "substitute", "fidelity of a symbol-cmap span")
     assert_equal(
@@ -197,9 +196,7 @@ def test_a_font_mupdf_cannot_open_is_a_substitute_not_a_crash(corrupt, tmp_path)
     with open_pdf(corrupt) as engine:
         span = next(iter(engine.index()))
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, "ABBA")])
-        engine.draw(span, "ABBA")
-        engine.save(out)
+        redraw_and_save(engine, span, "ABBA", to=out)
 
     expected = ("substitute", words.sentence("font_unreadable"))
     assert_equal((report.state, _said(report)), expected, "fidelity, and why")
@@ -214,9 +211,7 @@ def test_a_type3_font_with_no_letter_list_is_a_substitute_in_its_own_weight_sayi
     with open_pdf(type3) as engine:
         span = next(iter(engine.index()))
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, "Hi there")])
-        engine.draw(span, "Hi there")
-        engine.save(out)
+        redraw_and_save(engine, span, "Hi there", to=out)
 
     expected = ("substitute", words.sentence("font_no_letter_list"))
     assert_equal((report.state, _said(report)), expected, "fidelity, and why")
@@ -238,9 +233,7 @@ def test_a_type3_font_is_exact_and_redraws_in_its_drawings_and_its_other_copies(
         _x, baseline = span.origin
         report = next(r for r in engine.assess(engine.index()) if r.span_id == span.id)
         missing = engine.fit.plan_for(span, yellow).missing
-        engine.remove([span], then_drawn=[LineToDraw(span, yellow)])
-        engine.draw(span, yellow)
-        engine.save(out)
+        redraw_and_save(engine, span, yellow, to=out)
 
     assert_equal((missing, report.state), ([], "exact"), "missing, and fidelity")
     saved = pymupdf.open(out)[0]
@@ -260,9 +253,7 @@ def test_a_letter_with_two_codes_is_measured_and_redrawn_in_the_one_the_line_dra
     with open_pdf(tabular_period) as engine:
         [span] = engine.index()
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, "2.1.")])
-        engine.draw(span, "2.1.")
-        engine.save(out)
+        redraw_and_save(engine, span, "2.1.", to=out)
 
     assert_equal((span.text, report.state), (LIST_MARKER, "exact"), "the marker, and fidelity")
     traced = [char for run in pymupdf.open(out)[0].get_texttrace() for char in run["chars"]]
@@ -277,9 +268,7 @@ def test_a_font_reached_only_by_code_is_exact_and_redraws_in_itself(coded, tmp_p
     with open_pdf(coded) as engine:
         span = next(iter(engine.index()))
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, "BA AB")])
-        engine.draw(span, "BA AB")
-        engine.save(out)
+        redraw_and_save(engine, span, "BA AB", to=out)
 
     assert_equal(report.state, "exact", "fidelity of a span its own font draws by code")
     [before] = _drawn(coded)
@@ -307,9 +296,7 @@ def test_a_font_whose_resource_name_has_a_space_or_a_hash_redraws_in_itself(tmp_
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(path) as engine:
         span = next(span for span in engine.index() if span.text == "ABBA")
-        engine.remove([span], then_drawn=[LineToDraw(span, "BA AB")])
-        engine.draw(span, "BA AB")
-        engine.save(out)
+        redraw_and_save(engine, span, "BA AB", to=out)
 
     lines = sorted((_text(drawn), drawn["font"]) for drawn in _drawn(out))
     assert_equal(
@@ -330,9 +317,7 @@ def test_a_letter_a_coded_font_lacks_sends_the_run_to_the_substitute(coded, tmp_
     with open_pdf(coded) as engine:
         span = next(iter(engine.index()))
         missing = engine.fit.plan_for(span, "ABCD").missing
-        engine.remove([span], then_drawn=[LineToDraw(span, "ABC")])
-        engine.draw(span, "ABC")
-        engine.save(out)
+        redraw_and_save(engine, span, "ABC", to=out)
 
     assert_equal(missing, ["C", "D"], "letters it can't draw")
     [drawn] = _drawn(out)
@@ -346,9 +331,7 @@ def test_a_type0_whose_inner_font_is_listed_apart_keeps_its_description(
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(type0_listed_apart) as engine:
         span = next(iter(engine.index()))
-        engine.remove([span], then_drawn=[LineToDraw(span, "ABC")])
-        engine.draw(span, "ABC")
-        engine.save(out)
+        redraw_and_save(engine, span, "ABC", to=out)
 
     [drawn] = _drawn(out)
     expected = ("ABC", saved_as("Liberation Serif Italic"))
@@ -361,9 +344,7 @@ def test_a_type0_whose_inner_font_points_nowhere_doesnt_stop_an_edit(
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(type0_pointing_nowhere) as engine:
         span = next(span for span in engine.index() if span.text == "ABBA")
-        engine.remove([span], then_drawn=[LineToDraw(span, "BA AB")])
-        engine.draw(span, "BA AB")
-        engine.save(out)
+        redraw_and_save(engine, span, "BA AB", to=out)
 
     lines = sorted(_text(drawn) for drawn in _drawn(out))
     assert_equal(lines, ["BA", "BA AB"], "what each line reads")
@@ -397,22 +378,12 @@ def _redraw(path: str, out: str) -> tuple[list[str], FidelityReport]:
     with open_pdf(path) as engine:
         span = _first_span(engine)
         missing = engine.fit.plan_for(span, _POOLED).missing
-        new = new_text(
-            0,
-            origin=(72, 200),
-            text=_POOLED,
-            size=span.size,
-            font=span.font,
-            font_object=span.font_object,
-        )
-        [report] = engine.assess(index_of([new]))
-        engine.remove([span], then_drawn=[LineToDraw(span, _POOLED)])
-        engine.draw(span, _POOLED)
-        engine.save(out)
+        report = _report_on_new(engine, span, _POOLED)
+        redraw_and_save(engine, span, _POOLED, to=out)
     return missing, report
 
 
-def _why_new(engine: Engine, span: Span, text: str) -> str | None:
+def _report_on_new(engine: Engine, span: Span, text: str) -> FidelityReport:
     new = new_text(
         0,
         origin=(72, 200),
@@ -422,6 +393,11 @@ def _why_new(engine: Engine, span: Span, text: str) -> str | None:
         font_object=span.font_object,
     )
     [report] = engine.assess(index_of([new]))
+    return report
+
+
+def _why_new(engine: Engine, span: Span, text: str) -> str | None:
+    report = _report_on_new(engine, span, text)
     return None if report.why is None else report.why.key
 
 
@@ -545,9 +521,7 @@ def test_letter_spaced_text_is_exact_and_a_redraw_sets_its_letters_as_far_apart(
     with open_pdf(drawn_with(str(tmp_path / "spaced.pdf"), setting="1.5 Tc")) as engine:
         [span] = engine.index()
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, "Terms of sale")])
-        engine.draw(span, "Terms of sale")
-        engine.save(out)
+        redraw_and_save(engine, span, "Terms of sale", to=out)
 
     assert_equal(report.state, "exact", "how the spaced line is judged")
     [drawn] = _drawn(out)
@@ -600,9 +574,7 @@ def test_a_line_an_export_redrew_is_still_exact_when_opened_again(pdf, tmp_path)
         index = engine.index()
         [line] = [span for span in index if span.text.startswith("Invoices")]
         typed = "Invoices are due within ten days."
-        engine.remove([line], then_drawn=[LineToDraw(line, typed)])
-        engine.draw(line, typed)
-        engine.save(out)
+        redraw_and_save(engine, line, typed, to=out)
 
     with open_pdf(out) as again:
         index = again.index()

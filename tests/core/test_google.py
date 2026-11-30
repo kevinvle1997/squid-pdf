@@ -22,7 +22,7 @@ from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
 from squidpdf.core import (
     FontSources,
-    LineToDraw,
+    Span,
     constants,
     index_of,
     new_text,
@@ -43,7 +43,7 @@ from squidpdf.core.fonts.google import (
 from squidpdf.core.fonts.google_files import GoogleFile, google_file
 from squidpdf.core.types import FontDescriptor
 from tests.conftest import POPPINS, POPPINS_TEXT, name_two_byte_font
-from tests.core.conftest import finished_font, square
+from tests.core.conftest import finished_font, redraw_and_save, square
 from tests.helpers import (
     assert_at_most,
     assert_equal,
@@ -88,17 +88,21 @@ def _missing(path: str, fetch: Fetch) -> list[str]:
         return eng.fit.plan_for(span, _WANTED).missing
 
 
+def _wanted_in(span: Span) -> Span:
+    return new_text(
+        0,
+        origin=(72, 200),
+        text=_WANTED,
+        size=span.size,
+        font=span.font,
+        font_object=span.font_object,
+    )
+
+
 def _why_substitute(path: str, fetch: Fetch) -> str | None:
     with open_pdf(path, sources=FontSources(google=fetch)) as engine:
         span = next(iter(engine.index()))
-        new = new_text(
-            0,
-            origin=(72, 200),
-            text=_WANTED,
-            size=span.size,
-            font=span.font,
-            font_object=span.font_object,
-        )
+        new = _wanted_in(span)
         [report] = engine.assess(index_of([new]))
     return None if report.why is None else report.why.key
 
@@ -141,9 +145,7 @@ def test_a_letter_no_copy_in_the_file_draws_comes_from_googles_copy_and_is_exact
         span = next(iter(engine.index()))
         missing = engine.fit.plan_for(span, _WANTED).missing
         [report] = engine.assess(engine.index())
-        engine.remove([span], then_drawn=[LineToDraw(span, _WANTED)])
-        engine.draw(span, _WANTED)
-        engine.save(out)
+        redraw_and_save(engine, span, _WANTED, to=out)
 
     assert_equal((missing, report.state), ([], "exact"), "missing, and fidelity")
     assert_equal([file.path for file in asked], ["ofl/poppins/Poppins-Regular.ttf"], "fetched")
@@ -202,14 +204,7 @@ def test_a_google_copy_found_unusable_is_remembered_by_its_reason_alone(poppins_
     unreadable, asked = _google(b"not a font")
     with open_pdf(poppins_subset, sources=FontSources(google=unreadable)) as engine:
         span = next(iter(engine.index()))
-        new = new_text(
-            0,
-            origin=(72, 200),
-            text=_WANTED,
-            size=span.size,
-            font=span.font,
-            font_object=span.font_object,
-        )
+        new = _wanted_in(span)
         engine.assess(index_of([new]))
         engine.assess(index_of([new]))
         google_copies = engine.fonts.google
