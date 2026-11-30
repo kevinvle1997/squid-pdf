@@ -39,8 +39,11 @@ export function editableValueIn(
   { dates, at, held }: { dates: DateReading | null; at: number | undefined; held: HeldValue | null },
 ): EditableValue | undefined {
   const editable = editableIn(text, { dates });
-  const under = at === undefined ? undefined : editable.find((value) => value.start <= at && at <= value.end);
-  return heldValueIn(text, { dates, held }) ?? under ?? editable[0];
+  return heldValueIn(text, { dates, held }) ?? valueUnder(editable, at) ?? editable[0];
+}
+
+function valueUnder(values: readonly EditableValue[], at: number | undefined): EditableValue | undefined {
+  return at === undefined ? undefined : values.find((value) => value.start <= at && at <= value.end);
 }
 
 export function runExtents(runs: readonly string[]): Extent[] {
@@ -63,10 +66,9 @@ export function lineValueIn(
   { dates, at, held }: { dates: DateReading | null; at: number | undefined; held: HeldValue | null },
 ): EditableValue | undefined {
   const editable = editableInRuns(runs, { dates });
-  const under = at === undefined ? undefined : editable.find((value) => value.start <= at && at <= value.end);
   const kept = heldValueIn(runs.join(""), { dates, held });
   const inARun = kept && editable.find((value) => value.kind === kept.kind && overlap(value, kept));
-  return (inARun && kept) ?? under ?? editable[0];
+  return (inARun && kept) ?? valueUnder(editable, at) ?? editable[0];
 }
 
 export function caretRunValueIn(
@@ -76,7 +78,7 @@ export function caretRunValueIn(
   const run = runExtents(runs)[runTypedInto(runs, caret)];
   if (run === undefined) return undefined;
   const inRun = editableInRuns(runs, { dates }).filter((value) => run.start <= value.start && value.end <= run.end);
-  return inRun.find((value) => value.start <= caret && caret <= value.end) ?? inRun[0];
+  return valueUnder(inRun, caret) ?? inRun[0];
 }
 
 export function heldValueIn(
