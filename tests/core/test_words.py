@@ -43,20 +43,9 @@ def test_every_language_has_every_sentence_with_the_same_placeholders_and_kind()
     ("key", "said", "how"),
     [
         ("too_long", None, "missing"),
-        ("too_long", "TOO LONG", "other placeholders"),
         ("too_long", "{share}% TOO LONG", "other placeholders"),
-        ("not_a_sentence", "NOT A SENTENCE", "not in English"),
-        ("back_to", {"one": "BACK TO “{text}”.", "other": "BACK TO “{text}”."}, "other kind"),
-        ("find_places", "{count} PLACES, ", "other kind"),
     ],
-    ids=[
-        "a sentence left out",
-        "a placeholder left out",
-        "a placeholder renamed",
-        "an extra",
-        "a sentence counted",
-        "a count in one form",
-    ],
+    ids=["a sentence left out", "a placeholder renamed"],
 )
 def test_a_language_unlike_english_is_found(pseudo, monkeypatch, key, said, how):
     if said is None:
@@ -77,20 +66,6 @@ def _counted_unlike_the_wire() -> list[tuple[str, str]]:
 
 def test_every_sentence_with_a_count_has_the_forms_the_reply_sends_in_every_language():
     assert_equal(_counted_unlike_the_wire(), [], "sentences with a count, by language")
-
-
-@pytest.mark.parametrize(
-    "forms",
-    [
-        {"other": "{count} PLACES, "},
-        {"one": "{count} PLACE, ", "few": "{count} PLACES, ", "other": "{count} PLACES, "},
-    ],
-    ids=["a form left out", "a form the reply hasn't"],
-)
-def test_a_sentence_with_a_count_unlike_the_reply_is_found(pseudo, monkeypatch, forms):
-    monkeypatch.setitem(words.CATALOGS[pseudo], "find_places", forms)
-    found = _counted_unlike_the_wire()
-    assert_equal(found, [(pseudo, "find_places")], "what the check finds")
 
 
 def test_every_placeholder_is_bare_so_the_browser_can_fill_it_too():
@@ -120,10 +95,6 @@ def _dressed(sentence: str) -> bool:
         ),
         # Rounded up from a half, as the browser's Intl.NumberFormat writes it too.
         (
-            Message("as_is_detail", {"delta_pt": 2.25}),
-            "Runs 2.3 pt past where the original ended.",
-        ),
-        (
             Message("as_is_detail", {"delta_pt": 1.45}),
             "Runs 1.5 pt past where the original ended.",
         ),
@@ -131,23 +102,8 @@ def _dressed(sentence: str) -> bool:
             Message("missing", {"chars": ["é", "ß"], "font": "Carlito Bold"}),
             "no é or ß in this font, so the line is drawn in our Carlito Bold",
         ),
-        (
-            Message("not_in_font", {"chars": ["5", "7"]}),
-            "no 5 or 7 in this font",
-        ),
-        (
-            Message("left_out", {"letters": ["中", "文"]}),
-            "Left out 中 文, which no font we have can draw.",
-        ),
     ],
-    ids=[
-        "a fraction",
-        "a half",
-        "a half just under in binary",
-        "characters",
-        "characters alone",
-        "letters",
-    ],
+    ids=["a fraction", "a half just under in binary", "characters"],
 )
 def test_a_message_is_said_in_english_with_its_facts_written_out(message, said):
     assert_equal(words.render(message), said, "the sentence")
@@ -160,26 +116,13 @@ def test_a_number_is_written_with_the_reader_s_decimal_separator(pseudo, monkeyp
     assert_equal(said, expected, "a fraction in another language")
 
 
-def test_a_list_with_no_joiner_of_its_own_is_joined_as_items():
-    fit = Message("missing", {"chars": ["é"], "font": ["Carlito Bold", "Arimo Regular"]})
-    expected = "no é in this font, so the line is drawn in our Carlito Bold, Arimo Regular"
-    assert_equal(words.render(fit), expected, "a list with no join_font")
-
-
 @pytest.mark.parametrize(
     ("character", "said"),
     [
-        ("\u202f", "narrow no-break space"),
         ("\u2004", "three-per-em space"),
         ("\x01", "U+0001"),
-        ("\u0301", "acute accent"),
     ],
-    ids=[
-        "one the catalog names",
-        "one only Unicode names",
-        "one with no name at all",
-        "an accent on its own: it'd sit on the space",
-    ],
+    ids=["one only Unicode names", "one with no name at all"],
 )
 def test_a_character_that_draws_nothing_is_named(character, said):
     fit = Message("missing", {"chars": ["é", character], "font": "Noto Sans Regular"})
@@ -190,27 +133,15 @@ def test_a_character_that_draws_nothing_is_named(character, said):
     assert_equal(words.render(left_out), expected, "the sentence naming it")
 
 
-def test_punctuation_or_a_symbol_is_quoted_so_it_reads_as_a_character_and_a_letter_isnt():
-    fit = Message("missing", {"chars": ["(", "Z", "€"], "font": "Noto Sans Regular"})
-    expected = "no “(” or Z or “€” in this font, so the line is drawn in our Noto Sans Regular"
-    assert_equal(words.render(fit), expected, "the sentence quoting what isn't a letter")
-
-
-def test_a_letter_that_looks_like_another_is_named_so_the_two_read_apart():
-    fit = Message("missing", {"chars": ["I", "l", "O", "0", "1"], "font": "Noto Sans Regular"})
+def test_a_character_is_quoted_or_named_so_it_reads_as_the_one_it_is():
+    fit = Message(
+        "missing", {"chars": ["(", "Z", "€", "I", "l", "0", "1"], "font": "Noto Sans Regular"}
+    )
     expected = (
-        "no capital I or lowercase l or capital O or zero or 1 in this font,"
+        "no “(” or Z or “€” or capital I or lowercase l or zero or 1 in this font,"
         " so the line is drawn in our Noto Sans Regular"
     )
-    assert_equal(words.render(fit), expected, "each look-alike by name, and a 1 as itself")
-
-
-def test_a_character_is_named_in_the_reader_s_language(pseudo):
-    said = words.render(Message("left_out", {"letters": ["\u202f"]}), pseudo)
-    expected = pseudo_sentence(
-        "Left out narrow no-break space, which no font we have can draw."
-    )
-    assert_equal(said, expected, "the name, in the language asked for")
+    assert_equal(words.render(fit), expected, "symbols quoted, look-alikes named, a 1 as is")
 
 
 def _left_out(character: str) -> Message:

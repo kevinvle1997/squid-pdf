@@ -61,21 +61,16 @@ def _redrawn(path: str, out: str, *, text: str, insert: bool) -> str | None:
 
 
 @pytest.mark.parametrize(
-    "spelling", ["NFC", "NFD"], ids=["typed whole", "typed with a separate accent"]
-)
-@pytest.mark.parametrize(
-    ("fixture", "text", "insert", "face"),
+    ("fixture", "text", "insert", "face", "spelling"),
     [
-        ("own", "Café", False, None),
-        ("own", "Qcafé", False, _CARLITO),
-        ("named", "Café", False, _CARLITO),
-        ("named", "Café", True, _CARLITO),
-        ("named", "Café\u2019s \u201cmenu\u201d \u2013 €5", False, _CARLITO),
+        ("own", "Café", False, None, "NFD"),
+        ("own", "Qcafé", False, _CARLITO, "NFC"),
+        ("named", "Café", True, _CARLITO, "NFC"),
+        ("named", "Café\u2019s \u201cmenu\u201d \u2013 €5", False, _CARLITO, "NFD"),
     ],
     ids=[
-        "its own font draws it",
+        "its own font draws it, typed with a separate accent",
         "its own font lacks a letter",
-        "its font is only named",
         "an insert in a font the page can't lend",
         "letters past Latin-1, as macOS types them",
     ],

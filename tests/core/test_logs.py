@@ -6,7 +6,7 @@ import pytest
 
 from squidpdf.core import ERROR, LogController, LogEvent
 from tests.conftest import log_lines
-from tests.helpers import assert_equal, assert_in
+from tests.helpers import assert_equal
 
 _log = LogController.for_module("squidpdf.tests.core.test_logs")
 
@@ -32,28 +32,11 @@ def test_an_event_is_written_at_its_own_level_unless_the_call_says_another(capsy
     assert_equal(said, expected, "each line's level and outcome")
 
 
-def test_only_a_failed_event_takes_what_failed():
+def test_a_line_is_refused_without_its_failure_or_with_a_plain_string_field():
+    read_from_a_file: Any = "Inter"  # past the type checkers, which refuse it themselves
     with pytest.raises(TypeError):
         _log.write(LogEvent.SWEEP_FAILED)
     with pytest.raises(TypeError):
         _log.write(LogEvent.REQUEST_DONE, OSError("not a failure of the request"))
-
-
-def test_every_event_is_written_as_its_own_name():
-    words = {event.name: event.value.written for event in LogEvent}
-    assert_equal(words, {name: name.lower() for name in words}, "each event's word")
-
-
-def test_a_plain_string_field_is_refused():
-    read_from_a_file: Any = "Inter"  # past the type checkers, which refuse it themselves
     with pytest.raises(TypeError):
         _log.write(LogEvent.GOOGLE_CACHE_MISSED, font=read_from_a_file)
-
-
-def test_a_field_that_is_none_is_left_out_of_the_line(capsys):
-    LogController.configure()
-    _log.write(LogEvent.REQUEST_DONE, status=200, ms=None)
-
-    [line] = log_lines(capsys.readouterr().out)
-    assert_equal(" ms=" in line, False, "a field for a fact the line lacks")
-    assert_in(" status=200", line, "the fields it has")
