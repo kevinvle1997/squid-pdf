@@ -1714,11 +1714,12 @@ describe("a line of several runs", () => {
     openDocument(aDoc(aBoldSentence()));
   });
 
-  async function editLine(screen: RenderResult) {
+  async function editLine() {
+    const screen = await draw();
     await editSpan(screen, SENTENCE);
     const field = screen.getByRole("textbox", { name: `Change “${SENTENCE}”` });
     await expect.element(field).toHaveFocus();
-    return field;
+    return { screen, field };
   }
 
   function runsOf(field: Element): string[] {
@@ -1726,8 +1727,7 @@ describe("a line of several runs", () => {
   }
 
   test("is one mark named for its words, and Enter opens one field, each run in its own face", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { screen, field } = await editLine();
     expect(screen.getByRole("button", { name: "spans" }).query()).toBeNull();
     expect(runsOf(field.element())).toEqual(["Text is grouped into ", "spans", " (one style)"]);
     const [regular, bold] = [...field.element().querySelectorAll<HTMLElement>("[data-run]")];
@@ -1735,8 +1735,7 @@ describe("a line of several runs", () => {
   });
 
   test("words typed at the end of the bold run go into it, and those after it stay their own", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { field } = await editLine();
     await userEvent.keyboard("{ArrowRight}");
     for (let step = 0; step < " (one style)".length; step++) await userEvent.keyboard("{ArrowLeft}");
     await userEvent.keyboard("!");
@@ -1756,8 +1755,7 @@ describe("a line of several runs", () => {
   });
 
   test("Backspace takes out the letter before the caret, and a word's delete a run's word, the rest closing up", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { field } = await editLine();
     await userEvent.keyboard("{ArrowRight}{Backspace}");
     expect(runsOf(field.element())).toEqual(["Text is grouped into ", "spans", " (one style"]);
     const wordKey = ALT === "⌥" ? "Alt" : "Control";
@@ -1766,8 +1764,7 @@ describe("a line of several runs", () => {
   });
 
   test("typed past the whole line's room it's too long, and the room's end is marked", async () => {
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.keyboard("abcde");
     await expect.element(screen.getByText(/too long for its place/)).toBeVisible();
@@ -1775,8 +1772,7 @@ describe("a line of several runs", () => {
 
   test("kept, its runs after the change preview moved along, one margin note, and its press puts the line back", async () => {
     await page.viewport(1400, 900);
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await userEvent.keyboard("{ArrowRight}");
     for (let step = 0; step < " (one style)".length; step++) await userEvent.keyboard("{ArrowLeft}");
     await userEvent.keyboard("xx{Enter}");
@@ -1796,8 +1792,7 @@ describe("a line of several runs", () => {
   });
 
   test("Cmd+Z in the field undoes its typing a word at a time, and Cmd+Shift+Z redoes it, the history untouched", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { field } = await editLine();
     await userEvent.keyboard("{ArrowRight} two");
     const lastRun = () => runsOf(field.element())[2];
     await expect.poll(lastRun).toBe(" (one style) two");
@@ -1825,8 +1820,7 @@ describe("a line of several runs", () => {
   }
 
   test("an input method typing where a run was emptied goes where typing would, the field drawing its runs", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { field } = await editLine();
     await selectBoldWord();
     await userEvent.keyboard("{Backspace}");
     expect(runsOf(field.element())).toEqual(["Text is grouped into ", "", " (one style)"]);
@@ -1839,8 +1833,7 @@ describe("a line of several runs", () => {
   });
 
   test("an input method typing over every word, as the field opens from the keyboard, replaces them", async () => {
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await compose("runs");
     // Chromium took the runs' elements out: the field is drawn afresh, the caret after the words.
     const field = screen.getByRole("textbox", { name: `Change “${SENTENCE}”` });
@@ -1854,8 +1847,7 @@ describe("a line of several runs", () => {
   });
 
   test("an input method typing over a whole run stays in it, and Cmd+Z selects what it replaced", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { field } = await editLine();
     await selectBoldWord();
     await compose("runs");
     await expect.poll(() => runsOf(field.element())).toEqual(["Text is grouped into ", "runs", " (one style)"]);
@@ -1867,8 +1859,7 @@ describe("a line of several runs", () => {
 
   test("on a touch screen it's set at 16 px, so iOS doesn't zoom, and its runs drawn at the line's size", async () => {
     await emulateTouchScreen();
-    const screen = await draw();
-    const field = (await editLine(screen)).element();
+    const field = (await editLine()).field.element();
     expect(getComputedStyle(field).fontSize).toBe("16px");
     const layer = field.closest("section")?.querySelector("img")?.getBoundingClientRect();
     if (layer === undefined) throw new Error("no page image");
@@ -1886,8 +1877,7 @@ describe("a line of several runs", () => {
   }
 
   test("Shift+Enter ends the field at the caret, typing goes in there, and what's kept leaves a mark each side", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { screen, field } = await editLine();
     await caretAt("Text is ".length);
     await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
     const split = screen.getByRole("textbox", { name: "Change “Text is ”" });
@@ -1903,8 +1893,7 @@ describe("a line of several runs", () => {
   });
 
   test("Shift+Enter again at the split joins the two, in the one field, its caret where it was", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { field } = await editLine();
     await caretAt("Text is ".length);
     await userEvent.keyboard("{Shift>}{Enter}{/Shift}{Shift>}{Enter}{/Shift}");
     await expect.element(field).toHaveFocus();
@@ -1913,8 +1902,7 @@ describe("a line of several runs", () => {
   });
 
   test("with words changed after the caret, the field goes on over them, past the split", async () => {
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await userEvent.keyboard("{ArrowRight}!");
     // Back from the line's end, where the caret is: Home doesn't move one on a Mac.
     await userEvent.keyboard("{ArrowLeft}".repeat(`${SENTENCE}!`.length - "Text is ".length));
@@ -1940,8 +1928,7 @@ describe("a line of several runs", () => {
   });
 
   test("pressing the text past the split opens its own field, though nothing's been typed against it yet", async () => {
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await caretAt("Text is ".length);
     await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
     await screen.getByRole("button", { name: /^grouped into spans/ }).click();
@@ -1951,16 +1938,14 @@ describe("a line of several runs", () => {
   });
 
   test("the slip's Split splits at the caret, focus staying in the field", async () => {
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await caretAt("Text is ".length);
     await screen.getByRole("button", { name: "Split" }).click();
     await expect.element(screen.getByRole("textbox", { name: "Change “Text is ”" })).toHaveFocus();
   });
 
   test("where the line can't be split, the slip says why", async () => {
-    const screen = await draw();
-    const field = await editLine(screen);
+    const { screen, field } = await editLine();
     await userEvent.keyboard("{ArrowRight}{Shift>}{Enter}{/Shift}");
     await expect.element(screen.getByText(SENTENCES.split_cant_here).first()).toBeVisible();
     await expect.element(field).toHaveFocus();
@@ -1986,8 +1971,7 @@ describe("a line of several runs", () => {
   });
 
   test("a font file dropped on a run is the user's copy of that run's font", async () => {
-    const screen = await draw();
-    const field = (await editLine(screen)).element();
+    const field = (await editLine()).field.element();
     const [, bold] = field.querySelectorAll<HTMLElement>("[data-run]");
     const box = bold?.getBoundingClientRect();
     if (box === undefined) throw new Error("no bold run");
@@ -1997,8 +1981,7 @@ describe("a line of several runs", () => {
   });
 
   test("Escape puts it back as it was, and focus on the line's one mark", async () => {
-    const screen = await draw();
-    await editLine(screen);
+    const { screen } = await editLine();
     await userEvent.keyboard("{ArrowRight}xyz{Escape}");
     await expect.element(screen.getByRole("button", { name: SENTENCE })).toHaveFocus();
     expect(editor.store.get().draft).toBeNull();
