@@ -1173,6 +1173,11 @@ def _protection_of(pdf_bytes: bytes) -> tuple[list[str], bool]:
     return encrypt_entries, pdf.authenticate(_OWNER_PASSWORD) == _AS_OWNER
 
 
+def _assert_protected_as(response, sent: bytes) -> None:
+    said = _protection_of(response.content)
+    assert_equal(said, _protection_of(sent), "how the download is protected")
+
+
 def _protection_entry(pdf: pymupdf.Document, key: str) -> str:
     value_type, value = pdf.xref_get_key(_TRAILER, f"Encrypt/{key}")
     if value_type != "xref":
@@ -1196,8 +1201,7 @@ def test_a_file_with_only_an_owner_password_downloads_protected_as_it_came(
 
     lines = [line for page in _lines(_opened(response)) for line in page]
     assert_in("Page two", lines, "the download's lines")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(owner_only), "how the download is protected")
+    _assert_protected_as(response, owner_only)
 
 
 def test_a_redaction_in_a_file_with_only_an_owner_password_is_checked_and_kept_protected(
@@ -1208,8 +1212,7 @@ def test_a_redaction_in_a_file_with_only_an_owner_password_is_checked_and_kept_p
     response = _export(mine, doc, [_redact(span_starting(doc, 0, "First"))])
 
     assert_not_in("First page", _lines(_opened(response))[0], "the first page's lines")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(owner_only), "how the download is protected")
+    _assert_protected_as(response, owner_only)
 
 
 _AES_128 = 4  # pymupdf.PDF_ENCRYPT_AES_128: its key, as RC4's, is made from the file's ID
@@ -1240,10 +1243,7 @@ def test_a_file_with_only_an_owner_password_and_no_id_downloads_protected_as_it_
     response = _export(mine, doc, edits)
 
     assert_in("Page one", _lines(_opened(response))[0], "the first page's lines")
-    said = _protection_of(response.content)
-    assert_equal(
-        said, _protection_of(owner_only_without_an_id), "how the download is protected"
-    )
+    _assert_protected_as(response, owner_only_without_an_id)
 
 
 @pytest.fixture(scope="module")
@@ -1265,9 +1265,7 @@ def test_a_file_with_only_an_owner_password_keeps_its_protection_when_its_upload
 
     notices = [notice["type"] for notice in doc["notices"]]
     assert_in("active_content_dropped", notices, "what the upload said")
-    said = _protection_of(response.content)
-    expected = _protection_of(owner_only_with_a_script)
-    assert_equal(said, expected, "how the download is protected")
+    _assert_protected_as(response, owner_only_with_a_script)
 
 
 _FIXTURES = Path(__file__).parents[2] / "fixtures"
@@ -1300,8 +1298,7 @@ def test_a_protected_files_plain_xmp_is_left_out_of_the_download_and_said(mine, 
     saved = _opened(response)
     assert_equal(_xmp_objects_in(saved), [], "the XMP left in the file")
     assert_equal(_info(saved, "Title"), _PLAIN_XMP_TITLE, "the Info's title")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(sent), "how the download is protected")
+    _assert_protected_as(response, sent)
 
 
 _ENTRY_VALUE = r"<<(?:[^<>]|<<[^<>]*>>)*>>|<[0-9A-Fa-f]*>|\([^)]*\)|/[^/<>()\[\] ]+| [^/<>]+"
@@ -1381,8 +1378,7 @@ def test_a_protected_file_downloads_protected_as_it_came_with_an_entry_kept_apar
     saved = _opened(response)
     assert_in(_PLAIN_XMP_TITLE, saved[0].get_text(), "the download's page")
     assert_equal(_entries_apart(saved), [], "the download's protection kept as objects")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(sent), "how the download is protected")
+    _assert_protected_as(response, sent)
     notices = [notice["type"] for notice in doc["notices"]]
     assert_in("plain_xmp_dropped", notices, "what the upload said")
     assert_equal(_xmp_objects_in(saved), [], "the XMP left in the file")
@@ -1423,8 +1419,7 @@ def test_a_crypt_filter_named_twice_is_still_written_in_place(mine, crypt_filter
     assert_in(_PLAIN_XMP_TITLE, saved[0].get_text(), "the download's page")
     crypt_filter, _source = saved.xref_get_key(_TRAILER, "Encrypt/CF/StdCF")
     assert_equal(crypt_filter, "dict", "how the download keeps its crypt filter")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(sent), "how the download is protected")
+    _assert_protected_as(response, sent)
 
 
 def _with_objects_named_beside_protection(sent: bytes, *, links: str, depth: int) -> bytes:
@@ -1455,8 +1450,7 @@ def test_a_protection_naming_objects_no_reader_reads_opens_as_it_came(mine, link
     response = _export(mine, uploaded.json(), [])
     saved = _opened(response)
     assert_in(_PLAIN_XMP_TITLE, saved[0].get_text(), "the download's page")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(sent), "how the download is protected")
+    _assert_protected_as(response, sent)
 
 
 _RC4_128 = 3
@@ -1500,8 +1494,7 @@ def test_a_protected_files_encrypted_xmp_is_kept_and_nothing_is_said(
     assert_not_in("plain_xmp_dropped", notices, "what the upload said")
     saved = _opened(response)
     assert_equal(saved.get_xml_metadata(), _with_mark(_TYPED_XMP, saved), "the metadata")
-    said = _protection_of(response.content)
-    assert_equal(said, _protection_of(sent), "how the download is protected")
+    _assert_protected_as(response, sent)
 
 
 def test_an_edit_pointing_at_nothing_is_skipped_and_named_in_the_header(mine, doc):
@@ -1654,15 +1647,14 @@ def test_lines_an_erase_swaps_download_nothing(mine, asked, x):
     ],
 )
 def test_a_line_an_erase_moves_is_the_words_still_drawn_only_where_it_spells_them(
-    app, mine, monkeypatch, redacted, other, problem
+    mine, rewritten, redacted, other, problem
 ):
     drawing = f"BT /F 12 Tf 20 100 Td ({redacted}) Tj ET BT /F 12 Tf 20 60 Td {other} ET"
     script = (
         (f"20 100 Td ({redacted})".encode(), b"20 100 Td ()"),
         (f"20 60 Td {other}".encode(), f"30 60 Td {other}".encode()),
     )
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     span = span_starting(doc, 0, redacted)
 
     response = _export(mine, doc, [_redact(span)])
@@ -1697,16 +1689,7 @@ def test_other_text_an_erase_moves_refuses_the_download_saying_so(
     monkeypatch.setattr(app.state, "documents", store.FolderStore(MovingAfterAnErase(moves)))
     doc = upload(mine, drawn_page(_LEVEL_AND_BELOW)).json()
     account = span_starting(doc, 0, "Acct")
-
-    rendered = render(mine, doc, [_redact(account)], [{"page": 0}], scale=1).json()
-    response = _export(mine, doc, [_redact(account)])
-
-    said = rendered["redactions"][account["id"]]
-    facts = {"text": account["text"], "page": 1}
-    moved = words.render(Message("moved_other_text", facts))
-    assert_equal((said["verified"], said["message"]), (False, moved), "what render says")
-    assert_problem(response, "redaction_moved", 422)
-    assert_equal(response.json()["params"], facts, "the words and the page, unsaid")
+    _assert_refused_as_moved(mine, doc, account, [_redact(account)], text=account["text"])
 
 
 _QUOTED_BELOW = (
@@ -1734,23 +1717,17 @@ def test_a_line_the_erase_moves_beside_the_redaction_refuses_the_download_saying
     doc = upload(mine, drawn_page(drawing)).json()
     account = span_starting(doc, 0, "Acct")
     redact = _redact(account) if asked is None else _redact_words(account, asked)
+    text = account["text"] if asked is None else "1234"
+    _assert_refused_as_moved(mine, doc, account, [redact], text=text, regions=[around(account)])
 
-    rendered = render(mine, doc, [redact], [around(account)], scale=1).json()
-    response = _export(mine, doc, [redact])
 
-    said = rendered["redactions"][account["id"]]
-    facts = {"text": account["text"] if asked is None else "1234", "page": 1}
-    moved = words.render(Message("moved_other_text", facts))
-    assert_equal((said["verified"], said["message"]), (False, moved), "what render says")
-    assert_problem(response, "redaction_moved", 422)
-    detail = words.render(Message("redaction_moved", facts))
-    assert_equal(response.json()["detail"], detail, "what the user reads")
+type _Script = tuple[tuple[bytes, bytes], ...]
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class _RewritingDriver:
     driver: Any
-    script: tuple[tuple[bytes, bytes], ...]
+    script: _Script
 
     def erase_text(self, page: int, boxes: list[Rect]) -> list[str]:
         doc = self.driver.doc
@@ -1769,15 +1746,26 @@ class _RewritingDriver:
 class _Rewriting:
     """A worker opens the file, so the factory is sent there: no closure."""
 
-    script: tuple[tuple[bytes, bytes], ...]
+    script: _Script
 
     def __call__(self, path: str) -> PdfDriver:
         # A PdfDriver through __getattr__, which mypy reads and ty doesn't yet.
         return cast(PdfDriver, _RewritingDriver(open_driver(path), self.script))
 
 
+@pytest.fixture
+def rewritten(app, mine, monkeypatch) -> Callable[[str, _Script], dict]:
+    """Uploads a drawing whose erase then rewrites its page by the script, as MuPDF's may."""
+
+    def uploaded(drawing: str, script: _Script) -> dict:
+        monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
+        return upload(mine, drawn_page(drawing)).json()
+
+    return uploaded
+
+
 def test_words_an_erase_sets_along_their_line_level_with_others_download_nothing(
-    app, mine, monkeypatch
+    mine, rewritten
 ):
     drawing = (
         "BT /F 12 Tf 20 100 Td (Acct ) Tj ET BT /F 12 Tf 46.676 100 Td (1234) Tj ET "
@@ -1788,8 +1776,7 @@ def test_words_an_erase_sets_along_their_line_level_with_others_download_nothing
         (b"46.676 100 Td (1234)", b"200 100 Td (1234)"),
         (b"322.008 100 Td (1234)", b"322.008 100 Td ()"),
     )
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, range(5, 9))]
 
@@ -1833,17 +1820,16 @@ _ZED = "BT /F 12 Tf 200 100 Td (Zed) Tj ET "
     ids=["set along two ways", "two ways, drawn together", "swapped", "onto another column"],
 )
 def test_the_rest_of_a_line_set_along_it_but_not_as_one_refuses_the_download_as_moved(
-    app, mine, monkeypatch, drawing, script
+    mine, rewritten, drawing, script
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, range(5, 9))]
     _assert_refused_as_moved(mine, doc, account, edits, text="1234")
 
 
 def test_the_spans_on_a_whole_redacted_line_swapped_refuse_the_download_as_moved(
-    app, mine, monkeypatch
+    mine, rewritten
 ):
     drawing = (
         "BT /F 12 Tf 20 100 Td (1234) Tj ET " + _OTHER + "BT /F 12 Tf 100 100 Td (Name) Tj ET "
@@ -1854,20 +1840,32 @@ def test_the_spans_on_a_whole_redacted_line_swapped_refuse_the_download_as_moved
         (b"100 100 Td (Name)", b"220 100 Td (Name)"),
         (b"200 100 Td (Zed)", b"100 100 Td (Zed)"),
     )
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     number = span_starting(doc, 0, "1234")
     _assert_refused_as_moved(mine, doc, number, [_redact(number)], text="1234")
 
 
-def _assert_refused_as_moved(mine, doc: dict, span: dict, edits: list[dict], *, text: str):
-    rendered = render(mine, doc, edits, [{"page": 0}], scale=1).json()
+def _assert_refused_as_moved(
+    mine,
+    doc: dict,
+    span: dict,
+    edits: list[dict],
+    *,
+    text: str,
+    regions: list[dict] | None = None,
+):
+    regions = [{"page": 0}] if regions is None else regions
+    rendered = render(mine, doc, edits, regions, scale=1).json()
     response = _export(mine, doc, edits)
 
     said = rendered["redactions"][span["id"]]
-    moved = words.render(Message("moved_other_text", {"text": text, "page": 1}))
+    facts: dict[str, Param] = {"text": text, "page": 1}
+    moved = words.render(Message("moved_other_text", facts))
     assert_equal((said["verified"], said["message"]), (False, moved), "what render says")
     assert_problem(response, "redaction_moved", 422)
+    assert_equal(response.json()["params"], facts, "the words and the page, unsaid")
+    detail = words.render(Message("redaction_moved", facts))
+    assert_equal(response.json()["detail"], detail, "what the user reads")
 
 
 def _assert_refused_as_still_drawn(
@@ -1881,15 +1879,15 @@ def _assert_refused_as_still_drawn(
     assert_problem(response, "redaction_failed", 422)
 
 
-def _assert_downloads_saying_moved(
-    mine, doc: dict, *, span: dict, edits: list[dict], text: str
+def _assert_downloads_saying(
+    mine, doc: dict, *, span: dict, edits: list[dict], text: str, said: str
 ) -> None:
     rendered = render(mine, doc, edits, [{"page": 0}], scale=1).json()
     response = _export(mine, doc, edits)
 
-    said = rendered["redactions"][span["id"]]
-    moved = words.render(Message("rest_of_line_moved", {"text": text, "page": 1}))
-    assert_equal((said["verified"], said["message"]), (True, moved), "what render says")
+    verdict = rendered["redactions"][span["id"]]
+    message = words.render(Message(said, {"text": text, "page": 1}))
+    assert_equal((verdict["verified"], verdict["message"]), (True, message), "what render says")
     assert_not_in(text, _opened(response)[0].get_text(), "the downloaded page's text")
 
 
@@ -1899,22 +1897,14 @@ def _assert_downloads_saying_moved(
     ids=["all of it off the page, removed", "some of it still on it, moved"],
 )
 def test_the_rest_of_a_line_set_off_the_page_is_said_removed_unless_some_still_shows(
-    app, mine, monkeypatch, to, said
+    mine, rewritten, to, said
 ):
     drawing = "BT /F 12 Tf 20 100 Td (1234) Tj ET BT /F 12 Tf 46.688 100 Td ( Name) Tj ET"
     script = ((b"20 100 Td (1234)", b"20 100 Td ()"), (b"46.688 100 Td", to + b" 100 Td"))
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     line = span_starting(doc, 0, "1234")
     edits = [_redact_words(line, range(0, 4))]
-
-    rendered = render(mine, doc, edits, [{"page": 0}], scale=1).json()
-    response = _export(mine, doc, edits)
-
-    verdict = rendered["redactions"][line["id"]]
-    message = words.render(Message(said, {"text": "1234", "page": 1}))
-    assert_equal((verdict["verified"], verdict["message"]), (True, message), "what render says")
-    assert_not_in("1234", _opened(response)[0].get_text(), "the downloaded page's text")
+    _assert_downloads_saying(mine, doc, span=line, edits=edits, text="1234", said=said)
 
 
 @pytest.mark.parametrize(
@@ -1932,17 +1922,7 @@ def test_text_on_the_redacted_line_moved_but_not_as_its_rest_refuses_the_downloa
     doc = upload(mine, drawn_page(drawing)).json()
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, range(5, 9))]
-
-    rendered = render(mine, doc, edits, [around(account)], scale=1).json()
-    response = _export(mine, doc, edits)
-
-    said = rendered["redactions"][account["id"]]
-    facts: dict[str, Param] = {"text": "1234", "page": 1}
-    moved = words.render(Message("moved_other_text", facts))
-    assert_equal((said["verified"], said["message"]), (False, moved), "what render says")
-    assert_problem(response, "redaction_moved", 422)
-    detail = words.render(Message("redaction_moved", facts))
-    assert_equal(response.json()["detail"], detail, "what the user reads")
+    _assert_refused_as_moved(mine, doc, account, edits, text="1234", regions=[around(account)])
 
 
 @pytest.mark.parametrize(
@@ -1981,9 +1961,7 @@ def test_render_and_export_quote_the_same_words(mine, drawing, asked, said, prob
     assert_equal(response.json()["params"]["text"], quoted, "the words export names")
 
 
-def test_words_an_erase_sets_elsewhere_as_another_line_goes_download_nothing(
-    app, mine, monkeypatch
-):
+def test_words_an_erase_sets_elsewhere_as_another_line_goes_download_nothing(mine, rewritten):
     drawing = (
         "BT /F 12 Tf 20 100 Td (1234) Tj ET "
         "BT /F 12 Tf 20 60 Td (Page 1 of 2, item 3 of 4) Tj ET"
@@ -1992,8 +1970,7 @@ def test_words_an_erase_sets_elsewhere_as_another_line_goes_download_nothing(
         (b"20 100 Td (1234)", b"200 140 Td (1234)"),
         (b"20 60 Td (Page 1 of 2, item 3 of 4)", b"20 60 Td ()"),
     )
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     number = span_starting(doc, 0, "1234")
     edits = [_redact(number)]
     _assert_refused_as_still_drawn(mine, doc, span=number, edits=edits, regions=[{"page": 0}])
@@ -2023,10 +2000,9 @@ def test_words_an_erase_sets_elsewhere_as_another_line_goes_download_nothing(
     ids=["another line's letters gone", "one of two words, where the rest's went"],
 )
 def test_a_redacted_word_drawn_elsewhere_downloads_nothing_whatever_else_went(
-    app, mine, monkeypatch, drawing, script, asked
+    mine, rewritten, drawing, script, asked
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     line = doc["spans"][0]
     edits = [_redact_words(line, asked)]
     _assert_refused_as_still_drawn(mine, doc, span=line, edits=edits, regions=[{"page": 0}])
@@ -2068,25 +2044,23 @@ _ONTO = (_ERASED, (b"73.364 100 Td", b"140 100 Td"))
     ],
 )
 def test_the_rest_of_a_line_set_onto_letters_as_drawn_refuses_as_moved(
-    app, mine, monkeypatch, drawing
+    mine, rewritten, drawing
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(_ONTO)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, _ONTO)
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, range(5, 9))]
     _assert_refused_as_moved(mine, doc, account, edits, text="1234")
 
 
 def test_the_rest_of_a_line_set_onto_a_letter_only_the_words_touched_refuses_as_moved(
-    app, mine, monkeypatch
+    mine, rewritten
 ):
     drawing = (
         "BT /F 12 Tf 20 112 Td (pp) Tj ET BT /F 12 Tf 33.344 112 Td ( ay) Tj ET "
         r"BT /F 12 Tf 30 100 Td (\305) Tj ET"
     )
     script = ((b"20 112 Td (pp)", b"20 112 Td ()"), (b"33.344 112 Td", b"20 112 Td"))
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     line = span_starting(doc, 0, "pp")
     _assert_refused_as_moved(mine, doc, line, [_redact_words(line, range(0, 2))], text="pp")
 
@@ -2109,10 +2083,9 @@ _RING_MOVE = ((b"43.34 100 Td (1234)", b"43.34 100 Td ()"), (b"70.028 100 Td", b
     ids=["a whole underscore", "a whole full stop", "a letter below, as deep as another met"],
 )
 def test_the_rest_of_a_line_set_onto_a_letter_that_never_met_it_refuses_as_moved(
-    app, mine, monkeypatch, drawing
+    mine, rewritten, drawing
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(_RING_MOVE)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, _RING_MOVE)
     line = next(span for span in doc["spans"] if "1234" in span["text"])
     at = line["text"].index("1234")
     edits = [_redact_words(line, range(at, at + 4))]
@@ -2141,10 +2114,9 @@ def test_the_rest_of_a_line_set_onto_a_letter_that_never_met_it_refuses_as_moved
     ids=["a ring onto a descender", "onto a tall bar"],
 )
 def test_the_rest_of_a_line_set_onto_letters_its_line_never_touched_refuses_as_moved(
-    app, mine, monkeypatch, drawing, script
+    mine, rewritten, drawing, script
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     account = span_starting(doc, 0, "acc")
     edits = [_redact_words(account, range(4, 8))]
     _assert_refused_as_moved(mine, doc, account, edits, text="1234")
@@ -2180,13 +2152,14 @@ def test_the_rest_of_a_line_set_onto_letters_its_line_never_touched_refuses_as_m
     ],
 )
 def test_the_rest_of_a_line_set_along_onto_nothing_else_downloads_saying_so(
-    app, mine, monkeypatch, drawing, script
+    mine, rewritten, drawing, script
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, range(5, 9))]
-    _assert_downloads_saying_moved(mine, doc, span=account, edits=edits, text="1234")
+    _assert_downloads_saying(
+        mine, doc, span=account, edits=edits, text="1234", said="rest_of_line_moved"
+    )
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -2203,7 +2176,7 @@ class _UnboxedDriver:
 
 @dataclass(frozen=True, slots=True)
 class _Unboxed:
-    script: tuple[tuple[bytes, bytes], ...]
+    script: _Script
     fewer: bool
 
     def __call__(self, path: str) -> PdfDriver:
@@ -2233,31 +2206,30 @@ def test_a_rest_whose_letters_can_t_be_boxed_refuses_saying_it_couldn_t_be_check
     assert_equal(response.json()["detail"], detail, "what the user reads")
 
 
-def test_a_span_of_the_line_set_into_a_gap_before_another_refuses_as_moved(
-    app, mine, monkeypatch
-):
+def test_a_span_of_the_line_set_into_a_gap_before_another_refuses_as_moved(mine, rewritten):
     script = (
         (b"46.676 100 Td (1234)", b"46.676 100 Td ()"),
         (b"200 100 Td (Zed)", b"46.676 100 Td (Zed)"),
     )
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(_ACCT_LINE + _OTHER + _ZED)).json()
+    doc = rewritten(_ACCT_LINE + _OTHER + _ZED, script)
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, range(5, 9))]
     _assert_refused_as_moved(mine, doc, account, edits, text="1234")
 
 
-def test_the_spans_after_a_whole_redaction_set_along_download_saying_so(app, mine, monkeypatch):
+def test_the_spans_after_a_whole_redaction_set_along_download_saying_so(mine, rewritten):
     drawing = (
         "BT /F 12 Tf 20 100 Td (Head |) Tj ET BT /F 12 Tf 100 100 Td (1234) Tj ET "
         + _OTHER
         + "BT /F 12 Tf 400 100 Td (2024) Tj ET"
     )
     script = ((b"100 100 Td (1234)", b"100 100 Td ()"), (b"400 100 Td", b"420 100 Td"))
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_Rewriting(script)))
-    doc = upload(mine, drawn_page(drawing)).json()
+    doc = rewritten(drawing, script)
     number = span_starting(doc, 0, "1234")
-    _assert_downloads_saying_moved(mine, doc, span=number, edits=[_redact(number)], text="1234")
+    edits = [_redact(number)]
+    _assert_downloads_saying(
+        mine, doc, span=number, edits=edits, text="1234", said="rest_of_line_moved"
+    )
 
 
 def _on_zed_line(box: Rect) -> bool:
