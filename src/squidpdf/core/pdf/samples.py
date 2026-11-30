@@ -23,24 +23,12 @@ def write_sample(path: str) -> None:
     # MuPDF's short names for Times Bold and Roman, which it never puts in the file.
     referenced = doc.new_page()
     referenced.insert_text((72, 96), "SERVICES AGREEMENT", fontname="tibo", fontsize=13)
-    referenced.insert_text(
-        (72, 128),
-        _OPENING,
-        fontname="tiro",
-        fontsize=11,
-    )
-    referenced.insert_text(
-        (72, 146),
-        "Wescott Analytics Ltd and Lindqvist & Rowe LLP.",
-        fontname="tiro",
-        fontsize=11,
-    )
-    referenced.insert_text(
-        (72, 176),
-        "The Client shall pay 48,500 per quarter in arrears.",
-        fontname="tiro",
-        fontsize=11,
-    )
+    for baseline, text in (
+        (128, _OPENING),
+        (146, "Wescott Analytics Ltd and Lindqvist & Rowe LLP."),
+        (176, "The Client shall pay 48,500 per quarter in arrears."),
+    ):
+        referenced.insert_text((72, baseline), text, fontname="tiro", fontsize=11)
 
     # Subsetted, as a real generator leaves it, so typing an accent will fail.
     embedded = doc.new_page()
