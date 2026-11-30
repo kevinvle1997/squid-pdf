@@ -216,10 +216,16 @@ def translucent(tmp_path_factory) -> str:
     return path
 
 
-@pytest.fixture(scope="module")
-def coded_type0(tmp_path_factory) -> str:
+def _in_coded_type0(
+    path: str,
+    *,
+    descriptor: str,
+    fonts: dict[str, str],
+    box: str | None = None,
+    rotate: int = 0,
+) -> str:
     return _embed_by_hand(
-        str(tmp_path_factory.mktemp("coded") / "type0.pdf"),
+        path,
         {
             "file": _truetype(None),
             "to_unicode": to_unicode(
@@ -230,10 +236,23 @@ def coded_type0(tmp_path_factory) -> str:
             "content": b"BT /F1 12 Tf 172 700 Td <0001000200020001> Tj ET",
         },
         {
-            "descriptor": _DESCRIPTOR.replace("{name}", "Coded"),
+            "descriptor": descriptor,
             "cid": "<</Type/Font/Subtype/CIDFontType2/BaseFont/Coded"
             "/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>"
             f"/FontDescriptor {{descriptor}}/DW 1000/W[1[{_WIDTHS}]]/CIDToGIDMap/Identity>>",
+            **fonts,
+        },
+        box=box,
+        rotate=rotate,
+    )
+
+
+@pytest.fixture(scope="module")
+def coded_type0(tmp_path_factory) -> str:
+    return _in_coded_type0(
+        str(tmp_path_factory.mktemp("coded") / "type0.pdf"),
+        descriptor=_DESCRIPTOR.replace("{name}", "Coded"),
+        fonts={
             "font": "<</Type/Font/Subtype/Type0/BaseFont/Coded/Encoding/Identity-H"
             "/DescendantFonts[{cid}]/ToUnicode {to_unicode}>>",
         },
@@ -244,24 +263,12 @@ def coded_type0(tmp_path_factory) -> str:
 
 @pytest.fixture(scope="module")
 def type0_listed_apart(tmp_path_factory) -> str:
-    return _embed_by_hand(
+    return _in_coded_type0(
         str(tmp_path_factory.mktemp("coded") / "listed-apart.pdf"),
-        {
-            "file": _truetype(None),
-            "to_unicode": to_unicode(
-                "<0000> <FFFF>",
-                "1 beginbfrange <0001> <0003> [<0041> <0042> <0020>] endbfrange"
-                " 1 beginbfchar <0004> <0043> endbfchar",
-            ),
-            "content": b"BT /F1 12 Tf 172 700 Td <0001000200020001> Tj ET",
-        },
-        {
-            "descriptor": _DESCRIPTOR.replace("{name}", "Coded")
-            .replace("/Flags 4", "/Flags 34")
-            .replace("/ItalicAngle 0", "/ItalicAngle -12"),
-            "cid": "<</Type/Font/Subtype/CIDFontType2/BaseFont/Coded"
-            "/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>"
-            f"/FontDescriptor {{descriptor}}/DW 1000/W[1[{_WIDTHS}]]/CIDToGIDMap/Identity>>",
+        descriptor=_DESCRIPTOR.replace("{name}", "Coded")
+        .replace("/Flags 4", "/Flags 34")
+        .replace("/ItalicAngle 0", "/ItalicAngle -12"),
+        fonts={
             "inner_fonts": "[{cid}]",
             "font": "<</Type/Font/Subtype/Type0/BaseFont/Coded/Encoding/Identity-H"
             "/DescendantFonts {inner_fonts}/ToUnicode {to_unicode}>>",
