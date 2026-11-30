@@ -57,13 +57,7 @@ _USERS = Table(
     Column("paid_read_at", Integer, nullable=True),
 )
 # SQLite adds no column as UNIQUE, so the customer's index is made apart.
-_ADDED_COLUMNS = {
-    "bounced_at": "INTEGER",
-    "link_until": "INTEGER",
-    "stripe_customer": "TEXT",
-    "paid_until": "INTEGER",
-    "paid_read_at": "INTEGER",
-}
+_ADDED_COLUMNS = ("bounced_at", "link_until", "stripe_customer", "paid_until", "paid_read_at")
 _ONE_ACCOUNT_A_CUSTOMER = (
     "CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer)"
 )
@@ -292,8 +286,8 @@ def open_users(path: Path) -> UserStore:
     with database.begin() as connection:
         for table in _TABLES.sorted_tables:
             connection.execute(CreateTable(table, if_not_exists=True))
-    for column, kind in _ADDED_COLUMNS.items():
-        _add_column(database, column, kind=kind)
+    for column in _ADDED_COLUMNS:
+        _add_column(database, _USERS.c[column])
     with database.begin() as connection:
         connection.execute(text(_ONE_ACCOUNT_A_CUSTOMER))
     return UserStore(database)
@@ -335,11 +329,12 @@ def _set_up_connection(connection: Any, _record: Any) -> None:
     connection.execute("PRAGMA secure_delete=ON")
 
 
-def _add_column(database: Engine, column: str, *, kind: str) -> None:
+def _add_column(database: Engine, column: Column[Any]) -> None:
     """Tried on every open: SQLite has no ADD COLUMN IF NOT EXISTS; a look first would race."""
+    kind = column.type.compile(dialect=database.dialect)
     try:
         with database.begin() as connection:
-            connection.execute(text(f"ALTER TABLE users ADD COLUMN {column} {kind}"))
+            connection.execute(text(f"ALTER TABLE users ADD COLUMN {column.name} {kind}"))
     except OperationalError as refused:
         if "duplicate column name" not in str(refused):
             raise
