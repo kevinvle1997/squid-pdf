@@ -423,14 +423,6 @@ def test_a_file_over_the_limit_is_refused_while_it_streams(mine, pdf_bytes, monk
     assert_equal(_kept(), before, "documents on disk after a refusal")
 
 
-def test_an_upload_is_refused_while_the_disk_is_nearly_full(mine, pdf_bytes, monkeypatch):
-    whole_disk = shutil.disk_usage(store.root()).total
-    monkeypatch.setattr(constants, "MIN_FREE_BYTES", whole_disk + 1)
-    before = _kept()
-    assert_problem(upload(mine, pdf_bytes), "server_full", 503)
-    assert_equal(_kept(), before, "documents on disk after a refusal")
-
-
 async def _uploads_at_once(app: FastAPI, pdf_bytes: bytes, *, count: int) -> list[int]:
     go_on = asyncio.Event()
 
@@ -525,6 +517,11 @@ def _opened_on_a_full_disk(folder: Path) -> BinaryIO:
     return _FileOnAFullDisk(folder / store.ORIGINAL, "wb")
 
 
+def _nearly_full_already(_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    whole_disk = shutil.disk_usage(store.root()).total
+    monkeypatch.setattr(constants, "MIN_FREE_BYTES", whole_disk + 1)
+
+
 def _owner_on_a_full_disk(_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Path, "write_text", _write_on_a_full_disk)
 
@@ -536,10 +533,10 @@ def _original_on_a_full_disk(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.parametrize(
     "fill_the_disk",
-    [_owner_on_a_full_disk, _original_on_a_full_disk],
-    ids=["writing its owner", "writing its original"],
+    [_nearly_full_already, _owner_on_a_full_disk, _original_on_a_full_disk],
+    ids=["already nearly full", "as its owner is written", "as its original is written"],
 )
-def test_a_disk_that_fills_up_as_an_upload_is_kept_is_server_full(
+def test_an_upload_to_a_full_disk_is_server_full(
     app, mine, pdf_bytes, monkeypatch, fill_the_disk
 ):
     fill_the_disk(app, monkeypatch)
