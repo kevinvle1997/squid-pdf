@@ -41,6 +41,9 @@ const isFramework = (spec: string) => FRAMEWORK.includes(spec) || spec.endsWith(
 const isTest = (path: string) => /\.test\.tsx?$/.test(path);
 const isDrawn = (name: string) => /^[A-Z]|^use[A-Z]/.test(name);
 const slice = (path: string) => path.split("/")[0] ?? "";
+const FEATURES = readdirSync(SRC, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !["api", "styles", "ui"].includes(entry.name))
+  .map((entry) => entry.name);
 
 function breaking(rule: (source: Source, spec: string) => boolean): string[] {
   return ALL.flatMap((source) =>
@@ -49,8 +52,9 @@ function breaking(rule: (source: Source, spec: string) => boolean): string[] {
 }
 
 describe("the browser's layers", () => {
-  test("the files are found", () => {
+  test("the files and the features' folders are found", () => {
     expect(ALL.map((source) => source.path)).toContain("editing/fit.ts");
+    expect(FEATURES).toContain("accounts");
   });
 
   test("only a view, a base component or the app's shell uses React", () => {
@@ -62,12 +66,12 @@ describe("the browser's layers", () => {
   });
 
   test("base components know nothing of the API or any feature", () => {
-    const outside = ["api", "documents", "editing", "terms"];
+    const outside = ["api", ...FEATURES];
     expect(breaking(({ path }, spec) => path.startsWith("ui/") && outside.includes(slice(spec)))).toEqual([]);
   });
 
   test("the API's client knows no feature and nothing drawn", () => {
-    const outside = ["documents", "editing", "terms", "ui"];
+    const outside = [...FEATURES, "ui"];
     expect(breaking(({ path }, spec) => path.startsWith("api/") && outside.includes(slice(spec)))).toEqual([]);
   });
 
