@@ -65,21 +65,22 @@ export function chosenFontOf(layout: Pick<Layout, "fonts">, draft: NewTextDraft)
   return pageKey(shownNameIn(layout.fonts, { font, font_object: fontObject }));
 }
 
-function styleIn(
+function chosenIn(
   state: Pick<EditorState, "layout" | "shippedFaces">,
   draft: NewTextDraft,
   key: string,
-): NewTextStyle | null {
+): { style: NewTextStyle; label: string } | null {
   const { nearSize, color } = draft.style;
   const choices = fontChoicesOf(state, draft);
   const chosen = [...choices.page, ...choices.handwriting].find((choice) => choice.key === key);
   if (chosen === undefined) return null;
+  const { label } = chosen;
   if (key.startsWith("face:")) {
     const size = chosen.handwriting ? nearSize * HANDWRITING_STEP : nearSize;
-    return { font: chosen.face, fontObject: null, size, nearSize, color };
+    return { style: { font: chosen.face, fontObject: null, size, nearSize, color }, label };
   }
   const span = pageFonts(state.layout, draft).get(key.slice("page:".length));
-  return span === undefined ? null : { ...styleOf(span), size: nearSize, nearSize, color };
+  return span === undefined ? null : { style: { ...styleOf(span), size: nearSize, nearSize, color }, label };
 }
 
 export function chooseFont(editor: Editor, key: string, { widthOf }: { widthOf: (insert: Insert) => number }): void {
@@ -87,11 +88,11 @@ export function chooseFont(editor: Editor, key: string, { widthOf }: { widthOf: 
   const { draft, doc } = state;
   const info = draft === null ? undefined : doc.pages[draft.page];
   if (draft?.kind !== "newText" || info === undefined) return;
-  const style = styleIn(state, draft, key);
-  if (style === null) return;
-  const label = [...Object.values(fontChoicesOf(state, draft)).flat()].find((choice) => choice.key === key)?.label;
+  const chosen = chosenIn(state, draft, key);
+  if (chosen === null) return;
+  const { style, label } = chosen;
   const origin = keptOnPage(info, { origin: draft.origin, size: style.size }, widthOf(insertOf({ ...draft, style })));
-  const setIn = fill(doc.sentences.new_text_set_in, { font: label ?? style.font });
+  const setIn = fill(doc.sentences.new_text_set_in, { font: label });
   editor.store.set({ draft: { ...draft, style, origin }, announcement: announcing(setIn) });
 }
 
