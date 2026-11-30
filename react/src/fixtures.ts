@@ -337,7 +337,7 @@ export function aRedaction(fields: Partial<RedactionInfo> = {}): RedactionInfo {
   return { verified: true, hidden_copies: [], message: null, runs: [], ...fields };
 }
 
-export function aDocumentNotice(detail: string, type = "notice"): DocumentNoticeInfo {
+export function aDocumentNotice(detail: string, type: string): DocumentNoticeInfo {
   return { code: type, params: {}, type, detail };
 }
 

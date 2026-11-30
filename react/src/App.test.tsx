@@ -69,7 +69,6 @@ const PERSISTED_DOC = aDoc({
   id: "persisted",
   spans: [aSpan({ id: "a" })],
   fonts: [aFont("Times-Roman")],
-  expires_at: new Date(Date.now() + 3_600_000).toISOString(),
 });
 
 async function persistedHere(until: number) {
@@ -420,8 +419,7 @@ test("open to invited people only, a browser not signed in is asked to, and told
 });
 
 test("a sign-in link's page trades its token, then is the landing, signed in, with the token gone from the address", async () => {
-  window.history.replaceState(null, "", "/sign-in#the-token");
-  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  openedAt("/sign-in#the-token");
   vi.mocked(signIn).mockResolvedValue(anAccount({ invite_only: true, signed_in: INVITED }));
   const screen = await render(<App />);
   await expect.element(screen.getByText("Signed in as friend@example.com")).toBeVisible();
@@ -431,8 +429,7 @@ test("a sign-in link's page trades its token, then is the landing, signed in, wi
 });
 
 test("a sign-in link past its time says so, open to invited people only, beside the way to ask for another", async () => {
-  window.history.replaceState(null, "", "/sign-in#old-token");
-  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  openedAt("/sign-in#old-token");
   vi.mocked(signIn).mockRejectedValue(new ProblemError(aProblem(400, "This sign-in link has run out.")));
   vi.mocked(account).mockResolvedValue(anAccount({ invite_only: true }));
   const screen = await render(<App />);
@@ -441,8 +438,7 @@ test("a sign-in link past its time says so, open to invited people only, beside 
 });
 
 test("a sign-in link past its time, where anyone may open a document, says so on the landing", async () => {
-  window.history.replaceState(null, "", "/sign-in#old-token");
-  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  openedAt("/sign-in#old-token");
   vi.mocked(signIn).mockRejectedValue(new ProblemError(aProblem(400, "This sign-in link has run out.")));
   vi.mocked(account).mockResolvedValue(anAccount());
   const screen = await render(<App />);
@@ -451,8 +447,7 @@ test("a sign-in link past its time, where anyone may open a document, says so on
 });
 
 test("a sign-in link traded again, as a reload trades it, says nothing where the browser is signed in after all", async () => {
-  window.history.replaceState(null, "", "/sign-in#used-token");
-  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  openedAt("/sign-in#used-token");
   vi.mocked(signIn).mockRejectedValue(new ProblemError(aProblem(400, "This sign-in link has been used.")));
   vi.mocked(account).mockResolvedValue(anAccount({ invite_only: true, signed_in: INVITED }));
   const screen = await render(<App />);
@@ -553,8 +548,7 @@ test("going to pay that fails says why, and the way to pay stays", async () => {
 });
 
 test("back from Stripe's checkout, the landing waits for its word, then says until when the month is paid", async () => {
-  window.history.replaceState(null, "", "/?billing=paid");
-  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  openedAt("/?billing=paid");
   const until = Date.UTC(2026, 11, 18, 12) / 1000;
   vi.mocked(account)
     .mockResolvedValueOnce(anAccount({ takes_payment: true, signed_in: aSignedIn({ has_billing: true }) }))
