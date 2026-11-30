@@ -84,7 +84,7 @@ def render_sentences(messages: Iterable[Message], language: str = ENGLISH) -> st
     return joiner.join(render(message, language) for message in messages) or None
 
 
-def _fill(template: str, params: Mapping[str, Param], language: str = ENGLISH) -> str:
+def _fill(template: str, params: Mapping[str, Param], language: str) -> str:
     written = {name: _written_out(name, value, language) for name, value in params.items()}
     return template.format_map(written)
 
@@ -104,7 +104,7 @@ def _written_out(name: str, value: Param, language: str) -> str:
     return str(value)
 
 
-def _visible(character: str, language: str = ENGLISH) -> str:
+def _visible(character: str, language: str) -> str:
     """An accent alone is named: in a sentence it would sit on the space before it."""
     alone = len(character) == 1
     if alone and _name_key(character) in _ENGLISH_SENTENCES:
