@@ -322,6 +322,30 @@ def test_an_edit_leaves_the_lines_above_and_below_alone(tmp_path, edit):
     assert_not_in("48,500", left, "the edited line's old text")
 
 
+def test_an_edit_leaves_the_text_under_the_files_own_redaction_mark(tmp_path):
+    doc = pymupdf.open(_three_lines(str(tmp_path / "lines.pdf"), spacing=1.2, font="helv"))
+    page = doc[0]
+    page.add_redact_annot(page.search_for(_LINES[2])[0], fill=(0, 0, 0))
+    path = str(tmp_path / "marked.pdf")
+    doc.save(path)
+    out = str(tmp_path / "out.pdf")
+    with open_pdf(path) as engine:
+        index = engine.index()
+        [first] = [span for span in index if span.text == _LINES[0]]
+        _apply(engine, [Replace(first.id, "Line above the changed one")], index)
+        engine.save(out)
+
+    saved = pymupdf.open(out)[0]
+    left = saved.get_text()
+    assert_in(_LINES[1], left, "the line between")
+    assert_in(_LINES[2], left, "the line under the file's own mark")
+    assert_equal(
+        [annotation.type[1] for annotation in saved.annots()],
+        ["Redact"],
+        "the file's own mark, still there and still not applied",
+    )
+
+
 _INK = 128
 _ROUND_ONE = "Made on 15 June 2026 between Wescott and Rowe."
 _ROUND_TWO = "Signed by Quinn Jakobsz, 16 June 2026."

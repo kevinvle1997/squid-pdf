@@ -16,7 +16,6 @@ _XMP = f"""<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
 </rdf:Description></rdf:RDF></x:xmpmeta>
 <?xpacket end="w"?>"""
 _FILES = {
-    "plain_xmp_aes128.pdf": (4, None),
     "plain_xmp_aes256.pdf": (6, None),
     "plain_xmp_shared.pdf": (4, "page"),
     "plain_xmp_pieceinfo.pdf": (4, "pieceinfo"),

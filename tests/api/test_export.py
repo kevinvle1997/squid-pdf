@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import base64
 import io
 import json
 import re
+import zlib
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -238,6 +240,34 @@ def marked() -> bytes:
     return _marked_pdf(_PLACES)
 
 
+_ZLIB_HEADER = b"\x78\x01"
+_AFTER_AN_EI = f" EI[ ] pop {_AROUND_SQUARE} ".encode()
+
+
+def _stored_flate(*blocks: bytes) -> bytes:
+    stored = [_stored_block(block, last=False) for block in blocks]
+    checksum = zlib.adler32(b"".join(blocks)).to_bytes(4, "big")
+    return _ZLIB_HEADER + b"".join(stored) + _stored_block(b"", last=True) + checksum
+
+
+def _stored_block(block: bytes, *, last: bool) -> bytes:
+    size = len(block)
+    return (
+        bytes([last])
+        + size.to_bytes(2, "little")
+        + (size ^ 0xFFFF).to_bytes(2, "little")
+        + block
+    )
+
+
+def _a85_holding_end() -> str:
+    """Its ASCII85 pixels spell an EI and the card line."""
+    text = f"EI\n({_CARD})"
+    pixels = base64.a85decode(text.encode(), ignorechars=b" \n")
+    image = f"BI /W {len(pixels)} /H 1 /BPC 8 /CS /G /F /A85 ID {text}~> EI"
+    return f"/Figure <</Alt (A figure)>> BDC {image} EMC"
+
+
 @dataclass(frozen=True, slots=True)
 class _Tile:
     pattern: str
@@ -256,6 +286,22 @@ _TILES = {
     "unreadable": _Tile(
         "P1", f"/Span <</ActualText {_LINE_IN_UTF16_HEX} /Bad>> BDC {_SQUARE} EMC"
     ),
+    # A reader ending the image at its first EI reads the line as marked content.
+    "image_bytes": _Tile(
+        "P13", f"BI /W 200 /H 1 /BPC 8 /CS /G ID {f'EI {_AROUND_SQUARE}':<200} EI"
+    ),
+    # MuPDF reads every Flate block; a reader stopping at the dot reads on.
+    "image_flate_tail": _Tile(
+        "P17",
+        b"BI /W 1 /H 1 /BPC 8 /CS /G /F /Fl ID " + _stored_flate(b"\0", _AFTER_AN_EI) + b" EI",
+    ),
+    # A reader takes non-hex letters as 0s; a count of hex digits alone runs past the line.
+    "image_hex_letters": _Tile(
+        "P21",
+        f"BI /W 4 /H 1 /BPC 8 /CS /G /F /AHx ID 00gggggg00EI[ ] pop {_AROUND_SQUARE} > EI",
+    ),
+    # A reader ends ASCII85 at its ~>, or once it has its pixels, so the line is only pixels.
+    "a85_holding_end": _Tile("P19", _a85_holding_end()),
 }
 
 
@@ -396,7 +442,15 @@ def test_a_redaction_leaves_no_hidden_copy_of_its_words_on_the_page(mine, marked
 
 @pytest.mark.parametrize(
     "place",
-    ["drawing", "form", "annotation", "unreadable"],
+    [
+        "drawing",
+        "form",
+        "annotation",
+        "unreadable",
+        "image_bytes",
+        "image_flate_tail",
+        "image_hex_letters",
+    ],
 )
 def test_a_hidden_copy_still_in_the_saved_file_downloads_nothing(app, mine, monkeypatch, place):
     monkeypatch.setattr(app.state, "documents", store.FolderStore(_keeping_hidden_copies))
@@ -408,6 +462,15 @@ def test_a_hidden_copy_still_in_the_saved_file_downloads_nothing(app, mine, monk
     assert_problem(response, "redaction_failed", 422)
     said = words.sentence("redaction_failed").format(text=_CARD_LINE, page=1)
     assert_equal(response.json()["detail"], said, "what the user reads")
+
+
+def test_an_image_whose_bytes_only_hold_an_ei_still_downloads(mine):
+    doc = upload(mine, _marked_pdf(["a85_holding_end"])).json()
+    card = span_starting(doc, 0, "A US card")
+
+    response = _export(mine, doc, [_redact(card)])
+
+    assert_equal(_lines(_opened(response)), [[_KEPT]], "the page's lines")
 
 
 def test_a_hidden_copy_the_redaction_cannot_rewrite_is_warned_at_render_and_refused_at_export(
@@ -864,8 +927,12 @@ def _xmp_objects_in(pdf: pymupdf.Document) -> list[int]:
     ]
 
 
-def test_a_protected_files_plain_xmp_is_left_out_of_the_download_and_said(mine):
-    sent = (_FIXTURES / "plain_xmp_aes256.pdf").read_bytes()
+# The XMP alone, then named by a page or by PieceInfo too, as some writers leave it.
+@pytest.mark.parametrize(
+    "name", ["plain_xmp_aes256.pdf", "plain_xmp_shared.pdf", "plain_xmp_pieceinfo.pdf"]
+)
+def test_a_protected_files_plain_xmp_is_left_out_of_the_download_and_said(mine, name):
+    sent = (_FIXTURES / name).read_bytes()
     doc = upload(mine, sent).json()
 
     response = _export(mine, doc, [])
