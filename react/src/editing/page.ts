@@ -107,7 +107,7 @@ export function spanIn(page: PageState, spanId: string): SpanInfo | undefined {
   return page.spans.find((span) => span.id === spanId);
 }
 
-export type PageMark<T> =
+type PageMark<T> =
   | { readonly span: SpanInfo; readonly placed?: undefined }
   | { readonly placed: T; readonly span?: undefined };
 
@@ -136,7 +136,7 @@ export function placedOnPage(page: Pick<PageState, "edits" | "newTextAt" | "newT
   return page.newTextAt === null ? texts : [...texts, { item: "field", at: page.newTextAt }];
 }
 
-export interface PlacedOnPage {
+interface PlacedOnPage {
   readonly item: NewTextReading | "field";
   readonly at: PagePoint;
 }

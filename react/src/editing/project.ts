@@ -59,7 +59,7 @@ export function shownNumberOf(order: readonly number[], page: number): number {
   return Math.min(order.filter((kept) => kept < page).length + 1, Math.max(order.length, 1));
 }
 
-export interface ShownPage {
+interface ShownPage {
   readonly page: number;
   readonly info: PageInfo;
   readonly shownNumber: number | null;

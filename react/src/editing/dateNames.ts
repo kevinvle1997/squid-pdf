@@ -1,7 +1,7 @@
 // Worked out from Intl.DateTimeFormat, so no table of names ships.
 import { LEARN_BATCH, LEARN_SLICE_MS } from "./constants";
 
-export type NameWidth = "long" | "short";
+type NameWidth = "long" | "short";
 export type NameKind = "month" | "weekday";
 export type LetterCase = "as-the-language" | "upper" | "lower" | "title";
 

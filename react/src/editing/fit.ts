@@ -105,14 +105,14 @@ export interface TypedRun {
   readonly text: string;
 }
 
-export interface RunWidths {
+interface RunWidths {
   readonly x: number;
   readonly originalPt: number;
   readonly typedPt: number;
   readonly changed: boolean;
 }
 
-export interface RunsLaidOut {
+interface RunsLaidOut {
   readonly fit: Fit;
   readonly way: Strategy;
   readonly scale: number;
@@ -204,11 +204,7 @@ export function settingOf(
 
 const SOME_WIDTH_PT = 1;
 
-export function percentPastRoom({
-  originalPt,
-  deltaPt,
-  roomPt,
-}: Pick<Fit, "originalPt" | "deltaPt" | "roomPt">): number {
+function percentPastRoom({ originalPt, deltaPt, roomPt }: Pick<Fit, "originalPt" | "deltaPt" | "roomPt">): number {
   const share = Math.round(((deltaPt - roomPt) / Math.max(originalPt, SOME_WIDTH_PT)) * 100 * 1e6) / 1e6;
   return Math.max(1, Math.ceil(share));
 }

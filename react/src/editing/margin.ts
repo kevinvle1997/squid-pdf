@@ -70,7 +70,7 @@ export function insertedWordsIn(original: string, now: string): string | null {
   return tookOut || added.length === 0 ? null : added.join(" ");
 }
 
-export interface NoteWords {
+interface NoteWords {
   readonly label: string;
   readonly struck: readonly string[];
   readonly inserted: string | null;
@@ -106,12 +106,12 @@ function sharedCount(words: readonly RegExpExecArray[], now: readonly string[], 
   return count;
 }
 
-export function newTextNoteOf({ edit }: NewTextReading): NoteWords {
+function newTextNoteOf({ edit }: NewTextReading): NoteWords {
   const label = `Undo: take out “${edit.text}”`;
   return { label, struck: [], inserted: edit.text, was: [], now: edit.text, cut: UNCUT };
 }
 
-export interface MarginNote {
+interface MarginNote {
   readonly key: string;
   readonly note: NoteWords;
   readonly line: { readonly y0: number; readonly y1: number };

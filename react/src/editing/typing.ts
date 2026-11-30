@@ -323,7 +323,7 @@ function askToUnredact(editor: Editor, unredacting: Unredacting): void {
   finish(editor, false, { also: { unredacting, announcement } });
 }
 
-export interface RunsChange {
+interface RunsChange {
   readonly selected: readonly [number, number];
   readonly typed: string;
 }

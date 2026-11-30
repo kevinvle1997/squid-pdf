@@ -21,7 +21,7 @@ export interface FontChoice {
   readonly handwriting: boolean;
 }
 
-export interface FontChoices {
+interface FontChoices {
   readonly page: readonly FontChoice[];
   readonly handwriting: readonly FontChoice[];
 }

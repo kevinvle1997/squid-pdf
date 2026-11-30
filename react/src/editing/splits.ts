@@ -21,7 +21,7 @@ export interface Part {
 }
 
 /** The unsplit layout's pieces a split is worked out from. */
-export interface Unsplit {
+interface Unsplit {
   readonly spans: ReadonlyMap<string, SpanInfo>;
   readonly lines: ReadonlyMap<string, Line>;
   readonly fonts: FontsByObject;
@@ -132,7 +132,7 @@ export function cutsOf(unsplit: Unsplit, live: readonly Entry[], taken: Region |
 }
 
 /** What a split layout makes of an unsplit one: each cut span's parts, and each side of a split as a line. */
-export interface SplitSpans {
+interface SplitSpans {
   readonly spans: ReadonlyMap<string, SpanInfo>; // by id, a cut span's parts by theirs
   readonly ordered: readonly SpanInfo[]; // in the document's order, parts in their span's place
   readonly lines: ReadonlyMap<string, Line>; // a side of a split, however few its spans, is a line

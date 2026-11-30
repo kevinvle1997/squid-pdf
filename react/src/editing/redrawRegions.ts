@@ -3,7 +3,7 @@ import type { Insert, PageInfo, Region, SpanInfo } from "../api/types";
 import { NEW_TEXT_ASCENT_EM, NEW_TEXT_DESCENT_EM, STRIP_PAD_PT } from "./constants";
 import { type PageEdits, type Reading, samePage } from "./project";
 
-export interface Row {
+interface Row {
   y0: number;
   y1: number;
 }

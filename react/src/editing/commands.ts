@@ -5,12 +5,12 @@ import { openNewTextBelow, openNewTextOnBarePage } from "./newText";
 import { redact, type Selected } from "./redaction";
 import { showShortcuts } from "./shortcuts";
 
-export interface KeyAt extends PressedOn {
+interface KeyAt extends PressedOn {
   readonly spanId: string | null;
   readonly selected: Selected | null;
 }
 
-export interface Command {
+interface Command {
   readonly keys: string; // mod is Cmd or Ctrl, either on any platform
   readonly whileTyping: boolean;
   // In a span's field too, over words selected there a redaction can take: the field's own would only delete them.

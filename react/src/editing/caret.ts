@@ -21,7 +21,7 @@ export function selectionAt(text: string, press: Press, measure: Measure): [numb
   return [caret, caret];
 }
 
-export interface RunMeasure extends Measure {
+interface RunMeasure extends Measure {
   readonly startPt: number;
   readonly text: string;
 }

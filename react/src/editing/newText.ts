@@ -55,7 +55,7 @@ export interface NewTextDraft {
   readonly back: FocusTo | null;
 }
 
-export function nearestSpan(spans: readonly SpanInfo[], [x, y]: PagePoint): SpanInfo | undefined {
+function nearestSpan(spans: readonly SpanInfo[], [x, y]: PagePoint): SpanInfo | undefined {
   const lines = spans.filter((span) => !span.form_field);
   const across = (span: SpanInfo) => Math.max(span.bbox.x0 - x, 0, x - span.bbox.x1);
   const down = (span: SpanInfo) => Math.max(span.bbox.y0 - y, 0, y - span.bbox.y1);
@@ -80,7 +80,7 @@ export function styleOf(span: SpanInfo | undefined): NewTextStyle {
   return { font: span.font, fontObject: span.font_object, size: span.size, nearSize: span.size, color };
 }
 
-export function originAt([x, y]: PagePoint, size: number): PagePoint {
+function originAt([x, y]: PagePoint, size: number): PagePoint {
   return [x, y + (size * (NEW_TEXT_ASCENT_EM - NEW_TEXT_DESCENT_EM)) / 2];
 }
 
@@ -137,7 +137,7 @@ export function newTextLineOf({ origin: [x, y], size }: { origin: PagePoint; siz
 
 export type Box = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
 
-export function asSpanOf(insert: Insert, { font, inFile }: { font: FontInfo | undefined; inFile: boolean }): SpanInfo {
+function asSpanOf(insert: Insert, { font, inFile }: { font: FontInfo | undefined; inFile: boolean }): SpanInfo {
   const [x, y] = insert.origin;
   const { size } = insert;
   return {
