@@ -42,6 +42,11 @@ export function editableValueIn(
   return heldValueIn(text, { dates, held }) ?? valueUnder(editable, at) ?? editable[0];
 }
 
+/** Plain data all the way down, so its JSON says whether two read alike. */
+export function sameValue(a: EditableValue, b: EditableValue): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 function valueUnder(values: readonly EditableValue[], at: number | undefined): EditableValue | undefined {
   return at === undefined ? undefined : values.find((value) => value.start <= at && at <= value.end);
 }

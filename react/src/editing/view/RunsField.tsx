@@ -78,6 +78,13 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
     const { note, fonts: warnedFonts } = lineNoteOf(state, spanDraftOf(state)?.runs ?? NO_RUNS);
     return { sentence: note?.sentence ?? null, why: note?.why ?? null, fonts: warnedFonts.join("\n") };
   }, shallowEqual);
+  const lineNote = useMemo(
+    () => ({
+      note: warned.sentence === null ? null : { warn: true, sentence: warned.sentence, why: warned.why },
+      fonts: warned.fonts === "" ? [] : warned.fonts.split("\n"),
+    }),
+    [warned.sentence, warned.why, warned.fonts],
+  );
   const press = useEditorState((state) => spanDraftOf(state)?.press ?? null);
   const dates = useEditorState((state) => state.dates);
   const held = useEditorState((state) => spanDraftOf(state)?.value ?? null);
@@ -301,10 +308,7 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
             setting={setting}
             value={value}
             field={field}
-            lineNote={{
-              note: warned.sentence === null ? null : { warn: true, sentence: warned.sentence, why: warned.why },
-              fonts: warned.fonts === "" ? [] : warned.fonts.split("\n"),
-            }}
+            lineNote={lineNote}
           />,
           slipLayer,
         )}

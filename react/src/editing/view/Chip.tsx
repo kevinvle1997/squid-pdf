@@ -1,4 +1,4 @@
-import { type RefObject, useMemo } from "react";
+import { memo, type RefObject, useMemo } from "react";
 import { mergeRefs } from "react-aria";
 import { FileTrigger } from "react-aria-components";
 import type { PageInfo, SpanInfo } from "../../api/types";
@@ -45,12 +45,11 @@ export function Chip({ span, fieldEndPt, info, trouble, verdict, setting, value,
   const sentences = useEditorState((state) => state.doc.sentences);
   const shown = useEditorState((state) => shownNameIn(state.layout.fonts, span));
   const muted = useEditorState((state) => state.mutedFonts.has(shown));
-  const offered = useEditorState(copyOfferedFor);
-  const attaching = useEditorState((state) => state.attaching !== null);
   const signature = useEditorState(signatureWarningOf);
   const splitRefusal = useEditorState(splitRefusalOf);
   const note = lineNote === undefined ? editNote(span, { verdict, font, sentences, muted }) : lineNote.note;
-  const mutes = lineNote === undefined ? [shown] : lineNote.fonts;
+  const own = useMemo(() => [shown], [shown]);
+  const mutes = lineNote === undefined ? own : lineNote.fonts;
   const ways = setting.offered.map((id) => ({ id, label: sentences.options[id]?.label ?? id }));
   const { slipRef, style } = useSlipPlace(span.bbox, { page: info, endPt: fieldEndPt });
   const placed = useMemo(() => mergeRefs<HTMLDivElement>(chip, slipRef), [chip, slipRef]);
@@ -62,7 +61,7 @@ export function Chip({ span, fieldEndPt, info, trouble, verdict, setting, value,
           <Warn mark>{signature}</Warn>
         </span>
       )}
-      {note !== null && <FontWarning note={note} fonts={mutes} />}
+      {note !== null && <FontWarning sentence={note.sentence} why={note.why} fonts={mutes} />}
       <Facts
         trouble={trouble}
         shortWarning={shortWarningOf(verdict)}
@@ -90,45 +89,59 @@ export function Chip({ span, fieldEndPt, info, trouble, verdict, setting, value,
           {splitRefusal}
         </span>
       )}
-      <span className={styles.actions}>
-        {offered !== null && (
-          <span className={styles.offer}>
-            Have this font?
-            <FileTrigger
-              acceptedFileTypes={FONT_FILES}
-              onSelect={(files) => {
-                const file = files?.[0];
-                if (file !== undefined) void attachFont(editor, offered, file);
-              }}
-            >
-              <Button keepFocus isDisabled={attaching}>
-                Use your copy
-              </Button>
-            </FileTrigger>
-          </span>
-        )}
-        <Button keepFocus onPress={() => redact(editor, span.id, { selected: selectedIn(field.current) })}>
-          Redact
-        </Button>
-        {/* Shift+Enter, where a pointer or a finger can reach it. */}
-        <Shortcut keys="Shift Enter">
-          <Button variant="quiet" keepFocus onPress={() => splitAtCaret(editor, field.current)}>
-            Split
-          </Button>
-        </Shortcut>
-      </span>
+      <Actions spanId={span.id} field={field} />
     </div>
   );
 }
 
+/** A part of its own, as those below: each letter typed draws the chip again, and a part only when it changes. */
+const Actions = memo(function Actions({ spanId, field }: { spanId: string; field: RefObject<HTMLElement | null> }) {
+  const editor = useEditor();
+  const offered = useEditorState(copyOfferedFor);
+  const attaching = useEditorState((state) => state.attaching !== null);
+  return (
+    <span className={styles.actions}>
+      {offered !== null && (
+        <span className={styles.offer}>
+          Have this font?
+          <FileTrigger
+            acceptedFileTypes={FONT_FILES}
+            onSelect={(files) => {
+              const file = files?.[0];
+              if (file !== undefined) void attachFont(editor, offered, file);
+            }}
+          >
+            <Button keepFocus isDisabled={attaching}>
+              Use your copy
+            </Button>
+          </FileTrigger>
+        </span>
+      )}
+      <Button keepFocus onPress={() => redact(editor, spanId, { selected: selectedIn(field.current) })}>
+        Redact
+      </Button>
+      {/* Shift+Enter, where a pointer or a finger can reach it. */}
+      <Shortcut keys="Shift Enter">
+        <Button variant="quiet" keepFocus onPress={() => splitAtCaret(editor, field.current)}>
+          Split
+        </Button>
+      </Shortcut>
+    </span>
+  );
+});
+
 /** A font's warning in full, with the button that mutes it for each of `fonts`. */
-export function FontWarning({ note, fonts }: { note: Pick<Note, "sentence" | "why">; fonts: readonly string[] }) {
+export const FontWarning = memo(function FontWarning({
+  sentence,
+  why,
+  fonts,
+}: Pick<Note, "sentence" | "why"> & { fonts: readonly string[] }) {
   const editor = useEditor();
   return (
     <span className={styles.note}>
       <span className={styles.noteWords} aria-hidden="true">
-        <Warn mark>{note.sentence}</Warn>
-        {note.why !== null && <span>{note.why}</span>}
+        <Warn mark>{sentence}</Warn>
+        {why !== null && <span>{why}</span>}
       </span>
       <Button
         variant="quiet"
@@ -142,9 +155,9 @@ export function FontWarning({ note, fonts }: { note: Pick<Note, "sentence" | "wh
       </Button>
     </span>
   );
-}
+});
 
-export function Facts({
+export const Facts = memo(function Facts({
   trouble,
   shortWarning,
   drawnIn,
@@ -173,4 +186,4 @@ export function Facts({
       )}
     </span>
   );
-}
+});
