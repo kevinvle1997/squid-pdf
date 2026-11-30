@@ -21,6 +21,7 @@ import { ChangeList, Margin } from "./Margin";
 import { Marks } from "./Marks";
 import styles from "./Page.module.css";
 import { NewTextPreviews, Previews, Settles } from "./Previews";
+import { isAskedAhead } from "./pageImages";
 
 const NO_CHANGES: readonly SpanReading[] = [];
 const NO_NEW_TEXTS: readonly NewTextReading[] = [];
@@ -28,6 +29,8 @@ const NO_NEW_TEXTS: readonly NewTextReading[] = [];
 function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set<number> }) {
   const editor = useEditor();
   const [near, setNear] = useState(false);
+  // Until its nearness is seen: its image was asked for as the upload answered, and may be here.
+  const [opensNear, setOpensNear] = useState(() => isAskedAhead(index));
   const [noteHeightPt, setNoteHeightPt] = useState(0);
   const ref = useCallback(
     (sheet: HTMLDivElement) => {
@@ -42,7 +45,10 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
           const isNear = entry?.isIntersecting ?? false;
           if (isNear) nearPages.add(index);
           else nearPages.delete(index);
-          startTransition(() => setNear(isNear));
+          startTransition(() => {
+            setNear(isNear);
+            setOpensNear(false);
+          });
         },
         { rootMargin: LAZY_MARGIN },
       );
@@ -65,7 +71,7 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
     },
     [editor, index, info, nearPages],
   );
-  return { ref, near, noteHeightPt };
+  return { ref, near, imageNear: near || opensNear, noteHeightPt };
 }
 
 interface Props {
@@ -114,7 +120,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
         pageNumber={shownNumber}
       />
       <Sheet info={info} sheetRef={sheet.ref} paperRef={paper} slipLayerRef={setSlipLayer}>
-        {sheet.near && (
+        {sheet.imageNear && (
           // Decoded off the main thread, so a page coming near doesn't hold up the scroll.
           <img
             key={page.image?.tries ?? 0}
