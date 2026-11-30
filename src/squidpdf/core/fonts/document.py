@@ -4,7 +4,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from itertools import pairwise
+from itertools import chain, pairwise
 from statistics import median
 
 import squidpdf.core.constants as constants
@@ -72,9 +72,10 @@ class _PageFacts:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class _GlyphsByHeight:
-    tops: list[float]
-    glyphs: list[DrawnGlyph]
+class _PageGlyphs:
+    page: int
+    tops: list[float] = field(repr=False)
+    glyphs: list[DrawnGlyph] = field(repr=False)
 
     def inside(self, box: Rect) -> Iterator[DrawnGlyph]:
         first, past = bisect_left(self.tops, box.y0), bisect_right(self.tops, box.y1)
@@ -84,15 +85,9 @@ class _GlyphsByHeight:
                 yield glyph
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class _PageGlyphs:
-    page: int
-    letters: _GlyphsByHeight = field(repr=False)
-
-
-def _by_height(glyphs: list[DrawnGlyph]) -> _GlyphsByHeight:
+def _by_height(page: int, glyphs: list[DrawnGlyph]) -> _PageGlyphs:
     ordered = sorted(glyphs, key=lambda glyph: glyph.origin[1])
-    return _GlyphsByHeight([glyph.origin[1] for glyph in ordered], ordered)
+    return _PageGlyphs(page, [glyph.origin[1] for glyph in ordered], ordered)
 
 
 @dataclass(slots=True)
@@ -137,10 +132,10 @@ class _FontCache:
     def keep_every_letter(self, copies_name: str, letters: frozenset[str]) -> None:
         self.every_letter[copies_name] = letters
 
-    def page_glyphs(self, page: int, make: Callable[[], list[DrawnGlyph]]) -> _GlyphsByHeight:
+    def page_glyphs(self, page: int, make: Callable[[], list[DrawnGlyph]]) -> _PageGlyphs:
         if self.glyphs is None or self.glyphs.page != page:
-            self.glyphs = _PageGlyphs(page, _by_height(make()))
-        return self.glyphs.letters
+            self.glyphs = _by_height(page, make())
+        return self.glyphs
 
     def forget_pages(self) -> None:
         """For after the pages are renumbered: all of it was looked up through page numbers."""
@@ -216,7 +211,7 @@ class DocumentFonts:
         """`font_object` first, when the page has it: two fonts can read by one name."""
         if font_object in self._facts(page).by_object:
             return font_object
-        pieces = _each_piece(self._page_lines(page))
+        pieces = chain.from_iterable(self._page_lines(page))
         named = (piece.font_object for piece in pieces if piece.font == name)
         in_text = next((font_object for font_object in named if font_object is not None), None)
         if in_text is not None:
@@ -337,12 +332,11 @@ class DocumentFonts:
         return strip_subset(span.font)
 
     def look_alike(self, span: Span) -> LookAlike:
-        page_font = self._page_font(span)
-        font_object = None if page_font is None else page_font.font_object
-        key = (font_object, span.font)
-        return self.cache.look_alike(key, partial(self._look_alike_of, span, font_object))
+        key = (span.font_object, span.font)
+        return self.cache.look_alike(key, partial(self._look_alike_of, span))
 
-    def _look_alike_of(self, span: Span, font_object: int | None) -> LookAlike:
+    def _look_alike_of(self, span: Span) -> LookAlike:
+        font_object = span.font_object
         descriptor = None if font_object is None else self.driver.font_descriptor(font_object)
         own = self.own(span)
         file_kind = (
@@ -393,7 +387,7 @@ class DocumentFonts:
 
     def _usual_gap_on(self, span: Span, *, font: FontProgram) -> float:
         lines = self._page_lines(span.page)
-        in_font = [piece for piece in _each_piece(lines) if same_font(piece, span)]
+        in_font = [piece for piece in chain.from_iterable(lines) if same_font(piece, span)]
         return usual_gap(in_font, font=font)
 
     def _page_lines(self, page: int) -> list[list[TextPiece]]:
@@ -428,11 +422,6 @@ def _within_a_word(letter: DrawnGlyph, following: DrawnGlyph) -> bool:
     level = abs(letter.origin[1] - following.origin[1]) <= constants.BASELINE_EPS
     onward = following.origin[0] > letter.origin[0]
     return drawn and letters and level and onward
-
-
-def _each_piece(lines: list[list[TextPiece]]) -> Iterator[TextPiece]:
-    for line in lines:
-        yield from line
 
 
 def _glyphs_of(own: PooledFont) -> dict[str, GlyphId]:
