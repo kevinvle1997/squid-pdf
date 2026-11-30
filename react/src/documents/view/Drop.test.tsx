@@ -2,8 +2,8 @@ import type { ComponentProps } from "react";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import "../../styles/tokens.css";
+import { emulateTouchScreen } from "../../browserTesting";
 import { aDoc } from "../../fixtures";
-import { emulateTouchScreen } from "../../testing";
 import { Drop } from "./Drop";
 
 function waiting(props: Partial<ComponentProps<typeof Drop>> = {}) {

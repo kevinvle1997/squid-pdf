@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { exportPdf, ProblemError, renderStrips } from "../api/client";
 import type { Render } from "../api/types";
 import { A4, aDoc, aFileNotice, aFont, aProblem, aSpan, PSEUDO_SENTENCES, SENTENCES } from "../fixtures";
+import { typeAndKeep } from "../testing";
 import { createEditor, type Editor, undo } from "./editor";
 import { exportName, exportNow, partName, splitAfter, splitPages, unexported } from "./export";
 import { plain, warn } from "./notices";
 import { deletePage } from "./pageDeletion";
-import { edit, finish, typeInto } from "./typing";
+import { edit, typeInto } from "./typing";
 
 vi.mock(import("../api/client"), async (original) => ({
   ...(await original()),
@@ -42,12 +43,6 @@ beforeEach(() => {
   editor = createEditor(FILE, DOC, 2);
 });
 
-const typed = (spanId: string, text: string) => {
-  edit(editor, spanId, null);
-  typeInto(editor, text);
-  finish(editor, true);
-};
-
 describe("export", () => {
   let names: string[];
 
@@ -80,7 +75,7 @@ describe("export", () => {
     const stale = structuredClone(DOC);
     Reflect.deleteProperty(stale.sentences, "downloaded");
     editor = createEditor(FILE, stale, 2);
-    typed("own", "typed");
+    typeAndKeep(editor, "own", "typed");
     await exportNow(editor);
     expect(names).toEqual(["contract, edited.pdf"]);
     expect(editor.store.get().notices.export).toEqual([]);
@@ -104,7 +99,7 @@ describe("export", () => {
   test("edits are unexported from the first one until an export takes them, and again after an undo", async () => {
     vi.mocked(exportPdf).mockResolvedValue({ pdf: new Blob(), skipped: [], notices: [] });
     expect(unexported(editor.store.get())).toBe(false);
-    typed("own", "now");
+    typeAndKeep(editor, "own", "now");
     expect(unexported(editor.store.get())).toBe(true);
     await exportNow(editor);
     expect(unexported(editor.store.get())).toBe(false);
@@ -121,7 +116,7 @@ describe("export", () => {
 
   test("an export that failed leaves its edits unexported", async () => {
     vi.mocked(exportPdf).mockRejectedValue(new ProblemError(aProblem(503, "Try again.")));
-    typed("own", "now");
+    typeAndKeep(editor, "own", "now");
     await exportNow(editor);
     expect(unexported(editor.store.get())).toBe(true);
   });
@@ -131,7 +126,7 @@ describe("export", () => {
     const signed = "Every signature in this file was removed, since an edit breaks it.";
     const notices = [aFileNotice(tags), aFileNotice(signed)];
     vi.mocked(exportPdf).mockResolvedValue({ pdf: new Blob(), skipped: [0], notices });
-    typed("own", "now");
+    typeAndKeep(editor, "own", "now");
     await exportNow(editor);
     expect(editor.store.get().notices.export).toEqual([warn(SENTENCES.export_left_out), warn(tags), warn(signed)]);
     expect(editor.store.get().announcement.text).toBe(`${SENTENCES.export_left_out} ${tags} ${signed}`);
@@ -157,9 +152,7 @@ describe("export", () => {
   test("a split downloads two files, every edit in each, named for the pages each holds", async () => {
     vi.mocked(exportPdf).mockResolvedValue({ pdf: new Blob(), skipped: [], notices: [] });
     const threePages = createEditor(FILE, { ...DOC, pages: [A4, A4, A4] }, 2);
-    edit(threePages, "own", null);
-    typeInto(threePages, "now");
-    finish(threePages, true);
+    typeAndKeep(threePages, "own", "now");
     await splitAfter(threePages, 0);
     const edits = [{ kind: "replace", span_id: "own", text: "now" }];
     expect(vi.mocked(exportPdf).mock.calls).toEqual([

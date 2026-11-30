@@ -17,6 +17,7 @@ import {
   upload,
 } from "./api/client";
 import type { Render, Terms } from "./api/types";
+import { animationsDone, emulateTouchScreen } from "./browserTesting";
 import { SOMETHING_WENT_WRONG } from "./bugs";
 import {
   forgetOrSayWhy,
@@ -27,7 +28,6 @@ import {
 } from "./documents/localPersistence";
 import { EMPTY_HISTORY, historyReducer } from "./editing/history";
 import { aDoc, aFont, anAccount, aProblem, aSignedIn, aSpan, TERMS } from "./fixtures";
-import { animationsDone, emulateTouchScreen } from "./testing";
 
 vi.mock(import("./api/client"), async (original) => ({
   ...(await original()),

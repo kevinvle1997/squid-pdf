@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { middleOf } from "../testing";
+import { middleOf } from "../browserTesting";
 import "../styles/tokens.css";
 import { Button } from "./Button";
 import { Shortcut, Tip } from "./Tooltip";

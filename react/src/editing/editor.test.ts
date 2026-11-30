@@ -13,6 +13,7 @@ import {
   halfWideGlyphs,
   PSEUDO_SENTENCES,
 } from "../fixtures";
+import { typeAndKeep } from "../testing";
 import {
   atRestSentence,
   changedCount,
@@ -62,12 +63,6 @@ beforeEach(() => {
   editor = createEditor(FILE, DOC, 2);
 });
 
-const typed = (spanId: string, text: string) => {
-  edit(editor, spanId, null);
-  typeInto(editor, text);
-  finish(editor, true);
-};
-
 describe("a change to the history", () => {
   test("a change goes to the server to draw; what export, reopening and a drop said goes, the document's stays", () => {
     const found = aDocumentNotice("This file is signed.", "signed");
@@ -77,7 +72,7 @@ describe("a change to the history", () => {
     editor.store.set({
       notices: { ...notices, export: [plain("Downloaded contract.pdf.")], reopen: plain("Opened."), drop },
     });
-    typed("own", "now");
+    typeAndKeep(editor, "own", "now");
     expect(editor.store.get().notices).toEqual({
       document: [{ ...warn(found.detail), type: "signed" }],
       export: [],
@@ -91,10 +86,10 @@ describe("a change to the history", () => {
   test("a render that fails is heard as well as shown, and the same failure again isn't announced twice", async () => {
     const down = "We can't work on files right now. Try again in a few minutes.";
     vi.mocked(renderStrips).mockRejectedValue(new ProblemError(aProblem(503, down)));
-    typed("own", "now");
+    typeAndKeep(editor, "own", "now");
     await vi.waitFor(() => expect(editor.store.get().announcement.text).toBe(down));
 
-    typed("own", "then");
+    typeAndKeep(editor, "own", "then");
     const failedOnce = editor.store.get().drawn;
     await vi.waitFor(() => expect(editor.store.get().drawn).not.toBe(failedOnce));
 
@@ -102,8 +97,8 @@ describe("a change to the history", () => {
   });
 
   test("undo and redo say what the span reads now and bring it into view, and focus stays where it is", () => {
-    typed("own", "one");
-    typed("own", "two");
+    typeAndKeep(editor, "own", "one");
+    typeAndKeep(editor, "own", "two");
     undo(editor);
     expect(editor.store.get().reading.spans.get("own")?.text).toBe("one");
     expect(editor.store.get().announcement.text).toBe("BACK TO “one”.");
@@ -124,14 +119,14 @@ describe("a change to the history", () => {
     const stale = structuredClone(DOC);
     Reflect.deleteProperty(stale.sentences, "back_to");
     editor = createEditor(FILE, stale, 2);
-    typed("own", "one");
+    typeAndKeep(editor, "own", "one");
     undo(editor);
     expect(editor.store.get().reading.spans.has("own")).toBe(false);
     expect(editor.store.get().announcement.text).toBe("");
   });
 
   test("the same words announced again are heard again, and the same span brought into view again", () => {
-    typed("own", "one");
+    typeAndKeep(editor, "own", "one");
     undo(editor);
     const first = editor.store.get();
     redo(editor);
@@ -143,7 +138,7 @@ describe("a change to the history", () => {
   });
 
   test("putting a span back from its margin note says so and sends focus there", () => {
-    typed("own", "one");
+    typeAndKeep(editor, "own", "one");
     putBack(editor, "own");
     expect(editor.store.get().reading.spans.has("own")).toBe(false);
     expect(editor.store.get().announcement.text).toBe("PUT BACK “was own”.");
@@ -151,8 +146,8 @@ describe("a change to the history", () => {
   });
 
   test("the bar counts changes, and the ones that won't match: in a similar font, or once one won't, looking different", () => {
-    typed("own", "now");
-    typed("substituted", "now");
+    typeAndKeep(editor, "own", "now");
+    typeAndKeep(editor, "substituted", "now");
     expect(changedCount(editor.store.get())).toBe(2);
     expect(warnedCount(editor.store.get())).toEqual({ count: 1, different: false });
     const turned = aSpan({ id: "turned", fidelity: "approximate", why: { code: "turned_text", params: {} } });
@@ -164,9 +159,9 @@ describe("a change to the history", () => {
       in_file: false,
     });
     editor = createEditor(FILE, aDoc({ spans: [...DOC.spans, turned, elsewhere], fonts: DOC.fonts }), 2);
-    typed("substituted", "now");
-    typed("turned", "now");
-    typed("elsewhere", "now");
+    typeAndKeep(editor, "substituted", "now");
+    typeAndKeep(editor, "turned", "now");
+    typeAndKeep(editor, "elsewhere", "now");
     expect(warnedCount(editor.store.get())).toEqual({ count: 3, different: true });
   });
 
@@ -222,7 +217,7 @@ describe("the bar's count", () => {
     });
     vi.mocked(renderStrips).mockResolvedValue(aReply({ fits: { own: tooLong } }));
     const before = editor.store.get().drawn;
-    typed("own", "now and then");
+    typeAndKeep(editor, "own", "now and then");
     await vi.waitFor(() => expect(editor.store.get().drawn).not.toBe(before));
     expect(runLongSentence(editor.store.get())).toBe("1 TOO LONG FOR ITS PLACE");
 
@@ -246,7 +241,7 @@ describe("before any change", () => {
       reasons: [{ code: "turned_text", places: 1 }],
     });
     const before = editor.store.get().layout.mismatchesAtRest;
-    typed("own", "now");
+    typeAndKeep(editor, "own", "now");
     expect(editor.store.get().layout.mismatchesAtRest).toBe(before);
   });
 });

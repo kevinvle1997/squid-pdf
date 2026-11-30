@@ -83,7 +83,7 @@ describe("the browser's layers", () => {
   });
 
   test("what tests build or read by hand is for tests alone: the API's shapes, and what the page computes", () => {
-    const forTests = ["fixtures", "testing"];
+    const forTests = ["fixtures", "testing", "browserTesting"];
     expect(breaking(({ path }, spec) => forTests.includes(spec) && !isTest(path))).toEqual([]);
   });
 });
