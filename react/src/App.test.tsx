@@ -27,7 +27,7 @@ import {
   persistState,
 } from "./documents/localPersistence";
 import { EMPTY_HISTORY, historyReducer } from "./editing/history";
-import { aDoc, aFont, anAccount, aProblem, aSignedIn, aSpan, TERMS } from "./fixtures";
+import { A4, aDoc, aFont, anAccount, aProblem, aSignedIn, aSpan, TERMS } from "./fixtures";
 
 vi.mock(import("./api/client"), async (original) => ({
   ...(await original()),
@@ -96,6 +96,27 @@ test("a bug while opening is said, and another file can be chosen", async () => 
   // Not the crash screen's, which would also start "Something went wrong".
   await expect.element(screen.getByText(SOMETHING_WENT_WRONG)).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeEnabled();
+});
+
+test("a document's first pages are asked for as its upload is answered, where the editor's own images then ask", async () => {
+  const asked: string[] = [];
+  // Stands in for the browser's own image, which only asks: the editor's are elements it draws.
+  class AskedImage {
+    set src(address: string) {
+      asked.push(address);
+    }
+  }
+  vi.stubGlobal("Image", AskedImage);
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const doc = aDoc({ id: "opened", pages: [A4, A4, A4], spans: [aSpan({ id: "a" })], fonts: [aFont("Times-Roman")] });
+  vi.mocked(upload).mockResolvedValueOnce(doc);
+  const screen = await render(<App />);
+  choose(screen.container, "contract.pdf");
+
+  await expect.element(screen.getByRole("region", { name: "Page 1", exact: true })).toBeVisible();
+  const drawnOn = (name: string) => screen.getByRole("region", { name, exact: true }).element().querySelector("img");
+  await expect.poll(() => ["Page 1", "Page 2"].map((name) => drawnOn(name)?.getAttribute("src"))).toEqual(asked);
+  expect(asked).toHaveLength(2);
 });
 
 test("a PDF dropped on the editor opens in place of the one open, as the landing opens one", async () => {

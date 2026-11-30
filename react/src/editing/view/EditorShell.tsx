@@ -5,7 +5,6 @@ import { Notice } from "../../ui/Notice";
 import { SkipLink } from "../../ui/SkipLink";
 import { Status } from "../../ui/Status";
 import { commandFor } from "../commands";
-import { MAX_SCALE, MIN_SCALE, PX_PER_PT } from "../constants";
 import { carriesFiles, pdfDropped } from "../dropped";
 import { announceOpening, closeEditor, createEditor } from "../editor";
 import { unexported } from "../export";
@@ -26,10 +25,9 @@ import { HowToStart } from "./HowToStart";
 import { isOnMarginNote, isTyping, newTextOn, pageOn, selectedIn, spanOn } from "./keys";
 import { Page } from "./Page";
 import { PageList } from "./PageList";
+import { SCREEN_SCALE } from "./pageImages";
 import { SplitHere } from "./SplitHere";
 import { ZoomControl } from "./Zoom";
-
-const SCALE = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.ceil(window.devicePixelRatio * PX_PER_PT)));
 
 interface Props {
   opened: Opened;
@@ -39,7 +37,7 @@ interface Props {
 
 export function EditorShell({ opened, onOpen, persisted }: Props) {
   const [editor] = useState(() => {
-    const made = createEditor(opened.file, opened.doc, SCALE);
+    const made = createEditor(opened.file, opened.doc, SCREEN_SCALE);
     if (persisted !== undefined && isWork(persisted.work))
       restorePersisted(made, { work: persisted.work, until: persisted.until });
     return made;
