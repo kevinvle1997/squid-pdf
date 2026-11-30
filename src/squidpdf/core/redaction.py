@@ -31,6 +31,7 @@ from squidpdf.core.types import (
 )
 
 _WORD = re.compile(r"[^\W_]+")
+_NO_WORDS = re.compile(r"(?!)")  # matches nowhere
 _EVERYWHERE = Rect(-math.inf, -math.inf, math.inf, math.inf)
 _SAME_WAY = 0.01
 
@@ -535,6 +536,9 @@ def _across(direction: tuple[float, float], offset: tuple[float, float]) -> floa
 def whole_words(runs: Iterable[RedactedRun]) -> re.Pattern[str]:
     """In any case, since a hidden copy is typed, not the page's own letters."""
     choices = {choice for run in runs for choice in _word_choices(run)}
+    # Spaces alone were redacted: an empty pattern would find them in every hidden copy.
+    if not choices:
+        return _NO_WORDS
     longest_first = sorted(choices, key=lambda choice: len(choice[0]), reverse=True)
     return re.compile("|".join(map(_whole, longest_first)), re.IGNORECASE)
 
@@ -552,8 +556,11 @@ def _whole(choice: _Choice) -> str:
 def _word_choices(run: RedactedRun) -> list[_Choice]:
     comparable = _comparable(run.text)
     words = _WORD.findall(comparable)
+    written = words or comparable.split()
+    if not written:
+        return []
     beside = tuple(sorted({run.before, run.after} - {""}))
-    whole = r"[\W_]*".join(map(re.escape, words or comparable.split()))
+    whole = r"[\W_]*".join(map(re.escape, written))
     return [
         (whole, beside),
         *((re.escape(word), beside) for word in words if _counts_alone(word)),
