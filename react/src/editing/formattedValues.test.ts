@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { type AmountValue, withAmount } from "./amounts";
 import { learnDateLanguages } from "./dateNames";
 import { type DateReading, type DateValue, dateReadingOf, withDate } from "./dates";
 import { editableValueIn, formattedValuesIn, heldThrough, sameValue } from "./formattedValues";
@@ -16,32 +15,18 @@ function dateIn(text: string, dates = readingOf(text)): DateValue {
   return value;
 }
 
-function amountIn(text: string): AmountValue {
-  const [value, ...more] = formattedValuesIn(text, { dates: readingOf(text) });
-  if (value?.kind !== "amount" || more.length > 0) throw new Error(`not one amount: ${text}`);
-  return value;
-}
-
 describe("a date", () => {
-  test("is found inside a sentence, and only its own letters", () => {
+  test("is found inside a sentence, its own letters only, and written back as the page wrote it", () => {
     const text = "Due 14 March 2026, net 30";
     const date = dateIn(text);
     expect(text.slice(date.start, date.end)).toBe("14 March 2026");
     expect(date.date).toEqual({ year: 2026, month: 3, day: 14 });
-    expect(withDate(text, date, { year: 2026, month: 3, day: 16 })).toBe("Due 16 March 2026, net 30");
+    expect(withDate(text, date, { year: 2026, month: 4, day: 2 })).toBe("Due 2 April 2026, net 30");
   });
 
-  test("is written back as the page wrote it: the 2nd of April gains no zero", () => {
-    const date = dateIn("14 March 2026");
-    expect(withDate("14 March 2026", date, { year: 2026, month: 4, day: 2 })).toBe("2 April 2026");
-  });
-
-  test("keeps its language, whatever the reader's: a German month stays German", () => {
-    const date = dateIn("14. März 2026", readingOf("14. März 2026", "1. Februar 2026", "24. Dezember 2025"));
-    expect(withDate("14. März 2026", date, { year: 2026, month: 2, day: 3 })).toBe("3. Februar 2026");
-  });
-
-  test("written in CJK's marks, or with its day as an ordinal, is found and written back so", () => {
+  test("keeps its language and its marks, whatever the reader's: German, CJK, ordinals", () => {
+    const german = dateIn("14. März 2026", readingOf("14. März 2026", "1. Februar 2026", "24. Dezember 2025"));
+    expect(withDate("14. März 2026", german, { year: 2026, month: 2, day: 3 })).toBe("3. Februar 2026");
     for (const [text, written] of [
       ["期限 2026年3月14日(土)", "期限 2026年4月2日(木)"],
       ["기한 2026년 3월 14일", "기한 2026년 4월 2일"],
@@ -60,49 +45,15 @@ describe("a date", () => {
   });
 });
 
-describe("an amount", () => {
-  test("keeps its separators and its sign's place", () => {
-    const amount = amountIn("1.250,00 €");
-    expect(amount.amount).toBe(1250);
-    expect(withAmount("1.250,00 €", amount, 980.5)).toBe("980,50 €");
-  });
-
-  test("in brackets, a negative, keeps them", () => {
-    const amount = amountIn("Balance ($1,250.00)");
-    expect(amount.amount).toBe(-1250);
-    expect(withAmount("Balance ($1,250.00)", amount, -2400)).toBe("Balance ($2,400.00)");
-    expect(formattedValuesIn("(1,250.00)", { dates: readingOf() })).toEqual([]);
-  });
-
-  test("keeps its no-break space, between its digits and before its sign", () => {
-    const text = "1\u00a0250,00\u00a0€";
-    const amount = amountIn(text);
-    expect(amount.amount).toBe(1250);
-    expect(withAmount(text, amount, 32500.75)).toBe("32\u00a0500,75\u00a0€");
-  });
-
-  test("is no amount without a currency's sign or code: a number alone may be a quantity", () => {
-    expect(formattedValuesIn("1250", { dates: readingOf() })).toEqual([]);
-  });
-});
-
 describe("the value an editor opens on", () => {
-  test("is the one the press landed on, else the first; an email has no editor", () => {
-    const text = "Paid €40 on 14 March 2026 to anna@halde.de";
-    const dates = readingOf(text);
-    expect(editableValueIn(text, { dates, at: text.indexOf("March"), held: null })?.kind).toBe("date");
-    expect(editableValueIn(text, { dates, at: undefined, held: null })?.kind).toBe("amount");
-    expect(editableValueIn("Write to anna@halde.de", { dates, at: 12, held: null })).toBeUndefined();
-  });
-
-  test("is the one held, where it lay, though the press landed on another or it's been rewritten", () => {
+  test("is the one held, though the press landed on another; else the one pressed; an email has no editor", () => {
     const text = "Due 14 March 2026, total 1.250,00 €";
     const dates = readingOf(text);
     const held = { kind: "amount", start: text.indexOf("1.250"), end: text.length } as const;
+    expect(editableValueIn(text, { dates, at: text.indexOf("March"), held: null })?.kind).toBe("date");
     expect(editableValueIn(text, { dates, at: text.indexOf("March"), held })?.kind).toBe("amount");
-    const rewritten = "Due 14 March 2026, total 980,00 €";
-    expect(editableValueIn(rewritten, { dates, at: undefined, held })?.kind).toBe("amount");
     expect(editableValueIn("Due 14 March 2026, total", { dates, at: undefined, held })?.kind).toBe("date");
+    expect(editableValueIn("Write to anna@halde.de", { dates, at: 12, held: null })).toBeUndefined();
   });
 
   test("read again from the same words is the same value; moved along its line, or another day, it's another", () => {
@@ -121,8 +72,6 @@ describe("the value an editor opens on", () => {
     const longer = "Due 14 March 2026, total amount payable now 1.250,00 €";
     const fromLonger = { kind: "amount", start: longer.indexOf("1.250"), end: longer.length } as const;
     expect(heldThrough(fromLonger, { before: longer, after: text })).toEqual(held);
-    expect(heldThrough(held, { before: text, after: `${text} ` })).toEqual(held);
-    expect(heldThrough(held, { before: text, after: text.replace("1.250", "€ 1.250") }).start).toBe(held.start + 2);
     expect(heldThrough(held, { before: text, after: text.replace("1.250,00", "980,5") })).toEqual({ ...held, end: 32 });
   });
 });

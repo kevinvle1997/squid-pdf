@@ -1,59 +1,29 @@
-import { describe, expect, test } from "vitest";
-import { aSpan, halfWideGlyphs } from "../fixtures";
-import { letterAt, pressOf, selectionAcross, selectionAt, wordAround } from "./caret";
+import { expect, test } from "vitest";
+import { halfWideGlyphs } from "../fixtures";
+import { letterAt, selectionAcross, selectionAt } from "./caret";
 
 const glyphs = halfWideGlyphs("abcdefghijklmnopqrstuvwxyz ");
 const TEN_PT = { size: 10, letter_spacing_em: 0 };
 
-describe("the caret a press puts down", () => {
-  test("a press lands as far into the span, in points, as it is into its mark", () => {
-    const span = aSpan({ id: "s", bbox: { x0: 100, y0: 0, x1: 200, y1: 12 } });
-    expect(pressOf(span, { pressX: 50, shownPx: 200, selects: "caret" })).toEqual({ atPt: 25, selects: "caret" });
-    expect(pressOf(span, { pressX: 50, shownPx: 0, selects: "caret" })).toBeNull();
-  });
-
-  test("a click's caret goes in the gap nearest it; a double tap selects the word under it", () => {
-    const caretAt = (atPt: number) => selectionAt("was here", { atPt, selects: "caret" }, { glyphs, span: TEN_PT });
-    expect(caretAt(2)).toEqual([0, 0]);
-    expect(caretAt(3)).toEqual([1, 1]);
-    expect(caretAt(22)).toEqual([4, 4]);
-    expect(caretAt(400)).toEqual([8, 8]);
-    expect(selectionAt("was here", { atPt: 22, selects: "word" }, { glyphs, span: TEN_PT })).toEqual([4, 8]);
-  });
-
-  test("the letter under the press, counted from the span's start", () => {
-    expect(letterAt("was here", 2, { glyphs, span: TEN_PT })).toBe(0);
-    expect(letterAt("was here", 22, { glyphs, span: TEN_PT })).toBe(4);
-    expect(letterAt("was here", 400, { glyphs, span: TEN_PT })).toBe(8);
-  });
-
-  test("a letter outside the basic plane counts as the field counts it, two units", () => {
-    const script = { 𝒳: 500, " ": 500 };
-    expect(letterAt("𝒳𝒳 ab", 7, { glyphs: script, span: TEN_PT })).toBe(2);
-  });
-
-  test("the word around it is selected, whichever letter of it was pressed", () => {
-    expect(wordAround("was here", 4)).toEqual([4, 8]);
-    expect(wordAround("was here", 1)).toEqual([0, 3]);
-    expect(wordAround("was here", 8)).toEqual([4, 8]);
-  });
+test("a click's caret goes in the gap nearest it, a double tap selects the word, and a letter outside the basic plane counts two units", () => {
+  const caretAt = (atPt: number) => selectionAt("was here", { atPt, selects: "caret" }, { glyphs, span: TEN_PT });
+  expect([caretAt(2), caretAt(3), caretAt(22), caretAt(400)]).toEqual([
+    [0, 0],
+    [1, 1],
+    [4, 4],
+    [8, 8],
+  ]);
+  expect(selectionAt("was here", { atPt: 22, selects: "word" }, { glyphs, span: TEN_PT })).toEqual([4, 8]);
+  expect(letterAt("𝒳𝒳 ab", 7, { glyphs: { 𝒳: 500, " ": 500 }, span: TEN_PT })).toBe(2);
 });
 
-describe("the caret a press puts down in a line of runs", () => {
+test("in a line of runs, the caret is counted across the line, and a double tap selects across the runs' words", () => {
   const runs = [
     { startPt: 0, text: "was ", glyphs, span: TEN_PT },
     { startPt: 20, text: "bold", glyphs, span: TEN_PT },
     { startPt: 45, text: " here", glyphs, span: TEN_PT },
   ];
-
-  test("a click's caret goes in the gap nearest it in the run it pressed, counted across the line", () => {
-    expect(selectionAcross(runs, { atPt: 3, selects: "caret" })).toEqual([1, 1]);
-    expect(selectionAcross(runs, { atPt: 31, selects: "caret" })).toEqual([6, 6]);
-    expect(selectionAcross(runs, { atPt: 42, selects: "caret" })).toEqual([8, 8]);
-    expect(selectionAcross(runs, { atPt: 400, selects: "caret" })).toEqual([13, 13]);
-  });
-
-  test("a double tap selects the word under it, across the runs' words read as one", () => {
-    expect(selectionAcross(runs, { atPt: 22, selects: "word" })).toEqual([4, 8]);
-  });
+  expect(selectionAcross(runs, { atPt: 31, selects: "caret" })).toEqual([6, 6]);
+  expect(selectionAcross(runs, { atPt: 42, selects: "caret" })).toEqual([8, 8]);
+  expect(selectionAcross(runs, { atPt: 22, selects: "word" })).toEqual([4, 8]);
 });

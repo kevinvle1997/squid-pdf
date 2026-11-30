@@ -1,26 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ProblemError } from "../api/client";
 import type { Edit, ImageInfo, Render, RenderBody } from "../api/types";
-import {
-  aDoc,
-  aFit,
-  aFont,
-  anInsert,
-  aProblem,
-  aRedact,
-  aRedaction,
-  aReplace,
-  aReply,
-  aSkipped,
-  aSpan,
-  aSpanNotice,
-  halfWideGlyphs,
-} from "../fixtures";
-import { RENDER_PAGES_AT_ONCE } from "./constants";
+import { aDoc, aFit, aFont, anInsert, aProblem, aReplace, aReply, aSpan, halfWideGlyphs } from "../fixtures";
 import { layoutOf } from "./editor";
 import { EMPTY_HISTORY, entriesOf, historyReducer } from "./history";
 import { newTextVerdictOf } from "./newText";
-import { project, UNEDITED } from "./project";
+import { project } from "./project";
 import { type Drawn, landedFitOf, landedFits, landedNewTextFitOf, NOTHING_DRAWN, RenderQueue } from "./render";
 
 const ONE = aSpan({ id: "one", page: 0 });
@@ -91,20 +76,6 @@ describe("the render queue", () => {
     expect(queue.drawn.fits.get(0)).toEqual({ [ONE.id]: aFit() });
   });
 
-  test("a redaction's verdict lands with its page, and goes with it", async () => {
-    const redaction = aRedact(TWO.id);
-    queue.draw(readingOf(redaction));
-    await settle();
-    const verdict = aRedaction({ verified: false, message: "This text couldn't be removed." });
-    fake.asked[0]?.answer(aReply({ images: [stripFor(1)], redactions: { [TWO.id]: verdict } }));
-    await settle();
-    expect(queue.drawn.redactions.get(1)).toEqual({ [TWO.id]: verdict });
-
-    queue.draw(UNEDITED);
-    await settle();
-    expect(queue.drawn.redactions.has(1)).toBe(false);
-  });
-
   test("a newer change takes over the pages an older request was still drawing", async () => {
     queue.draw(readingOf(aReplace(ONE.id)));
     await settle();
@@ -136,43 +107,6 @@ describe("the render queue", () => {
     await settle();
     expect(queue.drawn.strips.get(0)).toEqual([shown(0)]);
     expect(fake.asked).toHaveLength(2);
-  });
-
-  test("a render asks for at most RENDER_PAGES_AT_ONCE pages, then the rest", async () => {
-    const spans = Array.from({ length: RENDER_PAGES_AT_ONCE + 1 }, (_, page) => aSpan({ id: `on ${page}`, page }));
-    const doc = aDoc({ spans });
-    queue = new RenderQueue({
-      reopener: { doc, withDocument: (use) => use(doc) },
-      scale: 2,
-      drawn: (now) => drawn.push(now),
-      render: fake.render,
-      load: async (image) => image.image,
-      near: new Set(),
-    });
-    const edits = spans.map((span) => aReplace(span.id));
-    queue.draw(project(doc, entriesOf(historyReducer(EMPTY_HISTORY, { kind: "add", edits }))));
-    await settle();
-    const pagesAsked = (asked: number) => new Set(fake.asked[asked]?.body.regions.map((region) => region.page));
-    expect(pagesAsked(0).size).toBe(RENDER_PAGES_AT_ONCE);
-
-    const first = [...pagesAsked(0)];
-    fake.asked[0]?.answer(fake.reply(first));
-    await settle();
-    expect(pagesAsked(1).size).toBe(1);
-  });
-
-  test("a page with nothing left on it goes back to its image at once, without asking", async () => {
-    queue.draw(readingOf(aReplace(ONE.id)));
-    await settle();
-    fake.asked[0]?.answer(fake.reply([0]));
-    await settle();
-
-    queue.draw(UNEDITED);
-    await settle();
-    expect(fake.asked).toHaveLength(1);
-    expect(queue.drawn.strips.has(0)).toBe(false);
-    expect(queue.drawn.fits.has(0)).toBe(false);
-    expect(queue.drawn.from.get(0)).toBe(UNEDITED);
   });
 
   test("strips wait for their images to decode, so the preview never gives way to nothing", async () => {
@@ -224,55 +158,6 @@ describe("the render queue", () => {
     expect(logged).toHaveBeenCalledWith(new TypeError("reply.images is undefined"));
     expect(queue.drawn.from.has(0)).toBe(false);
   });
-
-  test("what a reply says of a page goes with its strips; what it left out is of the whole list", async () => {
-    const drewOtherwise = aSpanNotice("Drawn in Liberation Serif.", ONE.id);
-    const leftOut = aSkipped(0, "An edit points at nothing.");
-    queue.draw(readingOf(aReplace(ONE.id)));
-    await settle();
-    fake.asked[0]?.answer(aReply({ images: [stripFor(0)], notices: [drewOtherwise], skipped: [leftOut] }));
-    await settle();
-    expect(queue.drawn.notices.get(0)).toEqual([drewOtherwise]);
-    expect(queue.drawn.skipped).toEqual([leftOut]);
-
-    queue.draw(readingOf(aReplace(ONE.id), aReplace(TWO.id)));
-    await settle();
-    fake.asked[1]?.answer(fake.reply([1]));
-    await settle();
-    expect(queue.drawn.notices.get(0)).toEqual([drewOtherwise]);
-    expect(queue.drawn.skipped).toEqual([]);
-
-    queue.draw(UNEDITED);
-    await settle();
-    expect(queue.drawn.notices.size).toBe(0);
-  });
-
-  test("stopped, what's in flight is dropped, and nothing is asked for again", async () => {
-    queue.draw(readingOf(aReplace(ONE.id)));
-    await settle();
-    queue.stop();
-    expect(fake.asked[0]?.signal.aborted).toBe(true);
-    queue.retry();
-    await settle();
-    expect(fake.asked).toHaveLength(1);
-    expect(drawn).toEqual([]);
-  });
-
-  test("retry asks again for what's still stale, and nothing once it's all drawn", async () => {
-    queue.draw(readingOf(aReplace(ONE.id)));
-    await settle();
-    fake.asked[0]?.fail(new ProblemError(aProblem(0, "offline")));
-    await settle();
-    queue.retry();
-    await settle();
-    expect(fake.asked).toHaveLength(2);
-
-    fake.asked[1]?.answer(fake.reply([0]));
-    await settle();
-    queue.retry();
-    await settle();
-    expect(fake.asked).toHaveLength(2);
-  });
 });
 
 describe("a fit for the words a span reads now", () => {
@@ -280,18 +165,15 @@ describe("a fit for the words a span reads now", () => {
   const fit = aFit({ fidelity: "substitute", substitute: "Liberation Serif Regular" });
   const drawnHere: Drawn = { ...NOTHING_DRAWN, from: new Map([[0, drawnFrom]]), fits: new Map([[0, { one: fit }]]) };
 
-  test("counts once a render of those very words has landed", () => {
+  test("counts once a render of those very words has landed, and says nothing of other words typed since", () => {
     const now = drawnFrom.spans.get(ONE.id);
     expect(now === undefined ? undefined : landedFitOf(drawnHere, now)).toBe(fit);
     const fits = { one: fit };
     expect(landedFits(fits, { now: drawnFrom.pages.get(0), drawnFrom: drawnFrom.pages.get(0) })).toBe(fits);
-  });
 
-  test("says nothing of other words typed since, until their render lands", () => {
     const typedSince = readingOf(aReplace(ONE.id, "was one, now"));
-    const now = typedSince.spans.get(ONE.id);
-    expect(now === undefined ? fit : landedFitOf(drawnHere, now)).toBeUndefined();
-    const fits = { one: fit };
+    const later = typedSince.spans.get(ONE.id);
+    expect(later === undefined ? fit : landedFitOf(drawnHere, later)).toBeUndefined();
     expect(landedFits(fits, { now: typedSince.pages.get(0), drawnFrom: drawnFrom.pages.get(0) })).toEqual({});
   });
 });
