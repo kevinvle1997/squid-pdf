@@ -5,6 +5,7 @@ import {
   type TooltipTriggerState,
   TooltipTriggerStateContext,
 } from "react-aria-components";
+import { Icon } from "./Icon";
 import styles from "./Tooltip.module.css";
 import { Warn } from "./Warn";
 
@@ -128,20 +129,9 @@ export function Tip({
 
 function BecameMark() {
   return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 12 12"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={styles.became}
-    >
+    <Icon width={12} className={styles.became}>
       <path d="M6 1.5v9M2.5 7 6 10.5 9.5 7" />
-    </svg>
+    </Icon>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { PressEvent } from "react-aria-components";
 import { Group } from "react-aria-components";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { shallowEqual } from "../store";
 import { zoomBy, zoomToFit } from "../zoom";
 import { useEditor, useEditorState } from "./context";
@@ -59,17 +60,8 @@ export function ZoomControl() {
 
 function Sign({ plus = false }: { plus?: boolean }) {
   return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-    >
+    <Icon width={14}>
       <path d={plus ? "M3 7h8M7 3v8" : "M3 7h8"} />
-    </svg>
+    </Icon>
   );
 }

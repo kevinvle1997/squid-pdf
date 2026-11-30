@@ -1,6 +1,7 @@
 import type { CSSProperties, Ref } from "react";
 import { Header, ListBox, ListBoxItem, ListBoxSection } from "react-aria-components";
 import styles from "./ChoiceList.module.css";
+import { Icon } from "./Icon";
 
 interface Choice {
   readonly id: string;
@@ -76,8 +77,8 @@ export function ChoiceList({ label, groups, chosen, onChoose, onEnter, onPointer
 
 function Tick() {
   return (
-    <svg className={styles.tick} width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+    <Icon width={12} className={styles.tick}>
       <path d="M2.5 6.4 5 8.8 9.5 3.4" />
-    </svg>
+    </Icon>
   );
 }

@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Button, Group } from "react-aria-components";
 import type { PageInfo } from "../../api/types";
+import { Icon } from "../../ui/Icon";
 import { Tip } from "../../ui/Tooltip";
 import type { Editor, Layout } from "../editor";
 import { type Cut, inLine, joinedRuns, marginNotesOf, notePlaces, UNCUT } from "../margin";
@@ -118,39 +119,18 @@ function UndoNote({ label, undo, children }: { label: string; undo: (editor: Edi
 
 function InsertMark() {
   return (
-    <svg
-      width="8"
-      height="10"
-      viewBox="0 0 8 10"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={styles.caret}
-    >
+    <Icon width={8} height={10} className={styles.caret}>
       <path d="M1 8.5 4 2.5l3 6" />
-    </svg>
+    </Icon>
   );
 }
 
 function UndoMark() {
   return (
     <span className={styles.undoMark}>
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 12 12"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
+      <Icon width={12}>
         <path d="M5 2 2.5 4.5 5 7M2.5 4.5h4.75a2.75 2.75 0 0 1 0 5.5H5" />
-      </svg>
+      </Icon>
     </span>
   );
 }

@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { Button } from "../../ui/Button";
 import { EyeToggle } from "../../ui/EyeToggle";
+import { Icon } from "../../ui/Icon";
 import { BELOW_BAR_PX } from "../constants";
 import { changedMismatches } from "../editor";
 import { readableName } from "../fonts";
@@ -37,38 +38,18 @@ export function MismatchCount({ changed, children }: { changed: boolean; childre
 
 function Chevron() {
   return (
-    <svg
-      width="10"
-      height="10"
-      viewBox="0 0 10 10"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={styles.chevron}
-    >
+    <Icon width={10} className={styles.chevron}>
       <path d="M2.5 3.75 5 6.25l2.5-2.5" />
-    </svg>
+    </Icon>
   );
 }
 
 function ShownMark() {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      className={styles.chevron}
-    >
-      <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" strokeLinejoin="round" />
+    <Icon width={16} className={styles.chevron}>
+      <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
       <circle cx="8" cy="8" r="2" />
-    </svg>
+    </Icon>
   );
 }
 

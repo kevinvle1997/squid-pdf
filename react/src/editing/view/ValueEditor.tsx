@@ -28,6 +28,7 @@ import {
   NumberField,
 } from "react-aria-components";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { coarsePointer, onPointerChange } from "../../ui/pointer";
 import { Shortcut } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
@@ -248,30 +249,16 @@ function AmountEditor({ value, labelledBy }: { value: AmountValue; labelledBy: s
 
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg className={styles.chevron} width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path
-        d={open ? "M3 7.5 6 4.5 9 7.5" : "M3 4.5 6 7.5 9 4.5"}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <Icon width={12} className={styles.chevron}>
+      <path d={open ? "M3 7.5 6 4.5 9 7.5" : "M3 4.5 6 7.5 9 4.5"} />
+    </Icon>
   );
 }
 
 function Arrow({ towards }: { towards: "previous" | "next" }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d={towards === "previous" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <Icon width={16}>
+      <path d={towards === "previous" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
+    </Icon>
   );
 }
