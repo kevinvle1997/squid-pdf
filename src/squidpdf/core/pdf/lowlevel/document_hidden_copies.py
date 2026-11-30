@@ -228,7 +228,8 @@ class DocumentHiddenCopies:
         self, field: pymupdf.mupdf.PdfObj, rewritten: Callable[[str], str]
     ) -> bool:
         mu = pymupdf.mupdf
-        written = [_option_words(option) for option in items_of(_options_of(field))]
+        listed = items_of(mu.pdf_dict_get(field, mu.PDF_ENUM_NAME_Opt))
+        written = [_option_words(option) for option in listed]
         kept = [[rewritten(words) for words in option] for option in written]
         if kept == written:
             return False
@@ -386,11 +387,6 @@ def _changes(texts: list[str], rewritten: Callable[[str], str]) -> bool:
 
 def _is_changed_by(rewritten: Callable[[str], str], text: str) -> bool:
     return rewritten(text) != text
-
-
-def _options_of(field: pymupdf.mupdf.PdfObj) -> pymupdf.mupdf.PdfObj:
-    mu = pymupdf.mupdf
-    return mu.pdf_dict_get(field, mu.PDF_ENUM_NAME_Opt)
 
 
 def _option_words(option: pymupdf.mupdf.PdfObj) -> list[str]:
