@@ -40,7 +40,6 @@ from squidpdf.accounts.deployment import (
     named_secret,
     named_users,
 )
-from squidpdf.accounts.errors import PaymentsUnavailable
 from squidpdf.accounts.types import BillingEvent
 from squidpdf.accounts.users import User, UserStore, checked_email
 from squidpdf.core import (
@@ -151,17 +150,11 @@ def _summary(reports: list[FidelityReport]) -> None:
     print(f"{summary_line} · {_rate_color(rate)}{rate:.0%} keep the original font{_OFF}")
 
 
-class _UnknownSpan(Exception):
-    def __init__(self, span_id: str) -> None:
-        super().__init__(span_id)
-        self.span_id = span_id
-
-
-class _NotSaved(Exception):
-    def __init__(self, path: str, why: str) -> None:
-        super().__init__(path)
-        self.path = path
-        self.why = why
+class _Refused(Exception):
+    def __init__(self, said: str, *, hint: str = "") -> None:
+        super().__init__(said)
+        self.said = said
+        self.hint = hint
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -178,7 +171,8 @@ def _opened_at(pdf: str, span_id: str) -> Iterator[_Opened]:
         index = engine.index()
         span = index.by_id.get(span_id)
         if span is None:
-            raise _UnknownSpan(span_id)
+            hint = f"({span_id}: run `squidpdf spans` to list them)"
+            raise _Refused(words.sentence("no_span"), hint=hint)
         yield _Opened(engine, index, span, rooms=engine.rooms(index, [span]))
 
 
@@ -186,8 +180,14 @@ def _signature_notices(engine: Engine) -> list[Message]:
     return [Message("signed_file")] if engine.holds_signature() else []
 
 
-def _plain_xmp_notices(dropped: bool) -> list[Message]:
-    return [Message("plain_xmp_dropped")] if dropped else []
+def _dropped_plain_xmp(engine: Engine) -> list[Message]:
+    """As the upload does: MuPDF would write that XMP garbled."""
+    return [Message("plain_xmp_dropped")] if engine.drop_plain_xmp() else []
+
+
+def _print_notices(notices: list[Message]) -> None:
+    for notice in notices:
+        print(f"  {_YELLOW}{words.render(notice)}{_OFF}")
 
 
 @contextmanager
@@ -208,7 +208,8 @@ def _put_at(saved: Path, out: str) -> None:
             shutil.copyfile(saved, staged)
             staged.replace(out)
     except OSError as failed:
-        raise _NotSaved(out, failed.strerror or str(failed)) from None
+        why = failed.strerror or str(failed)
+        raise _Refused(words.render(Message("not_saved", {"path": out, "why": why}))) from None
 
 
 def _check_arguments(command: argparse.ArgumentParser) -> None:
@@ -224,8 +225,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
         print(f"\n  {span.text!r} -> {args.text!r}")
         print(f"  {_DIM}{span.font} {span.size}pt{_OFF}")
         print(f"  width {fit.delta_pt:+.2f} pt")
-        for said in _signature_notices(opened.engine):
-            print(f"  {_YELLOW}{words.render(said)}{_OFF}")
+        _print_notices(_signature_notices(opened.engine))
 
         described = words.render_all(fit.describe())
         if not described:
@@ -281,9 +281,7 @@ def _cmd_edit(args: argparse.Namespace) -> int:
             described = str(words.render_all(fit.describe()))
             return _fail(described, hint="(pass --force to do it anyway)")
 
-        # As the upload does: MuPDF would write that XMP garbled.
-        plain_xmp_dropped = opened.engine.drop_plain_xmp()
-        file_notices = _plain_xmp_notices(plain_xmp_dropped) + _signature_notices(opened.engine)
+        file_notices = _dropped_plain_xmp(opened.engine) + _signature_notices(opened.engine)
         with _saved_apart(args.out) as to:
             saved = save_edited(
                 opened.engine,
@@ -294,10 +292,9 @@ def _cmd_edit(args: argparse.Namespace) -> int:
                 driver_factory=DEFAULT_DRIVER_FACTORY,
             )
     print(f"\n  {span.text!r} -> {args.text!r}")
-    for said in (
+    _print_notices(
         [notice.detail for notice in saved.applied.notices] + saved.notices + file_notices
-    ):
-        print(f"  {_YELLOW}{words.render(said)}{_OFF}")
+    )
     print(f"  {_GREEN}saved{_OFF} {args.out}\n")
     return 0
 
@@ -311,7 +308,7 @@ def _redact_arguments(command: argparse.ArgumentParser) -> None:
 def _cmd_redact(args: argparse.Namespace) -> int:
     with _opened_at(args.pdf, args.span_id) as opened:
         span = opened.span
-        plain_xmp_dropped = opened.engine.drop_plain_xmp()
+        xmp_notices = _dropped_plain_xmp(opened.engine)
         hidden = opened.engine.redaction.hidden_places([whole_run(span)])[span.id]
         removal_notices = [Message("signatures_removed")] if "signatures" in hidden else []
         try:
@@ -327,13 +324,12 @@ def _cmd_redact(args: argparse.Namespace) -> int:
         except (RedactionFailed, RedactionMoved, RedactionUnchecked) as failed:
             return _fail(failed.detail)
     print(f"\n  removed {span.text!r}")
-    for said in (
+    _print_notices(
         [notice.detail for notice in saved.applied.notices]
         + saved.notices
-        + _plain_xmp_notices(plain_xmp_dropped)
+        + xmp_notices
         + removal_notices
-    ):
-        print(f"  {_YELLOW}{words.render(said)}{_OFF}")
+    )
     print(f"  {_GREEN}saved{_OFF} {args.out} {_DIM}· checked gone by re-reading it{_OFF}\n")
     return 0
 
@@ -454,14 +450,9 @@ def _invite_arguments(command: argparse.ArgumentParser) -> None:
 
 
 def _cmd_invite(args: argparse.Namespace) -> int:
-    users = named_users()
-    if users is None:
-        return _fail(words.render(Message("no_database")))
+    users = _named_users()
     email = checked_email(args.email)
-    try:
-        secret = named_secret()
-    except AccountsUnset as unset:
-        return _fail(words.render(Message("no_secret", {"email": email})), hint=f"({unset})")
+    secret = _named_secret(email)
     user = users.invite(email, now=int(time.time()), is_unlimited=args.unlimited, secret=secret)
     said = "invited_unlimited" if user.is_unlimited else "invited"
     print(f"  {_GREEN}{words.render(Message(said, {'email': user.email}))}{_OFF}")
@@ -473,18 +464,11 @@ def _remove_arguments(command: argparse.ArgumentParser) -> None:
 
 
 def _cmd_remove(args: argparse.Namespace) -> int:
-    users = named_users()
-    if users is None:
-        return _fail(words.render(Message("no_database")))
+    users = _named_users()
     email = checked_email(args.email)
-    try:
-        secret = named_secret()
-    except AccountsUnset as unset:
-        return _fail(words.render(Message("no_secret", {"email": email})), hint=f"({unset})")
+    secret = _named_secret(email)
     try:
         removal = remove_account(users, email, secret=secret, billing_here=_billing_here)
-    except PaymentsUnavailable as unasked:
-        return _fail(unasked.detail)
     except AccountsUnset as unset:
         said = words.render(Message("billing_unchecked", {"email": email}))
         return _fail(said, hint=f"({unset})")
@@ -512,17 +496,13 @@ def _billing_arguments(command: argparse.ArgumentParser) -> None:
 
 
 def _cmd_billing(args: argparse.Namespace) -> int:
-    users = named_users()
-    if users is None:
-        return _fail(words.render(Message("no_database")))
+    users = _named_users()
     email = checked_email(args.email)
     user = users.find(email)
     if user is None:
         return _fail(words.render(Message("billing_no_account", {"email": email})))
     if args.resync:
-        refused = _resynced(users, user)
-        if refused is not None:
-            return _fail(refused)
+        _resync(users, user)
         user = users.find(email) or user
     until = user.paid_until if user.is_paid_at(int(time.time())) else None
     said = (
@@ -538,21 +518,32 @@ def _cmd_billing(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resynced(users: UserStore, user: User) -> str | None:
+def _resync(users: UserStore, user: User) -> None:
     if user.stripe_customer is None:
-        return words.render(Message("billing_no_customer", {"email": user.email}))
+        raise _Refused(words.render(Message("billing_no_customer", {"email": user.email})))
     unchecked = words.render(Message("billing_unchecked", {"email": user.email}))
     try:
         billing = _billing_here()
     except AccountsUnset as unset:
-        return f"{unchecked} ({unset})"
+        raise _Refused(f"{unchecked} ({unset})") from None
     if billing is None:
-        return unchecked
+        raise _Refused(unchecked)
+    resync(users, billing, user, customer=user.stripe_customer)
+
+
+def _named_users() -> UserStore:
+    users = named_users()
+    if users is None:
+        raise _Refused(words.render(Message("no_database")))
+    return users
+
+
+def _named_secret(email: str) -> bytes:
     try:
-        resync(users, billing, user, customer=user.stripe_customer)
-    except PaymentsUnavailable as unasked:
-        return unasked.detail
-    return None
+        return named_secret()
+    except AccountsUnset as unset:
+        said = words.render(Message("no_secret", {"email": email}))
+        raise _Refused(said, hint=f"({unset})") from None
 
 
 def _billing_here() -> Billing | None:
@@ -575,11 +566,6 @@ def _fail(said: str, *, hint: str = "") -> int:
     shown_hint = f" {dim}{hint}{off}" if hint else ""
     print(f"  {red}{said}{off}{shown_hint}", file=sys.stderr)
     return 1
-
-
-def _no_span(span_id: str) -> int:
-    hint = f"({span_id}: run `squidpdf spans` to list them)"
-    return _fail(words.sentence("no_span"), hint=hint)
 
 
 def _existing_file(path: str) -> str:
@@ -671,12 +657,8 @@ def _run(args: argparse.Namespace) -> int:
     try:
         # As a worker runs it: a failure inside MuPDF comes back as the Problem it means.
         return result_of(partial(args.fn, args))
-    except _UnknownSpan as unknown:
-        return _no_span(unknown.span_id)
-    except _NotSaved as failed:
-        return _fail(
-            words.render(Message("not_saved", {"path": failed.path, "why": failed.why}))
-        )
+    except _Refused as refused:
+        return _fail(refused.said, hint=refused.hint)
     except Problem as exc:
         return _fail(exc.detail)
 
