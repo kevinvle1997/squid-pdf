@@ -277,7 +277,7 @@ function forget(replaces: Map<string, Replace | ReplaceRuns>, spanId: string): v
   for (const each of spansOf(last)) replaces.delete(each);
 }
 
-function textOf(replace: Replace | ReplaceRuns | undefined, span: SpanInfo): string {
+export function textOf(replace: Replace | ReplaceRuns | undefined, span: SpanInfo): string {
   if (replace === undefined) return span.text;
   if (replace.kind === "replace") return replace.text;
   return replace.runs.find((run) => partKey(run.span_id, run.start ?? 0) === span.id)?.text ?? span.text;
