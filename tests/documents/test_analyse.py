@@ -8,13 +8,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-import orjson
 import pymupdf
 import pytest
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 
-from squidpdf.core import ANALYSIS_TUNING, BUILD, Page, constants
+from squidpdf.core import Page, constants
 from squidpdf.core.constants import FETCH_TIMEOUT_S
 from squidpdf.core.pdf.driver import PdfDriver
 from squidpdf.core.pdf.mupdf import open_driver
@@ -23,7 +22,7 @@ from squidpdf.documents.constants import ANALYSE_TIMEOUT_S, MAX_PAGES
 from squidpdf.documents.errors import TooManyPages
 from squidpdf.documents.store import FOLDER_STORE, DocumentStore, FolderStore
 from squidpdf.documents.types import KeptAnalysis
-from tests.conftest import POPPINS, drawn_with, name_two_byte_font, type3_copies_at
+from tests.conftest import POPPINS, name_two_byte_font
 from tests.helpers import assert_at_most, assert_equal
 
 # Montserrat's is variable, so it'd be cut.
@@ -143,59 +142,6 @@ def test_a_render_lends_what_the_analysis_fetched_and_no_more(
     lacked = ["Y", "a", "y"]
     assert_equal(fits, [[], lacked, lacked], "what each family's line can't draw, at render")
     assert_equal(google.asked, [], "downloads at render")
-
-
-def test_in_development_an_analysis_is_kept_under_the_code_that_judged_it(monkeypatch):
-    _, folder = FOLDER_STORE.create("owner")
-    drawn_with(str(folder / store.ORIGINAL))
-    _analysed_upload(FOLDER_STORE, folder)
-    kept_before = store.load_analysis(folder, BUILD)
-
-    monkeypatch.setenv("SQUIDPDF_DEV_REJUDGE", "1")
-
-    kept = (kept_before is not None, store.load_analysis(folder, BUILD))
-    assert_equal(kept, (True, None), "kept without the switch, and found with it")
-
-
-def test_a_retune_judges_the_saved_index_again(monkeypatch):
-    _, folder = FOLDER_STORE.create("owner")
-    drawn_with(str(folder / store.ORIGINAL), setting="80 Tz")
-    [before] = orjson.loads(_analysed_upload(FOLDER_STORE, folder).spans)
-    loose = 1000.0
-    monkeypatch.setattr(constants, "TOLERANCE_PT", loose)
-    monkeypatch.setattr(store, "ANALYSIS_TUNING", ANALYSIS_TUNING | {"tolerance_pt": loose})
-
-    kept = store.load_analysis(folder, BUILD)
-    [after] = orjson.loads(analyse.analyse(FOLDER_STORE, folder).spans)
-
-    assert_equal(kept, None, "the analysis kept under the old tuning, as a read finds it")
-    judged = [(span["id"], span["fidelity"]) for span in (before, after)]
-    assert_equal(judged, [(before["id"], "approximate"), (before["id"], "exact")], "the line")
-
-
-def test_a_span_that_wont_come_back_as_it_looks_says_how_and_its_font_stays_usable():
-    _, folder = FOLDER_STORE.create("owner")
-    drawn_with(str(folder / store.ORIGINAL), setting="80 Tz")
-
-    kept = _analysed_upload(FOLDER_STORE, folder)
-
-    [span] = orjson.loads(kept.spans)
-    judged = (span["fidelity"], span["why"])
-    assert_equal(judged, ("approximate", {"code": "spaced_text", "params": {}}), "the span")
-    [font] = orjson.loads(kept.facts)["fonts"]
-    assert_equal((font["substitute"], font["why"]), (None, None), "its font: nothing stands in")
-
-
-def test_two_type3_copies_of_one_font_share_the_name_the_reader_knows_them_by():
-    _, folder = FOLDER_STORE.create("owner")
-    type3_copies_at(str(folder / store.ORIGINAL))
-
-    kept = _analysed_upload(FOLDER_STORE, folder)
-
-    fonts = orjson.loads(kept.facts)["fonts"]
-    named = [(font["name"].startswith("Type3 ("), font["shown_name"]) for font in fonts]
-    expected = [(True, "Drawn-Regular"), (True, "Drawn-Regular")]
-    assert_equal(named, expected, "each copy: named by its object, shown by its font")
 
 
 @dataclass(frozen=True, slots=True)

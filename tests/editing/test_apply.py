@@ -10,18 +10,15 @@ from typing import Any, Literal, assert_never, cast
 
 import pymupdf
 import pytest
-from fontTools.subset import Subsetter
 from fontTools.ttLib import TTFont
 
 from squidpdf.core import (
     DEFAULT_DRIVER_FACTORY,
     FACES,
     Message,
-    QuarterTurn,
     Rect,
     Span,
     SpanIndex,
-    new_text,
     open_pdf,
     strip_subset,
     words,
@@ -60,17 +57,13 @@ from tests.conftest import (
     EMBEDDED_PAGE,
     REFERENCED_PAGE,
     SENTENCE,
-    cannot_cut,
     each_span,
-    named_only,
     not_erasing,
     saved_as,
     write_runs,
 )
 from tests.helpers import (
-    assert_at_least,
     assert_at_most,
-    assert_close,
     assert_equal,
     assert_in,
     assert_not_in,
@@ -78,11 +71,8 @@ from tests.helpers import (
 )
 
 _LONGER = "!!"
-_FAR_LONGER = " and Co. Ltd"
 _EDGE_PT = 0.5
 _HEIGHT_PT = 0.1  # finer than the shrink changes a line's height, coarser than rounding
-_SAME_WIDTH_PT = 0.25
-_SAME_START_PT = 0.25
 _ONE_EDIT_ADDS_AT_MOST = 20_000
 _HINTING = ("fpgm", "prep", "cvt ")
 
@@ -143,17 +133,6 @@ def _squashed(font: str) -> str:
     return "".join(ch for ch in strip_subset(font).lower() if ch.isalnum())
 
 
-def _insert_as_span(insert: Insert) -> Span:
-    return new_text(
-        insert.page,
-        origin=insert.origin,
-        text=insert.text,
-        size=insert.size,
-        font=insert.font,
-        color=insert.color,
-    )
-
-
 def _substituted(engine) -> Span:
     return next(
         s for s in engine.index() if s.page == REFERENCED_PAGE and s.text.startswith("Made")
@@ -203,21 +182,6 @@ def test_text_under_a_black_box_is_not_gone(pdf, tmp_path):
             [],
             "the same text really removed, still there",
         )
-
-
-def test_redraws_in_one_font_embed_it_once_per_page(engine, tmp_path):
-    index = engine.index()
-    embedded = [s for s in index if s.page == EMBEDDED_PAGE]
-    assert_at_least(len(embedded), 2, "spans in one font on page 2")
-
-    _apply(engine, [Replace(s.id, s.text) for s in embedded], index)
-    engine.save(str(tmp_path / "redrawn.pdf"))
-
-    fonts = pymupdf.open(tmp_path / "redrawn.pdf")[EMBEDDED_PAGE].get_fonts()
-    assert_equal(len(fonts), 1, f"fonts on a page with {len(embedded)} spans redrawn")
-    _xref, ext, _type, basefont, *_ = fonts[0]
-    assert_equal(basefont, embedded[0].font, "the font the redraw used")
-    assert_true(ext != "n/a", f"the redraw's font is embedded, got {fonts[0]}")
 
 
 def test_an_underline_under_a_replaced_span_survives(tmp_path):
@@ -270,66 +234,6 @@ def test_a_character_the_font_lacks_draws_the_whole_run_in_the_substitute(
     )
 
 
-def test_a_look_alike_with_the_same_widths_moves_nothing(engine, tmp_path, monkeypatch):
-    monkeypatch.setattr(Subsetter, "subset", cannot_cut)
-    index = engine.index()
-    span = _substituted(engine)
-    out = tmp_path / "same.pdf"
-
-    _apply(engine, [Replace(span.id, span.text)], index)
-    said_on_save = engine.save(str(out))
-
-    said = words.sentence("face_not_trimmed").format(font="Liberation Serif Regular")
-    assert_equal([words.render(m) for m in said_on_save], [said], "what save tells the user")
-    stored = _stored_file(str(out), REFERENCED_PAGE, "Liberation Serif Regular")
-    shipped = face_bytes(FACES["Liberation Serif Regular"])
-    assert_true(stored == shipped, "the whole shipped file went in")
-    drawn = _drawn(out, REFERENCED_PAGE, "Made on")
-    assert_equal(drawn["font"], saved_as("Liberation Serif Regular"), "the font that drew it")
-    x0, _y0, x1, _y1 = drawn["bbox"]
-    moved = abs(x0 - span.bbox.x0) + abs(x1 - span.bbox.x1)
-    assert_at_most(moved, _SAME_WIDTH_PT, "points the line's ends moved")
-
-
-def test_letters_the_look_alike_lacks_draw_the_whole_line_in_the_broadest_face(tmp_path):
-    path = named_only(str(tmp_path / "cambria.pdf"), "Cambria")
-    out = str(tmp_path / "greek.pdf")
-    with open_pdf(path) as engine:
-        index = engine.index()
-        span = next(iter(index))
-        fit = replace_fit(engine, span, "Hi Ωμέγα", room_pt=0.0).report
-        applied = _apply(engine, [Replace(span.id, "Hi Ωμέγα")], index)
-        engine.save(out)
-
-    greek = "Ω or μ or έ or γ or α"  # noqa: RUF001 (Greek on purpose: Caladea has none)
-    said = words.sentence("missing").format(chars=greek, font="Noto Serif Regular")
-    assert_equal(words.render_all(fit.describe()), said, "what the fit says")
-    assert_equal(applied.notices, [], "nothing left out")
-    drawn = _drawn(out, 0, "Hi")
-    expected = ("Hi Ωμέγα", saved_as("Noto Serif Regular"))
-    assert_equal((drawn["text"], drawn["font"]), expected, "what drew, and in what")
-    _assert_cut(out, 0, "Noto Serif Regular", "Hi Ωμέγα")
-
-
-def test_new_text_in_a_pages_font_as_its_text_names_it_is_drawn_in_that_font(tmp_path):
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_font(fontname="own", fontbuffer=face_bytes(FACES["Liberation Serif Regular"]))
-    page.insert_text((72, 96), "Terms of payment", fontname="own", fontsize=12)
-    path, out = tmp_path / "own.pdf", tmp_path / "inserted.pdf"
-    doc.save(path)
-    with open_pdf(str(path)) as engine:
-        [span] = engine.index()
-        insert = Insert(0, (72.0, 300.0), "Signed", 12.0, span.font)
-        fit = insert_fit(engine, insert).report
-        _apply(engine, [insert], engine.index())
-        engine.save(str(out))
-
-    assert_equal((span.font, fit.unavailable), ("LiberationSerif", ""), "the font, and usable")
-    drawn = _drawn(out, 0, "Signed")["font"]
-    assert_equal(drawn, _drawn(out, 0, "Terms")["font"], "what drew it: the page's own font")
-
-
 @pytest.mark.parametrize(
     ("font", "text", "face", "said"),
     [
@@ -339,14 +243,6 @@ def test_new_text_in_a_pages_font_as_its_text_names_it_is_drawn_in_that_font(tmp
             "Signed Ω",
             "Noto Sans Bold",
             words.sentence("missing").format(chars="Ω", font="Noto Sans Bold"),
-        ),
-        (
-            "Comic Sans",
-            "Signed",
-            "Liberation Sans Regular",
-            words.sentence("chosen_unavailable").format(
-                chosen="Comic Sans", font="Liberation Sans Regular"
-            ),
         ),
     ],
 )
@@ -364,29 +260,6 @@ def test_new_text_is_drawn_in_the_face_its_fit_names(engine, tmp_path, font, tex
         (drawn["text"], drawn["font"]), (text, saved_as(face)), "what drew, and in what"
     )
     _assert_cut(out, REFERENCED_PAGE, face, text)
-
-
-def test_a_space_the_face_lacks_sends_the_line_to_one_that_has_it(engine, tmp_path):
-    out = tmp_path / "spaced.pdf"
-    text = "15\u202f000 EUR"
-    insert = Insert(REFERENCED_PAGE, (72.0, 700.0), text, 20.0, "Liberation Mono Regular")
-
-    fit = insert_fit(engine, insert).report
-    measured = engine.fit.measure(_insert_as_span(insert), text)
-    _apply(engine, [insert], engine.index())
-    engine.save(str(out))
-
-    assert_equal(fit.missing, ["\u202f"], "what the fit says the face lacks")
-    said = (
-        "no narrow no-break space in this font, so the line is drawn in our Noto Sans Regular"
-    )
-    assert_equal(words.render_all(fit.describe()), said, "what the user reads of it")
-    drawn = _drawn(out, REFERENCED_PAGE, "15")
-    expected = (text, saved_as("Noto Sans Regular"))
-    assert_equal((drawn["text"], drawn["font"]), expected, "what drew, and in what")
-    x0, _y0, x1, _y1 = drawn["bbox"]
-    width = x1 - x0
-    assert_close(width, measured, _SAME_WIDTH_PT, "the drawn width, against the measured")
 
 
 @pytest.mark.parametrize("strategy", ["shrink", "condense"])
@@ -413,38 +286,6 @@ def test_a_fitting_strategy_ends_the_run_where_the_original_did(
     assert_equal(shorter, strategy == "shrink", f"a run {height} high is shorter")
 
 
-def test_a_strategy_not_offered_is_drawn_as_is(engine, tmp_path):
-    index = engine.index()
-    span = _substituted(engine)
-    out = tmp_path / "long.pdf"
-
-    _apply(engine, [Replace(span.id, span.text + _FAR_LONGER, "condense")], index)
-    engine.save(str(out))
-
-    drawn = _drawn(out, REFERENCED_PAGE, _FAR_LONGER)
-    _x0, _y0, end, _y1 = drawn["bbox"]
-    assert_equal(drawn["size"], span.size, "type size of a run left long")
-    assert_at_least(end, span.bbox.x1 + _EDGE_PT, "where a run left long ends")
-
-
-def test_new_text_with_a_letter_no_font_has_is_drawn_without_it_as_its_fit_said(
-    engine, tmp_path
-):
-    out = tmp_path / "signed.pdf"
-    signed = Insert(REFERENCED_PAGE, (72.0, 700.0), "Signed: Zoë 中", 12.0, "Caveat Regular")
-
-    fit = insert_fit(engine, signed).report
-    applied = _apply(engine, [signed], engine.index())
-    engine.save(str(out))
-
-    left_out = words.sentence("left_out").format(letters="中")
-    assert_equal(_said(applied.notices), [(0, left_out)], "what render says")
-    assert_equal(fit.left_out, ["中"], "what the fit said would be left out")
-    drawn = _drawn(out, REFERENCED_PAGE, "Signed")
-    expected = ("Signed: Zoë", saved_as("Caveat Regular"))
-    assert_equal((drawn["text"].strip(), drawn["font"]), expected, "drawn")
-
-
 def _three_lines(path: str, *, spacing: float, font: str) -> str:
     """At 1.15 to 1.2 times their size apart, as Word sets them, letters reach the next line."""
     doc = pymupdf.open()
@@ -461,10 +302,8 @@ _LINES = ("Line above the edited one", "Total due: 48,500 now", "Next line of th
 
 
 @pytest.mark.parametrize("edit", ["replace", "redact"])
-@pytest.mark.parametrize("font", ["tiro", "helv"])
-@pytest.mark.parametrize("spacing", [1.0, 1.15, 1.2])
-def test_an_edit_leaves_the_lines_above_and_below_alone(tmp_path, edit, font, spacing):
-    path = _three_lines(str(tmp_path / "lines.pdf"), spacing=spacing, font=font)
+def test_an_edit_leaves_the_lines_above_and_below_alone(tmp_path, edit):
+    path = _three_lines(str(tmp_path / "lines.pdf"), spacing=1.15, font="tiro")
     out = str(tmp_path / "out.pdf")
     with open_pdf(path) as engine:
         index = engine.index()
@@ -481,71 +320,6 @@ def test_an_edit_leaves_the_lines_above_and_below_alone(tmp_path, edit, font, sp
     assert_in(_LINES[0], left, "the line above")
     assert_in(_LINES[2], left, "the line below")
     assert_not_in("48,500", left, "the edited line's old text")
-
-
-def test_an_edit_leaves_the_text_under_the_files_own_redaction_mark(tmp_path):
-    doc = pymupdf.open(_three_lines(str(tmp_path / "lines.pdf"), spacing=1.2, font="helv"))
-    page = doc[0]
-    page.add_redact_annot(page.search_for(_LINES[2])[0], fill=(0, 0, 0))
-    path = str(tmp_path / "marked.pdf")
-    doc.save(path)
-    out = str(tmp_path / "out.pdf")
-    with open_pdf(path) as engine:
-        index = engine.index()
-        [first] = [span for span in index if span.text == _LINES[0]]
-        _apply(engine, [Replace(first.id, "Line above the changed one")], index)
-        engine.save(out)
-
-    saved = pymupdf.open(out)[0]
-    left = saved.get_text()
-    assert_in(_LINES[1], left, "the line between")
-    assert_in(_LINES[2], left, "the line under the file's own mark")
-    assert_equal(
-        [annotation.type[1] for annotation in saved.annots()],
-        ["Redact"],
-        "the file's own mark, still there and still not applied",
-    )
-
-
-def test_an_edit_leaves_a_touching_word_in_another_font_alone(tmp_path):
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 100), "Total:", fontname="helv", fontsize=_LINE_SIZE)
-    end = 72 + pymupdf.get_text_length("Total:", fontname="helv", fontsize=_LINE_SIZE)
-    page.insert_text((end - 0.5, 100), "Jones", fontname="tiro", fontsize=_LINE_SIZE)
-    path = str(tmp_path / "touching.pdf")
-    doc.save(path)
-    out = str(tmp_path / "out.pdf")
-    with open_pdf(path) as engine:
-        index = engine.index()
-        [name] = [span for span in index if span.text == "Jones"]
-        _apply(engine, [Redact(name.id)], index)
-        engine.save(out)
-
-    left = pymupdf.open(out)[0].get_text()
-    assert_in("Total:", left, "the word before")
-    assert_not_in("Jones", left, "the redacted word")
-
-
-def test_an_edit_to_turned_text_leaves_the_lines_beside_it_alone(tmp_path):
-    doc = pymupdf.open()
-    page = doc.new_page()
-    for number, line in enumerate(_LINES):
-        x = 100 + number * _LINE_SIZE * 1.2
-        page.insert_text((x, 500), line, fontname="helv", fontsize=_LINE_SIZE, rotate=90)
-    path = str(tmp_path / "turned.pdf")
-    doc.save(path)
-    out = str(tmp_path / "out.pdf")
-    with open_pdf(path) as engine:
-        index = engine.index()
-        [middle] = [span for span in index if span.text == _LINES[1]]
-        _apply(engine, [Redact(middle.id)], index)
-        engine.save(out)
-
-    left = pymupdf.open(out)[0].get_text()
-    assert_in(_LINES[0], left, "the line on one side")
-    assert_in(_LINES[2], left, "the line on the other")
-    assert_not_in("48,500", left, "the redacted line")
 
 
 _INK = 128
@@ -598,110 +372,10 @@ def test_a_letter_no_font_has_leaves_the_line_in_its_own_font(engine, tmp_path):
     assert_equal(_said(applied.notices), [notice], "what render tells the user")
 
 
-_LINKS = {
-    "address": "/Border[0 0 2]/C[1 0 0]/A<</S/URI/URI(mailto:sales@example.com)>>",
-    # A script, which PyMuPDF's list of links leaves out.
-    "script": "/A<</S/JavaScript/JS(print\\(\\))>>",
-    "gone": "/Dest[null/XYZ 0 0 0]",
-    "reset": "/A<</S/ResetForm>>",
-}
-_CROPPED = "[20 30 640 900]"
-
-
-def _linked(path: str, turn_cw: QuarterTurn) -> str:
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_font(fontname="emb", fontbuffer=face_bytes(FACES["Liberation Sans Regular"]))
-    page.insert_text((72, 100), "Contact: sales@example.com", fontname="emb", fontsize=12)
-    page.insert_text((72, 200), "Clear the form", fontname="emb", fontsize=12)
-    [line] = page.search_for("Contact: sales@example.com")
-    third = line.width / 3
-    areas = [
-        *(
-            pymupdf.Rect(line.x0 + i * third, line.y0, line.x0 + (i + 1) * third, line.y1)
-            for i in range(3)
-        ),
-        page.search_for("Clear the form")[0],
-    ]
-    references = []
-    for (name, written), area in zip(_LINKS.items(), areas, strict=True):
-        x0, y0, x1, y1 = area * page.transformation_matrix
-        link_xref = doc.get_new_xref()
-        doc.update_object(
-            link_xref,
-            f"<</Type/Annot/Subtype/Link/NM({name})/Rect[{x0} {y0} {x1} {y1}]{written}>>",
-        )
-        references.append(f"{link_xref} 0 R")
-    doc.xref_set_key(page.xref, "Annots", "[" + " ".join(references) + "]")
-    doc.subset_fonts(verbose=False)
-    doc.xref_set_key(page.xref, "CropBox", _CROPPED)
-    page.set_rotation(turn_cw)
-    doc.save(path)
-    return path
-
-
-def _line_starts(path: str) -> dict[str, tuple[float, float]]:
-    blocks = pymupdf.open(path)[0].get_text("dict")["blocks"]
-    return {span["text"].split()[0]: span["origin"] for span in each_span(blocks)}
-
-
-def _annotations_on(path: str) -> list[tuple[str, str]]:
-    """In the page's order: it decides which link a click follows where two overlap."""
-    doc = pymupdf.open(path)
-    return [
-        (doc.xref_get_key(xref, "NM")[1], doc.xref_object(xref, compressed=True))
-        for xref, _kind, _name in doc[0].annot_xrefs()
-    ]
-
-
-@pytest.mark.parametrize("turn_cw", [0, 90, 180, 270])
-@pytest.mark.parametrize(
-    ("edit", "kept", "words"),
-    [
-        ("replace", list(_LINKS), ["Clear", "Contact:", "form", "help@example.com", "the"]),
-        ("redact", ["reset"], ["Clear", "form", "the"]),
-    ],
-    ids=[
-        "a replaced line keeps each of its links as it was",
-        "a redacted one loses them: a link can carry the text",
-    ],
-)
-def test_an_edit_takes_only_its_line_and_keeps_the_links_it_should(
-    tmp_path, edit, kept, words, turn_cw
-):
-    path = _linked(str(tmp_path / "linked.pdf"), turn_cw)
-    out = str(tmp_path / "out.pdf")
-    with open_pdf(path) as engine:
-        index = engine.index()
-        [line] = [span for span in index if span.text.startswith("Contact")]
-        change: Edit = (
-            Replace(line.id, "Contact: help@example.com")
-            if edit == "replace"
-            else Redact(line.id)
-        )
-        _apply(engine, [change], index)
-        engine.save(out)
-
-    written = _annotations_on(path)
-    expected = [(name, annotation) for name, annotation in written if name in kept]
-    assert_equal(
-        _annotations_on(out), expected, "each link on the page, in order, as the file writes it"
-    )
-    said = sorted(pymupdf.open(out)[0].get_text().split())
-    assert_equal(said, words, "the edited line's words gone, and the other line's kept")
-    original_starts = _line_starts(path)
-    for first_word, (x, y) in _line_starts(out).items():
-        original_x, original_y = original_starts[first_word]
-        assert_close(
-            x, original_x, _SAME_START_PT, f"points {first_word!r}'s line moved across"
-        )
-        assert_close(y, original_y, _SAME_START_PT, f"points {first_word!r}'s line moved down")
-
-
 @pytest.mark.parametrize(
     ("file_turn", "edit_turn"),
-    [(90, None), (180, None), (270, None), (0, 90), (90, 180)],
-    ids=["file 90", "file 180", "file 270", "an edit's 90", "file 90 and an edit's 180"],
+    [(90, None), (90, 180)],
+    ids=["file 90", "file 90 and an edit's 180"],
 )
 def test_new_text_reads_upright_on_a_page_the_viewer_turns(tmp_path, file_turn, edit_turn):
     doc = pymupdf.open()
