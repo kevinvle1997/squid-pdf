@@ -1,22 +1,12 @@
-import {
-  type DragEvent,
-  type DragEventHandler,
-  type FocusEvent,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-} from "react";
-import { isFileDropItem, mergeRefs, useDrop } from "react-aria";
+import { type FocusEvent, useCallback, useContext, useMemo, useRef } from "react";
+import { mergeRefs } from "react-aria";
 import { Input, Text, TextField } from "react-aria-components";
 import { createPortal } from "react-dom";
 import type { PageInfo, SpanInfo } from "../../api/types";
 import { selectionAt } from "../caret";
-import { carriesFiles } from "../dropped";
 import { focusMoved } from "../editor";
 import { DEFAULT_FACE, previewFaceOf } from "../faces";
 import { fitOf, runsPast, settingOf } from "../fit";
-import { attachDropped } from "../fonts";
 import { editableValueIn } from "../formattedValues";
 import { redactedRangesOf, textIn } from "../project";
 import { redactedSentences } from "../redaction";
@@ -29,6 +19,7 @@ import styles from "./EditField.module.css";
 import { useFaceOnPage } from "./faceOnPage";
 import { fieldKeyDown } from "./fieldKeys";
 import { useFieldScale } from "./fieldScale";
+import { useFontDrop } from "./fontDrop";
 import { boxOf, fieldPartOf, fieldWidthPt, points, spanTextStyle } from "./geometry";
 import { useLeaveTyping } from "./leaveTyping";
 
@@ -79,16 +70,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
     [refocus, editor],
   );
   const watchPage = useMemo(() => mergeRefs(scaledRef, takeRefocus), [scaledRef, takeRefocus]);
-  const { dropProps } = useDrop({
-    ref: field,
-    onDrop: (event) => {
-      const dropped = event.items.filter(isFileDropItem).map((item) => item.getFile());
-      void attachDropped(editor, span.font, dropped);
-    },
-  });
-  const filesOnly = (handler?: DragEventHandler<HTMLInputElement>) => (event: DragEvent<HTMLInputElement>) => {
-    if (carriesFiles(event.dataTransfer)) handler?.(event);
-  };
+  const fileDrop = useFontDrop(field, () => span.font);
 
   function place(event: FocusEvent<HTMLInputElement>) {
     if (editor.store.get().focusTo !== null) focusMoved(editor);
@@ -114,11 +96,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
         className={styles.field}
       >
         <Input
-          {...dropProps}
-          onDragEnter={filesOnly(dropProps.onDragEnter)}
-          onDragOver={filesOnly(dropProps.onDragOver)}
-          onDragLeave={filesOnly(dropProps.onDragLeave)}
-          onDrop={filesOnly(dropProps.onDrop)}
+          {...fileDrop}
           ref={watchPage}
           data-span-field=""
           autoFocus
