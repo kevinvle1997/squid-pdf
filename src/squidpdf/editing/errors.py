@@ -10,10 +10,6 @@ class BadReference(Problem):
     def __init__(self, span_id: str) -> None:
         super().__init__(span_id=span_id)
 
-    @property
-    def span_id(self) -> str:
-        return str(self.fill["span_id"])
-
 
 class BadRange(Problem):
     type = "bad_range"
