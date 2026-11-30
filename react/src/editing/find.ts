@@ -16,10 +16,9 @@ import { entriesOf, historyReducer, spansOf } from "./history";
 import { type DrawnRun, lineDrawnAs } from "./lines";
 import { type FindOptions, type Match, matchesIn, replacedIn } from "./matching";
 import type { PageState } from "./page";
-import { differing, type Reading, type SpanReading, textIn } from "./project";
+import { differing, type Reading, type SpanReading, textIn, textOf } from "./project";
 import type { Drawn } from "./render";
 import { type FontsByObject, fontOf } from "./spanFonts";
-import { partKey } from "./splits";
 import { finish, isEmpty, keptEditOf, typingEnd } from "./typing";
 import { editVerdictOf } from "./verdicts";
 import { fillCounted, sentenceOrNothing } from "./words";
@@ -108,7 +107,7 @@ function runOf(span: SpanInfo, { reading, typed }: Omit<Searching, "find">): Fou
   const now = reading.spans.get(span.id);
   if (reading.deleted.has(span.page) || span.form_field || now?.redacted) return null;
   const kept = typed !== null && spansOf(typed).includes(span.id) ? typed : undefined;
-  const text = (kept === undefined ? undefined : typedTextOf(kept, span.id)) ?? textIn(reading, span);
+  const text = kept === undefined ? textIn(reading, span) : textOf(kept, span);
   const strategy = kept === undefined ? now?.strategy : kept.strategy;
   return { span, text, strategy };
 }
@@ -150,11 +149,6 @@ function runsWithout(texts: readonly string[], { start, end, typed }: Match & { 
     placed = true;
     return run.slice(0, from) + typed + run.slice(to);
   });
-}
-
-function typedTextOf(typed: Replace | ReplaceRuns, spanId: string): string | undefined {
-  if (typed.kind === "replace") return typed.text;
-  return typed.runs.find((run) => partKey(run.span_id, run.start ?? 0) === spanId)?.text;
 }
 
 function foundNow(state: EditorState): Found[] {
