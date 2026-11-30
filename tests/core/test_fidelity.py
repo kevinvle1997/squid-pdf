@@ -25,7 +25,7 @@ from squidpdf.core import (
 )
 from squidpdf.core.fonts.catalog import FACES, face_bytes
 from squidpdf.core.fonts.names import strip_subset
-from squidpdf.core.pdf.driver import FontProgram, PdfDriver
+from squidpdf.core.pdf.driver import OpenedFont, PdfDriver
 from squidpdf.core.pdf.mupdf import open_driver
 from tests.conftest import (
     REFERENCED_PAGE,
@@ -472,7 +472,7 @@ class _OpeningDriver:
     driver: PdfDriver
     opened: list[bytes]
 
-    def open_font(self, font_file: bytes) -> FontProgram:
+    def open_font(self, font_file: bytes) -> OpenedFont:
         self.opened.append(font_file)
         return self.driver.open_font(font_file)
 
