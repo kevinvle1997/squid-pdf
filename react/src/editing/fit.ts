@@ -145,12 +145,6 @@ function runStartsOf(runs: readonly RunWidths[], scale: number): number[] {
   return starts;
 }
 
-export interface TypedRun {
-  readonly span: SpanInfo;
-  readonly font: FontInfo;
-  readonly text: string;
-}
-
 export function runWidthsOf(runs: readonly TypedRun[]): RunWidths[] {
   return runs.map(({ span, font, text }) => {
     const originalPt = lineWidthPt(span, span.text, font.glyphs);
