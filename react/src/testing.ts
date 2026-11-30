@@ -1,4 +1,4 @@
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
 export function colorOf(token: string): string {
@@ -15,6 +15,19 @@ export async function emulateTouchScreen() {
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
   });
   expect(matchMedia("(pointer: coarse)").matches).toBe(true);
+}
+
+export function dropFontOn(field: Element, font: File, at: { clientX?: number; clientY?: number } = {}) {
+  // A file dragged from the desktop has an entry in the file system; one built here has none.
+  const entry = vi.spyOn(DataTransferItem.prototype, "webkitGetAsEntry");
+  entry.mockReturnValue({ isFile: true } as FileSystemEntry);
+  const dropped = new DataTransfer();
+  dropped.items.add(font);
+  dropped.effectAllowed = "copy";
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    field.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dropped, ...at }));
+  }
+  entry.mockRestore();
 }
 
 export function middleOf(box: DOMRect): { x: number; y: number } {
