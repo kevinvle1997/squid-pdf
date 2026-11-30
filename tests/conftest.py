@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO, cast
 
 import pymupdf
 import pytest
@@ -13,8 +13,10 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 
-from squidpdf.core import DriverFactory, Engine, QuarterTurn, open_pdf, words
+from squidpdf.core import DriverFactory, Engine, QuarterTurn, Rect, open_pdf, words
 from squidpdf.core.fonts.catalog import FACES, face_bytes
+from squidpdf.core.pdf.driver import PdfDriver
+from squidpdf.core.pdf.mupdf import open_driver
 from squidpdf.documents.attached import AttachedFiles
 from squidpdf.documents.store import FOLDER_STORE
 
@@ -66,6 +68,22 @@ class StoreWith:
 
     def sweep(self) -> None:
         self.sweeps()
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _NotErasingDriver:
+    driver: PdfDriver
+
+    def erase_text(self, page: int, boxes: list[Rect]) -> list[str]:
+        return ["" for _box in boxes]
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.driver, name)
+
+
+def not_erasing(path: str) -> PdfDriver:
+    # A PdfDriver through __getattr__, which mypy reads and ty doesn't yet.
+    return cast(PdfDriver, _NotErasingDriver(open_driver(path)))
 
 
 LOG_LINE = re.compile(

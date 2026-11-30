@@ -53,6 +53,7 @@ from tests.conftest import (
     named_with_widths,
     new_object,
     new_stream,
+    not_erasing,
     with_hidden_copies,
 )
 from tests.helpers import (
@@ -238,26 +239,11 @@ def test_a_face_that_could_not_be_cut_down_is_said_in_a_header_and_the_file_stil
     assert_equal(response.headers["Content-Language"], pseudo, "the language it's said in")
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class _NotErasingDriver:
-    driver: PdfDriver
-
-    def erase_text(self, page: int, boxes: list[Rect]) -> list[str]:
-        return ["" for _box in boxes]
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.driver, name)
-
-
-def _not_erasing(path: str) -> PdfDriver:
-    return cast(PdfDriver, _NotErasingDriver(open_driver(path)))
-
-
 @pytest.mark.parametrize("pages", [None, [1, 0]], ids=["every page", "pages moved"])
 def test_a_redaction_the_check_cannot_confirm_downloads_nothing(
     app, mine, doc, monkeypatch, pages
 ):
-    monkeypatch.setattr(app.state, "documents", store.FolderStore(_not_erasing))
+    monkeypatch.setattr(app.state, "documents", store.FolderStore(not_erasing))
     span = span_starting(doc, 1, "Invoices")
     covered = span_starting(doc, 1, "Delivery")
     kept = _files(doc)
