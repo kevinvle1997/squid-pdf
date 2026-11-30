@@ -426,6 +426,4 @@ def _within_a_word(letter: DrawnGlyph, following: DrawnGlyph) -> bool:
 
 def _glyphs_of(own: PooledFont) -> dict[str, GlyphId]:
     coded = own.own.embedded.coded
-    return (
-        {} if coded is None else {letter: code.glyph for letter, code in coded.letters.items()}
-    )
+    return {} if coded is None else coded.glyph_ids

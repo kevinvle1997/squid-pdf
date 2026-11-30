@@ -260,6 +260,10 @@ class CodedFont:
             return self
         return CodedFont(self.code_bytes, {**self.letters, **drawn}, self.codes)
 
+    @property
+    def glyph_ids(self) -> dict[str, GlyphId]:
+        return {letter: code.glyph for letter, code in self.letters.items()}
+
     def has_alternates(self, text: str) -> bool:
         letters = set(text)
         counted = Counter(code.letter for code in self.codes if code.letter in letters)
