@@ -252,14 +252,11 @@ def _edit_arguments(command: argparse.ArgumentParser) -> None:
 
 
 def _overwrite_refusal(args: argparse.Namespace) -> str | None:
+    out = Path(args.out)
     # Saving over the PDF being read would lose the original if anything went wrong.
-    if _same_file(args.pdf, args.out):
+    if out.exists() and out.samefile(args.pdf):
         return f"-o {args.out} is the PDF being read; save to a new file"
     return None
-
-
-def _same_file(pdf: str, out: str) -> bool:
-    return Path(out).exists() and Path(out).samefile(pdf)
 
 
 def _cmd_edit(args: argparse.Namespace) -> int:
