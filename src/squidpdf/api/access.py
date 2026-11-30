@@ -56,15 +56,12 @@ class AccessLog:
 
 def _log_request(scope: Scope, *, status: int, started: float) -> None:
     route = scope.get("route")
-    template = {} if route is None else {"route": OwnText(route.path)}
-    method = HTTPMethod.__members__.get(scope["method"])
-    named_method = {} if method is None else {"method": method}
     level = ERROR if status >= _SERVER_ERROR else INFO
     _log.write(
         LogEvent.REQUEST_DONE,
         level=level,
-        **named_method,
-        **template,
+        method=HTTPMethod.__members__.get(scope["method"]),
+        route=None if route is None else OwnText(route.path),
         status=status,
         ms=ms_since(started),
         **tally_fields(),
