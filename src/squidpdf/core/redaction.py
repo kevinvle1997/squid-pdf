@@ -108,14 +108,15 @@ class RedactionCheck:
 
         runs = _runs(_not_on(new, lines), among=now)
         spelling = self._spelling(page, runs, words=words)
-        others = [run for run in runs if not any(run is each for each in spelling)]
+        others = [run for run in runs if not _holds(spelling, run)]
 
         lined = _set_along_rests(others, gone=gone, kept=kept, rests=rests, went=went)
         rest, unchecked = self._rests_landed(page, lined, drawn=drawn, now=now)
 
-        off = [run for run in others if not any(run is each for each, _matched in rest)]
+        landed = [run for run, _matched in rest]
+        off = [run for run in others if not _holds(landed, run)]
         moved = _moved(off, gone=gone, kept=kept)
-        taken = spelling + [run for run in off if not any(run is each for each in moved)]
+        taken = spelling + [run for run in off if not _holds(moved, run)]
 
         size = self.driver.pages()[page]
         return DrawnElsewhere(
@@ -140,21 +141,22 @@ class RedactionCheck:
         now: list[DrawnGlyph],
     ) -> tuple[list[_RunAlong], bool]:
         # Read only where some rest moved: a box for each glyph costs a reading of its own.
-        box_of = _by_glyph(drawn, self.driver.drawn_glyph_boxes(page)) if lined else {}
-        unchecked = box_of is None
-        box_now = box_of or {}
+        if not lined:
+            return [], False
+        box_now = _by_glyph(drawn, self.driver.drawn_glyph_boxes(page))
+        if box_now is None:
+            return lined, True
         box_then = box_now | {
             id(glyph): _set_off(box_now[id(glyph)], _offset(run[0], matched[0]))
-            for run, matched in ([] if unchecked else lined)
+            for run, matched in lined
             for glyph in run
         }
         rest = [
             (run, matched)
             for run, matched in lined
-            if unchecked
-            or not _lands_on(run, matched, lined=lined, now=now, boxes=(box_now, box_then))
+            if not _lands_on(run, matched, lined=lined, now=now, boxes=(box_now, box_then))
         ]
-        return rest, unchecked
+        return rest, False
 
     def still_hidden(self, runs: Iterable[RedactedRun]) -> list[RedactedRun]:
         return asked_by_page(runs, self._hidden_on)
@@ -226,9 +228,9 @@ def _on_line(glyph: DrawnGlyph, line: DrawnLine) -> bool:
     # The page's y grows downward.
     direction = (cos, -sin)
     offset = (glyph.origin[0] - line.origin[0], glyph.origin[1] - line.origin[1])
-    along = offset[0] * direction[0] + offset[1] * direction[1]
     return (
-        abs(_across(direction, offset)) <= constants.MOVED_PT and along >= -constants.MOVED_PT
+        abs(_across(direction, offset)) <= constants.MOVED_PT
+        and _along(direction, offset) >= -constants.MOVED_PT
     )
 
 
@@ -526,8 +528,8 @@ def _along(direction: tuple[float, float], point: tuple[float, float]) -> float:
     return point[0] * direction[0] + point[1] * direction[1]
 
 
-def _holds(glyphs: list[DrawnGlyph], glyph: DrawnGlyph) -> bool:
-    return any(each is glyph for each in glyphs)
+def _holds[T](items: Sequence[T], item: T) -> bool:
+    return any(each is item for each in items)
 
 
 def _offset(was: DrawnGlyph, now: DrawnGlyph) -> tuple[float, float]:
