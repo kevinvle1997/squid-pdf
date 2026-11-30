@@ -138,8 +138,12 @@ def _fetched(
 
 
 def _cached(file: GoogleFile, cached_path: Path, *, may_download: bool) -> bytes | None:
+    """Checked on every read: a copy cut short by a crash would be trusted for good."""
     try:
-        return _read_cached_copy(cached_path, file)
+        font_file = cached_path.read_bytes()
+        expected_hash = (
+            file.blob if file.weight is None else _hash_beside(cached_path).read_text()
+        )
     except FileNotFoundError:
         _log.write(
             LogEvent.GOOGLE_CACHE_MISSED,
@@ -147,6 +151,14 @@ def _cached(file: GoogleFile, cached_path: Path, *, may_download: bool) -> bytes
             may_download=may_download,
         )
         return None
+    if blob_hash(font_file) == expected_hash:
+        return font_file
+    _log.write(LogEvent.GOOGLE_CACHE_DAMAGED, font=OwnText(file.source))
+    try:
+        cached_path.unlink(missing_ok=True)
+    except OSError as kept:
+        _log.write(LogEvent.GOOGLE_DAMAGED_KEPT, kept, font=OwnText(file.source))
+    return None
 
 
 def _waited_for(file: GoogleFile, fetching: _Fetching) -> bytes | None:
@@ -213,20 +225,6 @@ def _download_checked_and_cut(file: GoogleFile, fetching: _Fetching) -> bytes | 
     except Exception as uncut:  # noqa: BLE001 (fontTools fails in many ways on a font)
         _log.write(LogEvent.GOOGLE_CUT_FAILED, uncut, font=OwnText(file.source))
         return None
-
-
-def _read_cached_copy(cached_path: Path, file: GoogleFile) -> bytes | None:
-    """Checked on every read: a copy cut short by a crash would be trusted for good."""
-    font_file = cached_path.read_bytes()
-    expected_hash = file.blob if file.weight is None else _hash_beside(cached_path).read_text()
-    if blob_hash(font_file) == expected_hash:
-        return font_file
-    _log.write(LogEvent.GOOGLE_CACHE_DAMAGED, font=OwnText(file.source))
-    try:
-        cached_path.unlink(missing_ok=True)
-    except OSError as kept:
-        _log.write(LogEvent.GOOGLE_DAMAGED_KEPT, kept, font=OwnText(file.source))
-    return None
 
 
 def _hash_beside(cached_path: Path) -> Path:
