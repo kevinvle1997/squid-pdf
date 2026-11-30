@@ -15,16 +15,13 @@ const SHAPES = [
 export function Mascot({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 160 160" aria-hidden="true">
-      <g className={styles.edge}>
-        {SHAPES.map(({ d, arm }) => (
-          <path key={d} d={d} fill={arm ? "none" : undefined} />
-        ))}
-      </g>
-      <g className={styles.ink}>
-        {SHAPES.map(({ d, arm }) => (
-          <path key={d} d={d} fill={arm ? "none" : undefined} />
-        ))}
-      </g>
+      {[styles.edge, styles.ink].map((className) => (
+        <g key={className} className={className}>
+          {SHAPES.map(({ d, arm }) => (
+            <path key={d} d={d} fill={arm ? "none" : undefined} />
+          ))}
+        </g>
+      ))}
       <g className={styles.eyes}>
         <circle cx="70" cy="78" r="5.5" />
         <circle cx="90" cy="78" r="5.5" />
