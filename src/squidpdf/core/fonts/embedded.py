@@ -69,8 +69,7 @@ def _open_drawn(driver: PdfDriver, page_font: PageFont) -> tuple[EmbeddedFont, C
     if page_font.in_form:
         raise FontUnusable(Message("font_cant_write"))
     coded = _read_coded_font(driver, page_font)
-    glyph_ids = {letter: code.glyph for letter, code in coded.letters.items()}
-    coverage = coverage_of(b"", (ord(letter) for letter in coded.letters), glyph_ids)
+    coverage = coverage_of(b"", (ord(letter) for letter in coded.letters), coded.glyph_ids)
     return EmbeddedFont(_DrawnLetters(coded), b"", coded), coverage
 
 
@@ -119,8 +118,7 @@ def _read_by_code(
     if not writable:
         raise FontUnusable(Message("font_cant_write"))
     coded = _read_coded_font(driver, page_font)
-    glyph_ids = {letter: code.glyph for letter, code in coded.letters.items()}
-    coverage = coverage_of(font_file, glyph_ids=glyph_ids)
+    coverage = coverage_of(font_file, glyph_ids=coded.glyph_ids)
     if not coverage.usable:
         raise FontUnusable(Message("font_unreadable"))
     return coded, coverage
