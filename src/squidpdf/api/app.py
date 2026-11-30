@@ -96,11 +96,8 @@ def create_app(documents: DocumentStore = FOLDER_STORE) -> FastAPI:
 
 def _include_features(app: FastAPI) -> None:
     invited = [Depends(accounts_api.admit_invited)]
-    app.include_router(documents_api.router, responses=_PROBLEM_RESPONSES, dependencies=invited)
-    app.include_router(editing_api.router, responses=_PROBLEM_RESPONSES, dependencies=invited)
-    app.include_router(
-        editing_api.fonts_router, responses=_PROBLEM_RESPONSES, dependencies=invited
-    )
+    for router in (documents_api.router, editing_api.router, editing_api.fonts_router):
+        app.include_router(router, responses=_PROBLEM_RESPONSES, dependencies=invited)
     app.include_router(terms_api.router, responses=_PROBLEM_RESPONSES)
     app.include_router(accounts_api.router, responses=_PROBLEM_RESPONSES)
 
