@@ -68,7 +68,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
   const { field, ref: scaledRef, scale } = useFieldScale<HTMLInputElement>(span.size, info);
   const chip = useRef<HTMLDivElement>(null);
   const slipLayer = useContext(SlipLayerContext);
-  const leave = useLeaveTyping();
+  const leave = useLeaveTyping(chip);
   const takeRefocus = useCallback(
     (input: HTMLInputElement | null) => {
       if (refocus === null || input === null) return;
@@ -127,11 +127,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
           spellCheck={false}
           autoComplete="off"
           onKeyDown={(event) => fieldKeyDown(editor, event, { value })}
-          onBlur={(event) => {
-            const to = event.relatedTarget;
-            if (to instanceof Node && chip.current?.contains(to)) return;
-            leave(event);
-          }}
+          onBlur={leave}
           style={{
             ...where,
             "--field-size": fontSize,

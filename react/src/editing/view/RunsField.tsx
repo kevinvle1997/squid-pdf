@@ -109,7 +109,7 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
   const slipLayer = useContext(SlipLayerContext);
   const basePt = line.spans[0]?.size ?? 1;
   const { field, ref: scaledRef, scale } = useFieldScale<HTMLDivElement>(basePt, info);
-  const leave = useLeaveTyping();
+  const leave = useLeaveTyping(chip);
 
   const stepField = useCallback(
     (element: HTMLElement, step: "undo" | "redo") => {
@@ -273,8 +273,6 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
         onCompositionEnd={(event) => composed(event.data)}
         onBlur={(event) => {
           selected.current = selectionIn(event.currentTarget) ?? selected.current;
-          const to = event.relatedTarget;
-          if (to instanceof Node && chip.current?.contains(to)) return;
           leave(event);
         }}
         style={{

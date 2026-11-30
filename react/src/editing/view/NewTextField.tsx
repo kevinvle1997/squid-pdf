@@ -69,19 +69,13 @@ export function NewTextField({ info }: { info: PageInfo }) {
   const slip = useRef<HTMLDivElement>(null);
   const slipLayer = useContext(SlipLayerContext);
   const placed = useRef(false);
-  const leave = useLeaveTyping();
+  const leave = useLeaveTyping(scaled.field, slip);
   if (draft === null || insert === null || face === null) return null;
 
   function place() {
     if (placed.current) return;
     placed.current = true;
     fieldFocused(editor);
-  }
-
-  function leaving(event: FocusEvent) {
-    const to = event.relatedTarget;
-    if (to instanceof Node && (scaled.field.current?.contains(to) || slip.current?.contains(to))) return;
-    leave(event);
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -111,7 +105,7 @@ export function NewTextField({ info }: { info: PageInfo }) {
           ref={fieldRef}
           autoFocus
           onFocus={place}
-          onBlur={leaving}
+          onBlur={leave}
           onKeyDown={onKeyDown}
           className={fieldStyles.input}
           spellCheck={false}
@@ -132,7 +126,7 @@ export function NewTextField({ info }: { info: PageInfo }) {
             info={info}
             line={newTextSlipLineOf(insert, { nearSize: draft.style.nearSize, fieldWidthPt })}
             slip={slip}
-            onLeave={leaving}
+            onLeave={leave}
           />,
           slipLayer,
         )}
