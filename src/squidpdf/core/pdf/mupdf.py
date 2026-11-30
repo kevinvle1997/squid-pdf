@@ -641,7 +641,10 @@ class _MuPDFDriver:
         """Where the words it redraws were read, else at the page's end."""
         changed = self._changed_page(page)
         place = None if at is None else changed.place_for(at)
-        if place is not None and self.file.redraw_places.put(page, place, stream):
+        read = partial(self.file.redraw_places.back_to_page, page)
+        back_to_page = None if place is None else changed.back_to(place, read=read)
+        if place is not None and back_to_page is not None:
+            self.file.redraw_places.put(page, place, stream, back_to_page=back_to_page)
             return
         changed.wrap(self.doc[page])
         self.file.additions.add_drawing(page, stream)
@@ -674,6 +677,8 @@ class _ChangedPage:
     balanced: bool = False
     places: list[RedrawPlace] = field(default_factory=list)
     marks_named: int = 0
+    # By its mark's name, what undoes the page's transform there, read once after an erase.
+    back_to_page: dict[str, bytes] | None = field(default=None, repr=False)
 
     def keep_named(self, resource: str, font_object: int) -> None:
         self.named[resource] = font_object
@@ -686,6 +691,16 @@ class _ChangedPage:
 
     def keep_places(self, places: list[RedrawPlace]) -> None:
         self.places.extend(places)
+        # The erase wrote the page's content again; a redraw leaves every transform as it was.
+        self.back_to_page = None
+
+    def back_to(
+        self, place: RedrawPlace, *, read: Callable[[], dict[str, bytes]]
+    ) -> bytes | None:
+        """None where the page no longer holds the place's mark."""
+        if self.back_to_page is None:
+            self.back_to_page = read()
+        return self.back_to_page.get(place.name)
 
     def place_for(self, at: tuple[float, float]) -> RedrawPlace | None:
         x, y = at
