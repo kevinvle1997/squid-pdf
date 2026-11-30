@@ -11,7 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useFocusVisible, useFocusWithin, useLocale } from "react-aria";
+import { mergeRefs, useFocusVisible, useFocusWithin, useLocale } from "react-aria";
 import {
   Calendar,
   CalendarCell,
@@ -48,6 +48,7 @@ import {
   shownDayAfter,
 } from "../valueEditor";
 import { useEditor, useEditorState } from "./context";
+import { useFocusSent } from "./focusSent";
 import { ALT } from "./keys";
 import { useLeaveTyping } from "./leaveTyping";
 import styles from "./ValueEditor.module.css";
@@ -206,7 +207,7 @@ function DateEditor({ value, labelledBy }: { value: DateValue; labelledBy: strin
 /** React Aria's calendar focuses its focused day only once told it has focus. */
 function Days(props: CalendarGridProps) {
   const editor = useEditor();
-  const sent = useFocusSent();
+  const sent = useEditorState((state) => state.focusTo !== null && "valueEditor" in state.focusTo);
   const setFocused = useContext(CalendarStateContext)?.setFocused;
   const takeFocus = useCallback(
     (grid: HTMLTableElement | null) => {
@@ -222,16 +223,8 @@ function Days(props: CalendarGridProps) {
 function AmountEditor({ value, labelledBy }: { value: AmountValue; labelledBy: string }) {
   const editor = useEditor();
   const input = useRef<HTMLInputElement>(null);
-  const sent = useFocusSent();
-  const takeFocus = useCallback(
-    (element: HTMLInputElement | null) => {
-      input.current = element;
-      if (!sent || element === null) return;
-      element.focus();
-      focusMoved(editor);
-    },
-    [sent, editor],
-  );
+  const takeFocus = useFocusSent<HTMLInputElement>((to) => "valueEditor" in to);
+  const inputRef = useMemo(() => mergeRefs(input, takeFocus), [takeFocus]);
   return (
     <NumberField
       aria-labelledby={labelledBy}
@@ -248,13 +241,9 @@ function AmountEditor({ value, labelledBy }: { value: AmountValue; labelledBy: s
         if (event.key === "Enter") closeValueEditor(editor);
       }}
     >
-      <Input ref={takeFocus} className={styles.amount} />
+      <Input ref={inputRef} className={styles.amount} />
     </NumberField>
   );
-}
-
-function useFocusSent(): boolean {
-  return useEditorState((state) => state.focusTo !== null && "valueEditor" in state.focusTo);
 }
 
 function Chevron({ open }: { open: boolean }) {
