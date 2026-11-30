@@ -49,7 +49,7 @@ export interface DateValue extends Extent {
   readonly format: DateFormat;
 }
 
-export type DateOrder = "day-first" | "month-first";
+type DateOrder = "day-first" | "month-first";
 
 export interface DateReading {
   readonly order: DateOrder | undefined;

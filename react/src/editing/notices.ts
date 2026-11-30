@@ -8,7 +8,7 @@ export interface Notice {
   readonly text: string;
 }
 
-export interface OpeningNotice extends Notice {
+interface OpeningNotice extends Notice {
   readonly type: string;
 }
 

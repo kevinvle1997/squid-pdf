@@ -13,7 +13,7 @@ export const NO_SHIPPED_FACES: ShippedFaces = { handwriting: [], failed: null };
 
 const lists = new Map<string, Promise<FontList>>();
 
-export function handwritingIn(list: FontList): string[] {
+function handwritingIn(list: FontList): string[] {
   return list.families
     .filter(({ category }) => category === "handwriting")
     .flatMap(({ faces }) => faces.map(({ name }) => name));

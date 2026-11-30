@@ -18,7 +18,7 @@ interface PersistedFont {
   readonly type: string;
 }
 
-export interface Work {
+interface Work {
   readonly history: History;
   readonly fonts: readonly (readonly [string, PersistedFont])[];
   readonly quietFonts: readonly string[];

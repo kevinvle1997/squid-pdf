@@ -15,7 +15,7 @@ export function substituteOf(span: SpanInfo, font: FontInfo): string {
   return span.substitute ?? font.look_alike;
 }
 
-export function broadestOf(face: string): string | undefined {
+function broadestOf(face: string): string | undefined {
   return FACES[face]?.broadest;
 }
 
@@ -40,7 +40,7 @@ function lackedBy(face: string, text: string): string[] {
   return [...new Set(text)].filter((letter) => !draws(face, letter));
 }
 
-export interface Substitute {
+interface Substitute {
   readonly face: string;
   readonly leftOut: readonly string[];
 }

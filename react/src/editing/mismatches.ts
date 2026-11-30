@@ -16,13 +16,13 @@ export interface MismatchRow {
   readonly key: string;
 }
 
-export interface MismatchFont extends MismatchRow {
+interface MismatchFont extends MismatchRow {
   readonly name: string;
   readonly places: number;
   readonly sentence: string;
 }
 
-export interface MismatchReason extends MismatchRow {
+interface MismatchReason extends MismatchRow {
   readonly code: NonNullable<SpanInfo["why"]>["code"];
   readonly places: number;
   readonly sentence: string;

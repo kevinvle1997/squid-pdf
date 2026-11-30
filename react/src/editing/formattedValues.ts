@@ -7,11 +7,11 @@ export interface Extent {
   readonly end: number;
 }
 
-export interface EmailValue extends Extent {
+interface EmailValue extends Extent {
   readonly kind: "email";
 }
 
-export type FormattedValue = DateValue | AmountValue | EmailValue;
+type FormattedValue = DateValue | AmountValue | EmailValue;
 
 export type EditableValue = DateValue | AmountValue;
 

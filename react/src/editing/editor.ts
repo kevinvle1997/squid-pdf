@@ -52,13 +52,13 @@ export interface FocusSpan {
   readonly inPlace?: boolean;
 }
 
-export interface FocusPage {
+interface FocusPage {
   readonly page: number;
   readonly block: ScrollLogicalPosition;
   readonly inPlace?: boolean;
 }
 
-export interface FocusTick {
+interface FocusTick {
   readonly tick: number;
 }
 
@@ -67,15 +67,15 @@ export interface FocusNewText {
   readonly inPlace?: boolean;
 }
 
-export interface FocusField {
+interface FocusField {
   readonly field: true;
 }
 
-export interface FocusFaces {
+interface FocusFaces {
   readonly faces: true;
 }
 
-export interface FocusValueEditor {
+interface FocusValueEditor {
   readonly valueEditor: string;
 }
 
@@ -87,13 +87,13 @@ export interface Unredacting {
   readonly typed: Typed | null;
 }
 
-export interface Typed {
+interface Typed {
   readonly text: string;
   readonly runs: readonly string[] | null;
   readonly caret: number | null;
 }
 
-export interface Announcement {
+interface Announcement {
   readonly text: string;
   readonly count: number;
 }
@@ -311,7 +311,7 @@ export function announceOpening(editor: Editor): void {
 
 export type Also = Partial<EditorState> | ((next: EditorState) => Partial<EditorState>);
 
-export function changed(state: EditorState, actions: readonly HistoryAction[]): EditorState {
+function changed(state: EditorState, actions: readonly HistoryAction[]): EditorState {
   const history = actions.reduce(historyReducer, state.history);
   if (history === state.history) return state;
   const base = unsplitOf(state.layout);

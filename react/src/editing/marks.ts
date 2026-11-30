@@ -10,7 +10,7 @@ export interface Note {
   readonly why: string | null;
 }
 
-export interface Look {
+interface Look {
   readonly formField: boolean;
   readonly changed: boolean;
   readonly trouble: boolean;
