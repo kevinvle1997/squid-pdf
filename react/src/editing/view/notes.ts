@@ -9,7 +9,7 @@ export interface Shown {
   readonly via: Via;
 }
 
-export interface NoteState {
+interface NoteState {
   readonly shown: Shown | null;
   readonly last: Shown | null;
 }

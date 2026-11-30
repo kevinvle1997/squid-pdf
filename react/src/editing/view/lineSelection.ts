@@ -13,7 +13,7 @@ function runsIn(field: HTMLElement): HTMLElement[] {
   return [...field.querySelectorAll<HTMLElement>("[data-run]")];
 }
 
-export function offsetAt(field: HTMLElement, node: Node, offset: number): number {
+function offsetAt(field: HTMLElement, node: Node, offset: number): number {
   const runs = runsIn(field);
   if (node === field) return runs.slice(0, offset).reduce((total, run) => total + (run.textContent ?? "").length, 0);
   let before = 0;
