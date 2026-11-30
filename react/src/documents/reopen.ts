@@ -1,5 +1,5 @@
 // Once the server no longer has the document it answers 404, and this browser's file opens it again under the same span ids.
-import { isGone, stillThere, upload } from "../api/client";
+import { documentOf, isGone, stillThere, upload } from "../api/client";
 import type { Document } from "../api/types";
 
 export class Reopener {
@@ -28,6 +28,12 @@ export class Reopener {
       const again = tried === this.#doc ? await this.#reopen() : this.#doc;
       return use(again);
     }
+  }
+
+  async readAgain(): Promise<Document> {
+    const fresh = await this.withDocument((doc) => documentOf(doc.id));
+    this.#doc = fresh;
+    return fresh;
   }
 
   /** A page image can fail for any reason: only a document really gone opens again. */

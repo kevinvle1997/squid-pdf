@@ -1,8 +1,16 @@
-import { forgetPersisted, type PersistedWork, persistFile, persistState } from "../documents/localPersistence";
-import { type Editor, relaid, unsplitOf } from "./editor";
+import { sentenceOf } from "../bugs";
+import {
+  forgetPersisted,
+  lacksSentences,
+  type PersistedWork,
+  persistFile,
+  persistState,
+} from "../documents/localPersistence";
+import { announcing, type Editor, laidOutAgain, relaid, unsplitOf } from "./editor";
 import { unexported } from "./export";
 import { addOwnFace } from "./faces";
 import type { History } from "./history";
+import { newlyHeard, noticeLines, openingNoticesOf, warn } from "./notices";
 import { UNEDITED } from "./project";
 
 interface PersistedFont {
@@ -103,6 +111,27 @@ export function restorePersisted(editor: Editor, { work, until }: PersistedWork<
 
 export function resumeWork(editor: Editor): void {
   const { reading } = editor.store.get();
+  readStoredAgain(editor);
   if (reading.edits.length > 0) editor.queue.draw(reading);
   for (const [fontName, file] of editor.attached) void addOwnFace(fontName, file);
+}
+
+export function readStoredAgain(editor: Editor): void {
+  if (lacksSentences(editor.store.get().doc)) void readAgain(editor);
+}
+
+async function readAgain(editor: Editor): Promise<void> {
+  const { store, reopener } = editor;
+  try {
+    const doc = await reopener.readAgain();
+    const { notices: before, drawn, reading } = store.get();
+    const reopen = before.reopen?.tone === "warn" ? null : before.reopen;
+    const notices = { ...before, document: openingNoticesOf(doc), reopen };
+    const heard = newlyHeard(noticeLines(before, drawn, reading), noticeLines(notices, drawn, reading));
+    const laid = laidOutAgain(store.get(), doc);
+    store.set({ doc, ...laid, notices, ...(heard !== "" && { announcement: announcing(heard) }) });
+  } catch (error) {
+    const said = sentenceOf(error);
+    store.set({ notices: { ...store.get().notices, reopen: warn(said) }, announcement: announcing(said) });
+  }
 }

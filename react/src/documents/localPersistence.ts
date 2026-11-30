@@ -1,5 +1,5 @@
 // Files are stored as bytes: Safari's private windows, as WebKit's tests run, won't store a Blob.
-import type { Document } from "../api/types";
+import type { Document, Sentences } from "../api/types";
 import { sentenceOf } from "../bugs";
 
 export interface Persisted<Work> {
@@ -77,6 +77,82 @@ export async function persistedDocument(): Promise<Persisted<unknown> | null> {
   }
   if (persistedFile !== undefined || state !== undefined) await forgetPersisted();
   return null;
+}
+
+const SENTENCES_READ: Record<keyof Sentences, true> = {
+  missing: true,
+  not_in_font: true,
+  will_leave_out: true,
+  too_long: true,
+  substitute: true,
+  substitute_same_widths: true,
+  drawn_in_your_copy: true,
+  drawn_in_own_copy: true,
+  undo_redaction: true,
+  undo_redacted_words: true,
+  split_made: true,
+  split_joined: true,
+  split_changed: true,
+  split_cant_here: true,
+  split_redacted: true,
+  reopened: true,
+  export_left_out: true,
+  page_left_out: true,
+  page_put_back: true,
+  how_to_fix: true,
+  how_to_fix_touch: true,
+  how_to_add: true,
+  how_to_add_touch: true,
+  new_text: true,
+  new_text_moves: true,
+  new_text_moves_touch: true,
+  form_field_not_edited: true,
+  empty: true,
+  edit_breaks_signature: true,
+  email_broken: true,
+  back_to: true,
+  changed_to: true,
+  put_back: true,
+  redacted: true,
+  already_redacted: true,
+  new_text_added: true,
+  new_text_moved: true,
+  new_text_taken_out: true,
+  new_text_set_in: true,
+  your_copy_in_use: true,
+  your_copy_removed: true,
+  warning_muted: true,
+  warning_unmuted: true,
+  downloaded: true,
+  find_nothing: true,
+  find_identical: true,
+  find_different: true,
+  find_places: true,
+  find_some_different: true,
+  find_empty: true,
+  find_some_empty: true,
+  changed_places: true,
+  changes: true,
+  changes_different: true,
+  changes_similar: true,
+  changes_some: true,
+  changes_some_different: true,
+  changes_some_similar: true,
+  at_rest_different: true,
+  at_rest_similar: true,
+  changes_too_long: true,
+  typed_identical: true,
+  typed_different: true,
+  typed_similar: true,
+  join_parts: true,
+  join_sentences: true,
+  options: true,
+  approximate: true,
+  characters: true,
+};
+
+export function lacksSentences({ sentences }: Pick<Document, "sentences">): boolean {
+  return Object.keys(SENTENCES_READ).some((key) => !(key in sentences));
 }
 
 export async function forgetPersisted(): Promise<void> {
