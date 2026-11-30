@@ -308,13 +308,11 @@ class _MuPDFDriver:
         return _page_letters(list(_each_letter(lines)))
 
     def fonts(self, page: int) -> list[PageFont]:
-        return self._fonts_of(self._listed_fonts(page))
+        listed = self._listed_fonts(page)
+        return [self._page_font(font) for font in listed if not font.written_in_place]
 
     def _listed_fonts(self, page: int) -> list[_ListedFont]:
         return [_ListedFont(*listed) for listed in self.doc[page].get_fonts(full=True)]
-
-    def _fonts_of(self, listed: list[_ListedFont]) -> list[PageFont]:
-        return [self._page_font(font) for font in listed if not font.written_in_place]
 
     def _page_font(self, listed: _ListedFont) -> PageFont:
         kind = listed.kind

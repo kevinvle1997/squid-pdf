@@ -53,8 +53,7 @@ class PageHiddenCopies:
     def rewrite(self, page: int, rewritten: Callable[[str], str]) -> None:
         mu = pymupdf.mupdf
         for streams, resources in self._drawings(page):
-            properties = mu.pdf_dict_get(resources, mu.PDF_ENUM_NAME_Properties)
-            for marking in values_of(properties):
+            for marking in values_of(mu.pdf_dict_get(resources, mu.PDF_ENUM_NAME_Properties)):
                 _rewrite_hidden_copies_in(marking, rewritten)
             for stream in streams:
                 self._rewrite_written(stream, resources, rewritten)
