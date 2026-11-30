@@ -114,20 +114,16 @@ class FolderStore:
 
     def open_to_analyse(self, folder: Path, attached: AttachedFiles) -> Engine:
         """The one open that downloads Google's fonts; every other reads its cache alone."""
-        google = google_fonts(folder=root() / _GOOGLE_FONTS, download=self.google_download)
-        sources = FontSources(google=google, attached=attached)
-        try:
-            return open_pdf(
-                str(folder / ORIGINAL), sources=sources, driver_factory=self.driver_factory
-            )
-        except FileNotFoundError as exc:
-            raise Gone from exc
+        return self._opened(folder, attached, cache_only=False)
 
     def open_original(self, folder: Path) -> Engine:
+        return self._opened(folder, attached_files(folder), cache_only=True)
+
+    def _opened(self, folder: Path, attached: AttachedFiles, *, cache_only: bool) -> Engine:
         google = google_fonts(
-            folder=root() / _GOOGLE_FONTS, cache_only=True, download=self.google_download
+            folder=root() / _GOOGLE_FONTS, cache_only=cache_only, download=self.google_download
         )
-        sources = FontSources(google=google, attached=attached_files(folder))
+        sources = FontSources(google=google, attached=attached)
         try:
             return open_pdf(
                 str(folder / ORIGINAL), sources=sources, driver_factory=self.driver_factory
