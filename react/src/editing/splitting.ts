@@ -1,7 +1,7 @@
 // Shift+Enter, or the field's Split: the field ends at the caret, the text past it staying where it is; at a split the
 // field already ends at, it joins the two again. A split is only the open field's until an edit it bounds is kept.
 import type { SpanInfo } from "../api/types";
-import { announcing, type Editor, type EditorState, relaid, unsplitOf } from "./editor";
+import { announcing, type Editor, type EditorState, type Layout, relaid, unsplitOf } from "./editor";
 import { NO_TYPING } from "./fieldHistory";
 import type { Line } from "./lines";
 import { textIn } from "./project";
@@ -70,21 +70,23 @@ export function splitRefusalOf(state: EditorState): string | null {
 
 /** What the draft's field covers; none for new text, or a span the layout lacks. */
 function coveredBy(state: EditorState, draft: SpanDraft): Covered | null {
-  const { layout } = state;
-  const span = layout.spans.get(draft.spanId);
-  if (span === undefined) return null;
+  const span = state.layout.spans.get(draft.spanId);
+  const side = span === undefined ? null : sideOf(state.layout, span);
+  return side === null ? null : { ...side, runs: draft.runs ?? [draft.text] };
+}
+
+/** The side of a split `span` is on, else its line, and where that is on its line. */
+function sideOf(layout: Layout, span: SpanInfo): Omit<Covered, "runs"> | null {
   const line = layout.lines.get(span.id) ?? { spans: [span] };
   const base = unsplitOf(layout);
   const runs = line.spans.map((each) => ({ span_id: each.id, text: each.text }));
   const region = regionOf(base, wireEdit(base, layout.parts, { kind: "replace_runs", runs }));
-  return region === null ? null : { line, region, runs: draft.runs ?? [draft.text] };
+  return region === null ? null : { line, region };
 }
 
 /** How many code points the line a region is on has. */
 function lineLength(state: EditorState, region: Region): number {
-  const base = unsplitOf(state.layout);
-  const spans = base.lines.get(region.lineId)?.spans ?? [base.spans.get(region.lineId)].filter((s) => s !== undefined);
-  return spans.reduce((total, span) => total + codePointsIn(span.text), 0);
+  return lineSpans(state, region.lineId).reduce((total, span) => total + codePointsIn(span.text), 0);
 }
 
 /** The field joined to the side beyond the split the caret stands at; null with the caret at no split. */
@@ -109,13 +111,9 @@ function joinedAt(state: EditorState, covered: Covered, caret: number): { joined
 
 /** The side of `region`'s line holding code point `at`, and what it reads. */
 function sideAt(state: EditorState, region: Region, at: number): Covered | null {
-  const sideSpan = partHolding(state, region.lineId, at);
-  if (sideSpan === undefined) return null;
-  const line = state.layout.lines.get(sideSpan.id) ?? { spans: [sideSpan] };
-  const base = unsplitOf(state.layout);
-  const runs = line.spans.map((each) => ({ span_id: each.id, text: each.text }));
-  const found = regionOf(base, wireEdit(base, state.layout.parts, { kind: "replace_runs", runs }));
-  return found === null ? null : { line, region: found, runs: line.spans.map((each) => textIn(state.reading, each)) };
+  const span = partHolding(state, region.lineId, at);
+  const side = span === undefined ? null : sideOf(state.layout, span);
+  return side === null ? null : { ...side, runs: side.line.spans.map((each) => textIn(state.reading, each)) };
 }
 
 /** The spans of the line `lineId` names, as the document has them. */
