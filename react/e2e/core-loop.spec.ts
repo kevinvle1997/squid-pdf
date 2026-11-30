@@ -1,23 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import { type Download, expect, type FileChooser, type Locator, type Page } from "@playwright/test";
+import { type Download, expect, type Locator, type Page } from "@playwright/test";
 import type { Document } from "../src/api/types";
 import { aProblem } from "../src/fixtures";
+import { open, SAMPLE, type Upload } from "./open";
 import { test } from "./policy";
 
-const SAMPLE = fileURLToPath(new URL("../../fixtures/sample.pdf", import.meta.url));
 const LINE = "This agreement is made on 14 March 2026 between";
-
-type Upload = Parameters<FileChooser["setFiles"]>[0];
-
-async function open(page: Page, file: Upload = SAMPLE) {
-  await page.goto("/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose a PDF" }).click();
-  await (await chooser).setFiles(file);
-  await expect(page.getByRole("region", { name: "Page 1" })).toBeVisible();
-}
 
 function threePages(): Upload {
   const lines = ["First page", "Second page", "Third page"];
