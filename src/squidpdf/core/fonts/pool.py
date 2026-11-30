@@ -85,10 +85,7 @@ class PooledFont:
         return sum(run.copy.embedded.program.width(run.text, size) for run in self.runs(text))
 
     def copy_for(self, ch: str) -> FontCopy:
-        lender = self._lender_of(ch)
-        if lender is None:
-            return self.own
-        return lender
+        return self._lender_of(ch) or self.own
 
     def runs(self, text: str) -> list[_CopyRun]:
         return [
@@ -219,12 +216,5 @@ def why_turned_away(
     same_way = (other.embedded.coded is None) == (own.embedded.coded is None)
     if not (same_kind and same_way):
         return Message("copy_stored_apart")
-    shared = [ch for ch in other.widths if ch in letters and not ch.isspace()]
-    if len(shared) < constants.SAME_FONT_SHARED:
-        return Message("copy_too_few_shared")
-    widths_differ = any(
-        abs(other.widths[ch] - letters[ch].widths[ch]) > constants.SAME_WIDTH for ch in shared
-    )
-    if widths_differ:
-        return Message("copy_other_widths")
-    return None
+    pool_widths = {ch: letters[ch].widths[ch] for ch in other.widths if ch in letters}
+    return why_unlike_listed(other, pool_widths)
