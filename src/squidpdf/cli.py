@@ -65,6 +65,7 @@ from squidpdf.core import (
     write_sample,
 )
 from squidpdf.editing import (
+    Edit,
     Redact,
     RedactionFailed,
     RedactionMoved,
@@ -199,6 +200,19 @@ def _saved_apart(out: str) -> Iterator[str]:
         _put_at(saved, out)
 
 
+def _notices_of_saving(opened: _Opened, edit: Edit, *, out: str) -> list[Message]:
+    with _saved_apart(out) as to:
+        saved = save_edited(
+            opened.engine,
+            opened.index,
+            free_space=FreeSpace(opened.rooms, lines=[]),
+            edits=[edit],
+            to=to,
+            driver_factory=DEFAULT_DRIVER_FACTORY,
+        )
+    return [notice.detail for notice in saved.applied.notices] + saved.notices
+
+
 def _put_at(saved: Path, out: str) -> None:
     try:
         with tempfile.TemporaryDirectory(
@@ -279,19 +293,9 @@ def _cmd_edit(args: argparse.Namespace) -> int:
             return _fail(described, hint="(pass --force to do it anyway)")
 
         file_notices = _dropped_plain_xmp(opened.engine) + _signature_notices(opened.engine)
-        with _saved_apart(args.out) as to:
-            saved = save_edited(
-                opened.engine,
-                opened.index,
-                free_space=FreeSpace(opened.rooms, lines=[]),
-                edits=[replace],
-                to=to,
-                driver_factory=DEFAULT_DRIVER_FACTORY,
-            )
+        notices = _notices_of_saving(opened, replace, out=args.out)
     print(f"\n  {span.text!r} -> {args.text!r}")
-    _print_notices(
-        [notice.detail for notice in saved.applied.notices] + saved.notices + file_notices
-    )
+    _print_notices(notices + file_notices)
     print(f"  {_GREEN}saved{_OFF} {args.out}\n")
     return 0
 
@@ -309,24 +313,11 @@ def _cmd_redact(args: argparse.Namespace) -> int:
         hidden = opened.engine.redaction.hidden_places([whole_run(span)])[span.id]
         removal_notices = [Message("signatures_removed")] if "signatures" in hidden else []
         try:
-            with _saved_apart(args.out) as to:
-                saved = save_edited(
-                    opened.engine,
-                    opened.index,
-                    free_space=FreeSpace(opened.rooms, lines=[]),
-                    edits=[Redact(span.id)],
-                    to=to,
-                    driver_factory=DEFAULT_DRIVER_FACTORY,
-                )
+            notices = _notices_of_saving(opened, Redact(span.id), out=args.out)
         except (RedactionFailed, RedactionMoved, RedactionUnchecked) as failed:
             return _fail(failed.detail)
     print(f"\n  removed {span.text!r}")
-    _print_notices(
-        [notice.detail for notice in saved.applied.notices]
-        + saved.notices
-        + xmp_notices
-        + removal_notices
-    )
+    _print_notices(notices + xmp_notices + removal_notices)
     print(f"  {_GREEN}saved{_OFF} {args.out} {_DIM}· checked gone by re-reading it{_OFF}\n")
     return 0
 
