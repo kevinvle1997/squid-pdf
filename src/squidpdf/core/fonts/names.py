@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from squidpdf.core.types import FontDescriptor, Style
 
 _ITALIC = 1 << 6
@@ -19,40 +17,34 @@ _STYLE_BY_BOLD_ITALIC: dict[tuple[bool, bool], Style] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class _WeightWord:
-    word: str
-    weight: int
-
-
 # The first match wins, so compounds go first.
-_WEIGHT_WORDS = (
-    _WeightWord("extralight", 200),
-    _WeightWord("ultralight", 200),
-    _WeightWord("extlt", 200),
-    _WeightWord("semilight", 350),
-    _WeightWord("demilight", 350),
-    _WeightWord("semibold", 600),
-    _WeightWord("demibold", 600),
-    _WeightWord("smbld", 600),
-    _WeightWord("extrabold", 800),
-    _WeightWord("ultrabold", 800),
-    _WeightWord("hairline", 100),
-    _WeightWord("thin", 100),
-    _WeightWord("light", 300),
-    _WeightWord("medium", 500),
-    _WeightWord("medm", 500),
-    _WeightWord("bold", 700),
-    _WeightWord("black", 900),
-    _WeightWord("heavy", 900),
-    _WeightWord("retina", 450),
-    _WeightWord("text", 450),
-)
+_WEIGHT_WORDS = {
+    "extralight": 200,
+    "ultralight": 200,
+    "extlt": 200,
+    "semilight": 350,
+    "demilight": 350,
+    "semibold": 600,
+    "demibold": 600,
+    "smbld": 600,
+    "extrabold": 800,
+    "ultrabold": 800,
+    "hairline": 100,
+    "thin": 100,
+    "light": 300,
+    "medium": 500,
+    "medm": 500,
+    "bold": 700,
+    "black": 900,
+    "heavy": 900,
+    "retina": 450,
+    "text": 450,
+}
 
-_BOLD_WORDS = tuple(each.word for each in _WEIGHT_WORDS if each.weight >= _BOLD_FROM)
+_BOLD_WORDS = tuple(word for word, weight in _WEIGHT_WORDS.items() if weight >= _BOLD_FROM)
 _ITALIC_WORDS = ("italic", "oblique", "ital")
 _OTHER_CUT_WORDS = (
-    *(each.word for each in _WEIGHT_WORDS if each.weight != _BOLD),
+    *(word for word, weight in _WEIGHT_WORDS.items() if weight != _BOLD),
     "medi",
     "semi",
     "demi",
@@ -119,7 +111,7 @@ def style_of(font: str, descriptor: FontDescriptor | None) -> tuple[Style, bool]
 def weight_of(font: str, descriptor: FontDescriptor | None) -> int:
     _family_name, style_words = _family_and_style(font)
     style_text = style_words.replace(" ", "").lower()
-    named = next((each.weight for each in _WEIGHT_WORDS if each.word in style_text), None)
+    named = next((weight for word, weight in _WEIGHT_WORDS.items() if word in style_text), None)
     if named is not None:
         return named
     if descriptor is None or descriptor.weight is None:
