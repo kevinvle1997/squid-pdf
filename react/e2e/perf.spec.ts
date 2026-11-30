@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type CDPSession, expect, type Page } from "@playwright/test";
-import { open } from "./open";
+import { open, SAMPLE } from "./open";
 import { test } from "./policy";
 
 const LINE = "This agreement is made on 14 March 2026 between";
@@ -226,16 +226,13 @@ async function openField(page: Page) {
   return field;
 }
 
-async function openContract(page: Page) {
+function contract() {
   const pdf = join(mkdtempSync(join(tmpdir(), "squidpdf-perf-")), "dense.pdf");
   execFileSync("uv", ["run", "squidpdf", "fixture", pdf, "--pages", String(PAGES)], { cwd: REPO });
+  return pdf;
+}
 
-  await page.addInitScript(instrument);
-  await open(page, pdf);
-  await expect(page.getByRole("button", { name: LINE })).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  const marks = await page.locator("main button").count();
-
+async function slowed(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: SLOWDOWN });
   await cdp.send("Network.enable");
@@ -246,8 +243,101 @@ async function openContract(page: Page) {
     uploadThroughput: UP_MBIT * BYTES_PER_MBIT,
   });
   await cdp.send("Performance.enable");
-  return { cdp, marks };
+  return cdp;
 }
+
+async function openContract(page: Page) {
+  await page.addInitScript(instrument);
+  await open(page, contract());
+  await expect(page.getByRole("button", { name: LINE })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const marks = await page.locator("main button").count();
+  return { cdp: await slowed(page), marks };
+}
+
+interface Opening {
+  chosen: number;
+  editor: number;
+  image: number;
+  marks: number;
+}
+
+declare global {
+  interface Window {
+    opening: Opening;
+  }
+}
+
+/** From the file chosen: the editor's first page, its image loaded, and its first mark to press. */
+function watchOpening() {
+  const opening: Opening = { chosen: 0, editor: 0, image: 0, marks: 0 };
+  window.opening = opening;
+  const firstPage = 'section[data-page="0"]';
+  document.addEventListener("change", () => (opening.chosen ||= performance.now()), true);
+  document.addEventListener(
+    "load",
+    (event) => {
+      const loaded = event.target;
+      const isPage = loaded instanceof HTMLImageElement && loaded.closest(firstPage) !== null;
+      if (isPage && !loaded.hasAttribute("data-strip")) opening.image ||= performance.now();
+    },
+    true,
+  );
+  new MutationObserver(() => {
+    if (opening.chosen === 0) return;
+    if (document.querySelector(firstPage) !== null) opening.editor ||= performance.now();
+    if (document.querySelector(`${firstPage} button[data-span]`) !== null) opening.marks ||= performance.now();
+  }).observe(document, { subtree: true, childList: true });
+}
+
+async function opened(page: Page, pdf: string) {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
+  // At rest, as a visitor who read the landing before choosing: what loads at idle has loaded.
+  await page.waitForLoadState("networkidle");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Choose a PDF" }).click();
+  await (await chooser).setFiles(pdf);
+  await expect
+    .poll(() => page.evaluate(() => Object.values(window.opening).every((at) => at > 0)), { timeout: 60_000 })
+    .toBe(true);
+  return page.evaluate(() => {
+    const { chosen, editor, image, marks } = window.opening;
+    const since = (at: number) => Math.round(at - chosen);
+    const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+    const asked = (pattern: RegExp) => resources.find(({ name }) => pattern.test(name));
+    const upload = asked(/\/api\/documents$/);
+    const pageImage = asked(/\/pages\/0\?/);
+    const editorCode = asked(/EditorShell-[^/]+\.js$/);
+    return {
+      chosenToEditorMs: since(editor),
+      chosenToFirstImageMs: since(image),
+      chosenToFirstMarkMs: since(marks),
+      uploadAnsweredMs: upload === undefined ? null : since(upload.responseEnd),
+      editorCodeAskedMs: editorCode === undefined ? null : since(editorCode.startTime),
+      editorCodeAnsweredMs: editorCode === undefined ? null : since(editorCode.responseEnd),
+      firstImageAskedMs: pageImage === undefined ? null : since(pageImage.startTime),
+      firstImageAnsweredMs: pageImage === undefined ? null : since(pageImage.responseEnd),
+    };
+  });
+}
+
+test("opening a short document and a long contract", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(watchOpening);
+  await page.goto("/");
+  await slowed(page);
+  const report = {
+    slowdown: SLOWDOWN,
+    network: { latencyMs: LATENCY_MS, downMbit: DOWN_MBIT, upMbit: UP_MBIT },
+    short: await opened(page, SAMPLE),
+    long: await opened(page, contract()),
+  };
+  console.log(`perf ${JSON.stringify(report, null, 2)}`);
+  await test
+    .info()
+    .attach("perf-open.json", { body: JSON.stringify(report, null, 2), contentType: "application/json" });
+});
 
 test("typing, the render settling and scrolling on a long contract", async ({ page }) => {
   test.setTimeout(180_000);
