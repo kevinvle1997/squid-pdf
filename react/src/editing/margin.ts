@@ -86,14 +86,18 @@ export function joinedRuns(runs: readonly string[]): string {
 export function noteOf({ span, text, redacted }: SpanReading): NoteWords {
   if (redacted !== null) {
     const runs = redacted === "whole" ? [span.text] : redacted.map(({ start, end }) => span.text.slice(start, end));
-    const label = `Undo: “${joinedRuns(runs)}” is no longer redacted`;
-    return { label, struck: runs, inserted: null, was: runs, now: "Redacted", cut: UNCUT };
+    return redactedNoteOf(runs);
   }
   const original = span.text;
   const label = `Undo: “${text}” goes back to “${original}”`;
   const { was, now, cut } = excerptsOf(original, text);
   const struck = [changedWordsIn(original, text)];
   return { label, struck, inserted: insertedWordsIn(original, text), was: [was], now, cut };
+}
+
+function redactedNoteOf(runs: readonly string[]): NoteWords {
+  const label = `Undo: “${joinedRuns(runs)}” is no longer redacted`;
+  return { label, struck: runs, inserted: null, was: runs, now: "Redacted", cut: UNCUT };
 }
 
 function sharedCount(words: readonly RegExpExecArray[], now: readonly string[], limit: number): number {
@@ -116,11 +120,7 @@ export interface MarginNote {
 
 function lineNoteOf(line: Line, changes: readonly SpanReading[]): NoteWords | null {
   const redacted = changes.filter((change) => change.redacted !== null).map((change) => noteOf(change));
-  if (redacted.length > 0) {
-    const runs = redacted.flatMap((note) => note.was);
-    const label = `Undo: “${joinedRuns(runs)}” is no longer redacted`;
-    return { label, struck: runs, inserted: null, was: runs, now: "Redacted", cut: UNCUT };
-  }
+  if (redacted.length > 0) return redactedNoteOf(redacted.flatMap((note) => note.was));
   if (!changes.some((change) => change.replaced)) return null;
   const readings = new Map(changes.map((change) => [change.span.id, change.text]));
   const original = line.spans.map((span) => span.text).join("");
