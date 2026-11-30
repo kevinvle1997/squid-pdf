@@ -106,8 +106,6 @@ class Engine:
 
     def _in_fields_on(self, page: int, spans: list[Span]) -> list[Span]:
         fields = self.driver.form_fields(page)
-        if not fields:
-            return []
         return [span for span in spans if any(_field_draws(field, span) for field in fields)]
 
     def rooms(self, index: SpanIndex, spans: Iterable[Span]) -> dict[str, float]:
@@ -219,7 +217,7 @@ class Engine:
             if line.plan is None:
                 self.plans.plan_for(line.span, line.text)
 
-    def unlink(self, runs: list[RedactedRun], *, lines: Sequence[Span] = ()) -> None:
+    def unlink(self, runs: list[RedactedRun], *, lines: Sequence[Span]) -> None:
         """A link can carry the text it's on (a mailto:), or text on its line beside it."""
         for page, on_page in by_page(runs).items():
             self.driver.drop_links(page, [run.bbox for run in on_page])
