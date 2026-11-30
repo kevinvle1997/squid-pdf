@@ -147,17 +147,12 @@ def _log_substitute(outcome: Replaced) -> None:
     loggable = loggable_family(outcome.shown_name)
     font = OwnText(_UNLISTED if loggable is None else loggable)
     substitute = outcome.verdict.substitute
-    face = OwnText(substitute.face.file)
-    same_widths = substitute.same_widths
-    # The font gives a letter typed no width: no number, rather than a wrong one.
-    if substitute.width_delta_pct is None:
-        _log.write(LogEvent.EDIT_IN_SUBSTITUTE, font=font, face=face, same_widths=same_widths)
-        return
     _log.write(
         LogEvent.EDIT_IN_SUBSTITUTE,
         font=font,
-        face=face,
-        same_widths=same_widths,
+        face=OwnText(substitute.face.file),
+        same_widths=substitute.same_widths,
+        # None where the font gives a letter typed no width: no number, rather than a wrong one.
         width_delta_pct=substitute.width_delta_pct,
     )
 

@@ -6,7 +6,7 @@ import pytest
 
 from squidpdf.core import ERROR, LogController, LogEvent
 from tests.conftest import log_lines
-from tests.helpers import assert_equal
+from tests.helpers import assert_equal, assert_in
 
 _log = LogController.for_module("squidpdf.tests.core.test_logs")
 
@@ -48,3 +48,12 @@ def test_a_plain_string_field_is_refused():
     read_from_a_file: Any = "Inter"  # past the type checkers, which refuse it themselves
     with pytest.raises(TypeError):
         _log.write(LogEvent.GOOGLE_CACHE_MISSED, font=read_from_a_file)
+
+
+def test_a_field_that_is_none_is_left_out_of_the_line(capsys):
+    LogController.configure()
+    _log.write(LogEvent.REQUEST_DONE, status=200, ms=None)
+
+    [line] = log_lines(capsys.readouterr().out)
+    assert_equal(" ms=" in line, False, "a field for a fact the line lacks")
+    assert_in(" status=200", line, "the fields it has")
