@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -15,8 +15,6 @@ from sqlalchemy import (
     Engine,
     Integer,
     MetaData,
-    Row,
-    Select,
     Table,
     Text,
     case,
@@ -113,15 +111,19 @@ class User:
         return self.is_unlimited or self.is_paid_at(now)
 
 
+_USER_COLUMNS = tuple(_USERS.c[each.name] for each in fields(User))
+_BILLING_EVENT_COLUMNS = tuple(_BILLING_EVENTS.c[each.name] for each in fields(BillingEvent))
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class UserStore:
     database: Engine
 
     def find(self, email: str) -> User | None:
-        return self._one(select(_USERS).where(_USERS.c.email == email))
+        return self._one(_USERS.c.email == email)
 
     def get(self, user_id: str) -> User | None:
-        return self._one(select(_USERS).where(_USERS.c.id == user_id))
+        return self._one(_USERS.c.id == user_id)
 
     def joined(self, email: str, *, now: int) -> User:
         added = insert(_USERS).values(_new_row(email, now=now, is_unlimited=False))
@@ -190,7 +192,7 @@ class UserStore:
             return "no_account" if kept.first() is None else "paying"
 
     def find_by_customer(self, customer: str) -> User | None:
-        return self._one(select(_USERS).where(_USERS.c.stripe_customer == customer))
+        return self._one(_USERS.c.stripe_customer == customer)
 
     def keep_customer(self, user_id: str, customer: str) -> str | None:
         """One transaction, so an account asked to pay twice at once keeps one customer."""
@@ -221,13 +223,13 @@ class UserStore:
 
     def ledger_of(self, user_id: str) -> list[BillingEvent]:
         query = (
-            select(_BILLING_EVENTS)
+            select(*_BILLING_EVENT_COLUMNS)
             .where(_BILLING_EVENTS.c.account == user_id)
             .order_by(_BILLING_EVENTS.c.created, _BILLING_EVENTS.c.received_at)
         )
         with self.database.connect() as connection:
-            rows = connection.execute(query).all()
-        return [_billing_event_from(row) for row in rows]
+            rows = connection.execute(query).mappings().all()
+        return [BillingEvent(**row) for row in rows]
 
     def apply_billing(self, event: BillingEvent, *, now: int) -> BillingOutcome | None:
         """One transaction: paid time asked of Stripe before the time kept is ledger only."""
@@ -236,15 +238,7 @@ class UserStore:
             if outcome == "applied" and not _paid_time_set(connection, event):
                 outcome = "superseded"
             kept = insert(_BILLING_EVENTS).values(
-                id=event.id,
-                type=event.type,
-                created=event.created,
-                received_at=now,
-                customer=event.customer,
-                account=event.account,
-                outcome=outcome,
-                paid_until=event.paid_until,
-                paid_read_at=event.paid_read_at,
+                {**asdict(event), "outcome": outcome, "received_at": now}
             )
             noted = connection.execute(kept.on_conflict_do_nothing(index_elements=["id"]))
             return outcome if noted.rowcount > 0 else None
@@ -284,10 +278,10 @@ class UserStore:
         if digest not in _counted_from(row.month, row.counted, month=month):
             raise MonthlyDocumentsUsed(monthly=limit)
 
-    def _one(self, query: Select[Any]) -> User | None:
+    def _one(self, where: ColumnElement[bool]) -> User | None:
         with self.database.connect() as connection:
-            row = connection.execute(query).first()
-        return None if row is None else _user_from(row)
+            row = connection.execute(select(*_USER_COLUMNS).where(where)).mappings().first()
+        return None if row is None else User(**row)
 
 
 def open_users(path: Path) -> UserStore:
@@ -352,7 +346,8 @@ def _add_column(database: Engine, column: str, *, kind: str) -> None:
 
 
 def _user_written(connection: Any, email: str) -> User:
-    return _user_from(connection.execute(select(_USERS).where(_USERS.c.email == email)).one())
+    written = select(*_USER_COLUMNS).where(_USERS.c.email == email)
+    return User(**connection.execute(written).mappings().one())
 
 
 def _new_row(email: str, *, now: int, is_unlimited: bool) -> dict[str, Any]:
@@ -394,28 +389,3 @@ def _paid_time_set(connection: Any, event: BillingEvent) -> bool:
         .values(paid_until=event.paid_until, paid_read_at=event.paid_read_at)
     )
     return connection.execute(paid).rowcount > 0
-
-
-def _billing_event_from(row: Row[Any]) -> BillingEvent:
-    return BillingEvent(
-        row.id,
-        type=row.type,
-        created=row.created,
-        customer=row.customer,
-        account=row.account,
-        outcome=row.outcome,
-        paid_until=row.paid_until,
-        paid_read_at=row.paid_read_at,
-    )
-
-
-def _user_from(row: Row[Any]) -> User:
-    return User(
-        row.id,
-        row.email,
-        created_at=row.created_at,
-        is_unlimited=row.is_unlimited,
-        bounced_at=row.bounced_at,
-        stripe_customer=row.stripe_customer,
-        paid_until=row.paid_until,
-    )
