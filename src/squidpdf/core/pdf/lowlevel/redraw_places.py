@@ -20,6 +20,7 @@ from squidpdf.core.types import Rect
 # A marked-content point (`MP`), which draws nothing and every reader skips.
 _MARK = "/{name} MP"
 _MARKS = re.compile(rb"/Redraw\d+ MP")
+_MARK_NAME = re.compile(rb"/Redraw\d+")
 _INLINE_IMAGE_END = re.compile(rb"EI(?=[\x00-\x20</]|\Z)")
 _MATRIX_NUMBERS = 6
 # MuPDF tests a point in single precision: so compared, a middle lands in the boxes it would.
@@ -65,22 +66,25 @@ class RedrawPlaces:
                 mu.pdf_delete_object(pdf, mu.pdf_to_num(stream))
         return [RedrawPlace(name, box=boxes[name]) for name in sorted(marks.marked)]
 
-    def put(self, page: int, place: RedrawPlace, drawing: bytes) -> bool:
-        """Before its mark, which stays for the next redraw there; False if it isn't found."""
+    def back_to_page(self, page: int) -> dict[str, bytes]:
+        """By each mark's name, what undoes the transform the page set before it."""
+        streams = [self.doc.xref_stream(xref) for xref in self.doc[page].get_contents()]
+        at_marks = _transforms_at_marks(b"\n".join(streams))
+        return {name: _written(~transform) for name, transform in at_marks.items()}
+
+    def put(
+        self, page: int, place: RedrawPlace, drawing: bytes, *, back_to_page: bytes
+    ) -> None:
+        """Before its mark, which stays for the next redraw there; `back_to_page` is its own."""
         mark = _MARK.format(name=place.name).encode()
-        xrefs = self.doc[page].get_contents()
-        streams = [self.doc.xref_stream(xref) for xref in xrefs]
-        for index, (xref, written) in enumerate(zip(xrefs, streams, strict=True)):
-            at = written.find(mark)
-            if at < 0:
+        for xref in self.doc[page].get_contents():
+            written = self.doc.xref_stream(xref)
+            if mark not in written:
                 continue
-            before = b"\n".join([*streams[:index], written[:at]])
             # A redraw is written in page space: what the page set before the mark is undone.
-            back_to_page = _written(~_transform_at_end_of(before))
             placed = b"q " + back_to_page + b" cm\n" + drawing + b"\nQ " + mark
             self.doc.update_stream(xref, written.replace(mark, placed, 1))
-            return True
-        return False
+            return
 
     def unmark(self, page: int) -> None:
         for xref in self.doc[page].get_contents():
@@ -201,24 +205,30 @@ def _edges_of(box: pymupdf.Rect) -> _Edges:
     return _SINGLE_PRECISION_BOX.unpack(in_single_precision)
 
 
-def _transform_at_end_of(written: bytes) -> pymupdf.Matrix:
+def _transforms_at_marks(written: bytes) -> dict[str, pymupdf.Matrix]:
     """Read, not the filter's: it writes a `cm` only before what draws, never before a mark."""
     mu = pymupdf.mupdf
     reader, lexbuf = lexer_of(written)
     state = _GraphicsStack()
+    at_marks: dict[str, pymupdf.Matrix] = {}
+    last_name = b""
     for start, token in tokens_in(reader, lexbuf):
         word = written[start : mu.fz_tell(reader)].strip()
         if token in {mu.PDF_TOK_INT, mu.PDF_TOK_REAL}:
             state.take(float(word))
             continue
+        if token == mu.PDF_TOK_NAME:
+            last_name = word
         if token != mu.PDF_TOK_KEYWORD:
             continue
         # An inline image's data isn't content: past it, at its EI.
         if word == b"ID":
             end = _INLINE_IMAGE_END.search(written, mu.fz_tell(reader))
             mu.fz_seek(reader, len(written) if end is None else end.end(), 0)
+        if word == b"MP" and _MARK_NAME.fullmatch(last_name):
+            at_marks[last_name.removeprefix(b"/").decode()] = state.transform
         state.read(word)
-    return state.transform
+    return at_marks
 
 
 def _page_space() -> pymupdf.Matrix:
