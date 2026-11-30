@@ -1,4 +1,4 @@
-export type Theme = "light" | "dark";
+type Theme = "light" | "dark";
 
 const PICKED = "squidpdf.theme";
 const SYSTEM_DARK = "(prefers-color-scheme: dark)";
