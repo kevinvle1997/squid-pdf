@@ -58,6 +58,7 @@ from tests.conftest import (
 from tests.helpers import (
     assert_at_least,
     assert_at_most,
+    assert_close,
     assert_equal,
     assert_false,
     assert_in,
@@ -2638,3 +2639,40 @@ def test_new_text_is_drawn_in_the_font_its_object_names_where_two_read_alike(min
 def _fonts_of(pdf_bytes: bytes) -> list[tuple]:
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as pdf:
         return pdf[0].get_fonts()
+
+
+def _three_lines(*, scaled: bool) -> bytes:
+    """The middle line drawn in its own text object, and scaled by 2 in the second case,
+    as a page that sets a transform before its text has it: a redraw there must undo it."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "First line here", fontsize=12)
+    middle = (
+        b"q 2 0 0 2 10 20 cm BT /helv 6 Tf 31 350 Td (Middle line to edit) Tj ET Q"
+        if scaled
+        else b"BT /helv 12 Tf 72 720 Td (Middle line to edit) Tj ET"
+    )
+    last = b"BT /helv 12 Tf 72 600 Td (Last line) Tj ET"
+    [contents] = page.get_contents()
+    doc.update_stream(contents, b"\n".join([doc.xref_stream(contents), middle, last]))
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize("scaled", [False, True], ids=["drawn plainly", "under a transform"])
+def test_an_edited_line_reads_where_it_stood_in_the_saved_files_text(mine, scaled):
+    doc = upload(mine, _three_lines(scaled=scaled)).json()
+    middle = span_starting(doc, 0, "Middle")
+    replace = {"kind": "replace", "span_id": middle["id"], "text": "Middle line edited"}
+
+    pdf = _opened(_export(mine, doc, [replace]))
+
+    read = pdf[0].get_text().split("\n")[:3]
+    assert_equal(
+        read, ["First line here", "Middle line edited", "Last line"], "the page's text"
+    )
+    [edited] = [span for span in pdf[0].get_text("dict")["blocks"] if "edited" in str(span)]
+    x, y = edited["lines"][0]["spans"][0]["origin"]
+    assert_close(x, middle["origin"][0], 0.05, "where the edit starts, across")
+    assert_close(y, middle["origin"][1], 0.05, "where the edit starts, down")
+    contents = b"".join(pdf.xref_stream(xref) for xref in pdf[0].get_contents())
+    assert_not_in(b"Redraw", contents, "the marks the redraw was placed by")
