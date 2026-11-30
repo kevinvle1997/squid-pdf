@@ -304,7 +304,7 @@ def test_an_event_sent_again_is_kept_once_and_stripe_is_asked_once(
 
 
 def test_an_event_not_signed_by_stripe_lately_is_not_found_and_changes_nothing(
-    paying, stripe, browser: Callable[[], TestClient]
+    paying, browser: Callable[[], TestClient]
 ):
     reader = browser()
     account = _signed_in_customer(reader, paying)

@@ -91,20 +91,21 @@ def _die() -> None:
     os._exit(1)
 
 
-def test_a_worker_that_dies_says_the_file_is_damaged(runner, pool):
-    with pytest.raises(Problem) as caught:
-        runner.run(pool.run(_ENOUGH_S, _die))
-    assert_equal(caught.value.type, "damaged", "problem for a worker that died")
-
-
 def _read_a_broken_font() -> None:
     pymupdf.Font(fontbuffer=b"not a font")
 
 
-def test_a_failure_inside_the_pdf_library_comes_back_as_what_it_means(runner, pool):
+@pytest.mark.parametrize(
+    "task",
+    [_die, _read_a_broken_font],
+    ids=["a worker that dies", "a failure inside the PDF library"],
+)
+def test_a_worker_that_dies_or_fails_in_the_pdf_library_says_the_file_is_damaged(
+    runner, pool, task
+):
     with pytest.raises(Problem) as caught:
-        runner.run(pool.run(_ENOUGH_S, _read_a_broken_font))
-    assert_equal(caught.value.type, "damaged", "problem for work MuPDF couldn't do")
+        runner.run(pool.run(_ENOUGH_S, task))
+    assert_equal(caught.value.type, "damaged", "problem for a task that couldn't finish")
 
 
 def test_work_past_its_timeout_is_killed_and_called_too_slow(runner, pool):
