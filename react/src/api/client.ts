@@ -81,10 +81,6 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
   });
 }
 
-export async function documentOf(docId: string): Promise<Document> {
-  return jsonFrom(`/api/documents/${docId}`);
-}
-
 export async function stillThere(docId: string): Promise<boolean> {
   try {
     await send(`/api/documents/${docId}`);
