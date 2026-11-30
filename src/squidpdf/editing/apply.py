@@ -121,17 +121,11 @@ class _CutLine:
 
 
 @dataclass(frozen=True, slots=True)
-class _ListedInsert:
-    position: int
-    insert: Insert
-
-
-@dataclass(frozen=True, slots=True)
 class Resolved:
     span_edits: list[_EditedSpan]
     # Each line edit still in force, none overlapping another, placed on the page.
     line_edits: list[_CutLine]
-    inserts: list[_ListedInsert]
+    inserts: dict[int, Insert]  # by its place in the edit list
     skipped: list[Skipped]
     rooms: dict[str, float]
     page_count: int
@@ -168,7 +162,7 @@ def resolve(
         page_count,
         spans=_SpanEdits(latest={}, redacted_ranges={}, lines=[]),
         pages=_PageOps(order=list(range(page_count)), turns={}),
-        inserts=[],
+        inserts={},
         lines={span_id: line for line in free_space.lines for span_id in line.span_ids},
         rooms=free_space.rooms,
     )
@@ -204,7 +198,7 @@ class _EditList:
     page_count: int
     spans: _SpanEdits
     pages: _PageOps
-    inserts: list[_ListedInsert]
+    inserts: dict[int, Insert]
     lines: dict[str, Line]  # the document's lines, by each of their spans' ids
     rooms: Mapping[str, float]  # each span's room, which a span on no line is edited in
 
@@ -214,7 +208,7 @@ class _EditList:
         if isinstance(edit, PageOp):
             return [Message("no_page")]
         if isinstance(edit, Insert) and is_page(edit.page, self.page_count):
-            self.inserts.append(_ListedInsert(position, edit))
+            self.inserts[position] = edit
             return []
         if isinstance(edit, Insert):
             return [Message("no_page")]
@@ -422,7 +416,8 @@ def fits_of(engine: Engine, resolved: Resolved) -> EditFits:
         lines=lines,
         redraws=_redraws_of(engine, resolved.line_edits, lines),
         inserts={
-            listed.position: insert_fit(engine, listed.insert) for listed in resolved.inserts
+            position: insert_fit(engine, insert)
+            for position, insert in resolved.inserts.items()
         },
     )
 
@@ -523,21 +518,23 @@ def plan(
         if any(_in_strips(strips, span) for span in cut.edited.line)
         or cut.edited.line[0].page in checked
     }
-    placed = [
-        listed for listed in resolved.inserts if strips is None or listed.insert.page in strips
-    ]
+    placed = {
+        position: insert
+        for position, insert in resolved.inserts.items()
+        if strips is None or insert.page in strips
+    }
     turns_ccw = new_text_turns(engine, resolved) if placed else []
     return [
         *(_step_for(edited, fits, redacted=resolved.redacted) for edited in shown),
         *(_line_step_for(cut, fits) for cut in shown_lines.values()),
         *(
             _Place(
-                listed.position,
-                insert_span(engine, listed.insert),
-                fits.inserts[listed.position],
-                turn_ccw=turns_ccw[listed.insert.page],
+                position,
+                insert_span(engine, insert),
+                fits.inserts[position],
+                turn_ccw=turns_ccw[insert.page],
             )
-            for listed in placed
+            for position, insert in placed.items()
         ),
     ]
 

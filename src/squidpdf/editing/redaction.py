@@ -151,7 +151,7 @@ def _key(run: Span) -> _RunKey:
 def _covered_in(engine: Engine, resolved: Resolved, redacted: Sequence[Span]) -> frozenset[str]:
     pages_redacted = {span.page for span in redacted}
     on_redacted_pages = [
-        listed.insert for listed in resolved.inserts if listed.insert.page in pages_redacted
+        insert for insert in resolved.inserts.values() if insert.page in pages_redacted
     ]
     if not on_redacted_pages:
         return frozenset()
