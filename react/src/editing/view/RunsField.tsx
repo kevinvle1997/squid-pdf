@@ -114,11 +114,7 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
   const stepField = useCallback(
     (element: HTMLElement, step: "undo" | "redo") => {
       const selected = selectionIn(element) ?? ([0, 0] as const);
-      let to: readonly [number, number] | null = null;
-      flushSync(() => {
-        to = stepTyping(editor, step, { selected });
-      });
-      const stepped = to as readonly [number, number] | null;
+      const stepped = flushSync(() => stepTyping(editor, step, { selected }));
       if (stepped !== null) selectIn(element, ...stepped);
     },
     [editor],
