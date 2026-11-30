@@ -82,6 +82,12 @@ async function bytesOf(download: Download): Promise<Uint8Array> {
   return readFile(await download.path());
 }
 
+async function exportedDocument(page: Page): Promise<Document> {
+  const downloading = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+s");
+  return reread(page, await bytesOf(await downloading));
+}
+
 function wordsOf(doc: Document): string {
   return doc.spans.map((span) => span.text).join(" ");
 }
@@ -229,7 +235,7 @@ test("Cmd+S downloads the edited PDF under its own name, marked edited", async (
   await page.keyboard.press("Control+s");
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("sample, edited.pdf");
-  const bytes = await readFile(await download.path());
+  const bytes = await bytesOf(download);
   expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
   await expect(page.getByRole("paragraph").filter({ hasText: "Downloaded sample, edited.pdf." })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Downloaded sample, edited.pdf.");
@@ -255,12 +261,7 @@ test("a date changed through the calendar downloads in the file's own font, and 
   await field.press("Enter");
   await expect(page.locator("img[data-strip]")).toHaveCount(1);
 
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("ControlOrMeta+s");
-  const [before, after] = [
-    await reread(page, await readFile(SAMPLE)),
-    await reread(page, await bytesOf(await downloading)),
-  ];
+  const [before, after] = [await reread(page, await readFile(SAMPLE)), await exportedDocument(page)];
   const original = before.spans.find((span) => span.text === line);
   const edited = after.spans.find((span) => span.text === changed);
   const letters = (name = "") => name.replace(/^[A-Z]{6}\+/, "").replace(/[^A-Za-z]/g, "");
@@ -283,9 +284,7 @@ test("a typed signature in Caveat Bold exports, and the reopened file draws it i
   await expect(page.getByRole("button", { name: "M. Halvorsen", exact: true })).toBeVisible();
   await expect(page.locator("img[data-strip]")).toHaveCount(1);
 
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("Control+s");
-  const { spans } = await reread(page, await bytesOf(await downloading));
+  const { spans } = await exportedDocument(page);
   expect(spans.map(({ text, font }) => ({ text, font }))).toContainEqual({ text: "M. Halvorsen", font: "Caveat-Bold" });
 });
 
@@ -296,9 +295,7 @@ test("Cmd+Delete redacts a line, and the file downloaded no longer has its words
   await expect(page.getByRole("button", { name: `${LINE} (redacted)` })).toBeFocused();
   await expect(page.locator("img[data-strip]")).toHaveCount(1);
 
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("ControlOrMeta+s");
-  const redacted = await reread(page, await bytesOf(await downloading));
+  const redacted = await exportedDocument(page);
   expect(redacted.spans.length).toBeGreaterThan(0);
   expect(wordsOf(redacted)).not.toContain("This agreement is made");
 });
@@ -307,9 +304,7 @@ test("Words selected in a line's field are all Cmd+Delete redacts, and the file 
   page,
 }) => {
   await open(page);
-  await page.getByRole("button", { name: LINE }).focus();
-  await page.keyboard.press("Enter");
-  const field = page.getByRole("textbox", { name: `Change “${LINE}”` });
+  const field = await startEdit(page);
   await expect(field).toBeFocused();
   const date = "14 March 2026";
   const start = LINE.indexOf(date);
@@ -319,9 +314,7 @@ test("Words selected in a line's field are all Cmd+Delete redacts, and the file 
   await expect(page.getByRole("button", { name: `${LINE} Redacted “${date}”.` })).toBeFocused();
   await expect(page.locator("img[data-strip]")).toHaveCount(1);
 
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("ControlOrMeta+s");
-  const words = wordsOf(await reread(page, await bytesOf(await downloading)));
+  const words = wordsOf(await exportedDocument(page));
   expect(words).toContain("This agreement is made on");
   expect(words).toContain("between Wescott");
   expect(words.split(date)).toHaveLength(2);
@@ -351,9 +344,7 @@ test("a page deleted in the editor is missing from the download, and its slip pa
   await expect(page.getByRole("button", { name: "Put back" })).toBeFocused();
   expect(await seriousProblems(page)).toEqual([]);
 
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("ControlOrMeta+s");
-  const kept = await reread(page, await bytesOf(await downloading));
+  const kept = await exportedDocument(page);
   expect(kept.pages.length).toBe(1);
   expect(wordsOf(kept)).toContain("Schedule 1");
   expect(wordsOf(kept)).not.toContain("SERVICES AGREEMENT");
@@ -434,9 +425,7 @@ test("a line with a bold word is edited in one field, each run in its own face, 
 }) => {
   await open(page, boldSentence());
   const sentence = "Text is grouped into spans (one style).";
-  await page.getByRole("button", { name: sentence }).focus();
-  await page.keyboard.press("Enter");
-  const field = page.getByRole("textbox", { name: `Change “${sentence}”` });
+  const field = await startEdit(page, { line: sentence });
   await expect(field).toBeFocused();
   await page.keyboard.press("ArrowRight");
   for (const _letter of " (one style).") await page.keyboard.press("ArrowLeft");
@@ -450,9 +439,7 @@ test("a line with a bold word is edited in one field, each run in its own face, 
 
   await field.press("Enter");
   await expect(page.locator("img[data-strip]")).toHaveCount(1);
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("ControlOrMeta+s");
-  const { spans } = await reread(page, await bytesOf(await downloading));
+  const { spans } = await exportedDocument(page);
   const fontsOf = (text: string) => spans.filter((span) => span.text === text).map((span) => span.font);
   expect(fontsOf("spans!")).toEqual([expect.stringMatching(/Bold/)]);
   for (const regular of ["Text is grouped into ", " (one style)."]) {
@@ -463,9 +450,7 @@ test("a line with a bold word is edited in one field, each run in its own face, 
 test("a line split before a word exports with that word, and all after it, where it was", async ({ page }) => {
   await open(page, boldSentence());
   const sentence = "Text is grouped into spans (one style).";
-  await page.getByRole("button", { name: sentence }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("textbox", { name: `Change “${sentence}”` })).toBeFocused();
+  await expect(await startEdit(page, { line: sentence })).toBeFocused();
   // Every word selected: Left goes to the line's start, and Right from there to the one split before.
   await page.keyboard.press("ArrowLeft");
   for (const _letter of "Text is ") await page.keyboard.press("ArrowRight");
@@ -479,9 +464,7 @@ test("a line split before a word exports with that word, and all after it, where
 
   await field.press("Enter");
   await expect(page.locator("img[data-strip]")).toHaveCount(1);
-  const downloading = page.waitForEvent("download");
-  await page.keyboard.press("ControlOrMeta+s");
-  const { spans } = await reread(page, await bytesOf(await downloading));
+  const { spans } = await exportedDocument(page);
   const startOf = (words: string) => spans.find((span) => span.text.startsWith(words))?.origin[0];
   // Where "grouped" starts: past "Text is " from the line's start at 72, by Helvetica's widths at 12 pt.
   expect(startOf("grouped")).toBeCloseTo(110.68, 1);
