@@ -11,9 +11,10 @@ from pydantic import Field
 from pydantic.json_schema import JsonDict
 from starlette import status
 from starlette.exceptions import HTTPException
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from squidpdf.api.constants import WORKER_FAILURES
+from squidpdf.api.disconnect import WatchedSend
 from squidpdf.api.errors.generic import MethodNotAllowed, ServerError
 from squidpdf.api.language import language_of
 from squidpdf.core import (
@@ -139,18 +140,12 @@ class BugBoundary:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        answering = False
-
-        async def watched_send(message: Message) -> None:
-            nonlocal answering
-            answering = answering or message["type"] == "http.response.start"
-            await send(message)
-
+        watched_send = WatchedSend(send)
         try:
             await self.app(scope, receive, watched_send)
         except Exception as bug:
             # Half an answer is out: nothing to answer with, so it goes on up.
-            if answering:
+            if watched_send.answering:
                 raise
             answer = await _handle(Request(scope), bug)
             await answer(scope, receive, send)
