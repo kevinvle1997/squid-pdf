@@ -79,7 +79,6 @@ from squidpdf.core.pdf.driver import DriverFactory as DriverFactory
 from squidpdf.core.pdf.samples import write_dense as write_dense, write_sample as write_sample
 from squidpdf.core.plan import DrawPlan as DrawPlan
 from squidpdf.core.redaction import (
-    RedactionCheck as RedactionCheck,
     any_word_left as any_word_left,
     words_around as words_around,
     words_beside as words_beside,
