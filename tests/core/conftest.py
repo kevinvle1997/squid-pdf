@@ -10,7 +10,7 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib.tables._g_l_y_f import Glyph
 
-from squidpdf.core import words
+from squidpdf.core import Engine, LineToDraw, Span, words
 from squidpdf.core.fonts.catalog import FACES, face_bytes
 from tests.conftest import to_unicode, type3_copies_at
 
@@ -38,6 +38,12 @@ _DESCRIPTOR = (
     "<</Type/FontDescriptor/FontName/{name}/Flags 4/FontBBox[0 -200 600 800]"
     "/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80/FontFile2 {file}>>"
 )
+
+
+def redraw_and_save(engine: Engine, span: Span, text: str, *, to: str) -> None:
+    engine.remove([span], then_drawn=[LineToDraw(span, text)])
+    engine.draw(span, text)
+    engine.save(to)
 
 
 def square(width: int = 500) -> Glyph:

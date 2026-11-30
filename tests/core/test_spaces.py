@@ -3,9 +3,9 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from squidpdf.core import LineToDraw, Span, open_pdf
+from squidpdf.core import Span, open_pdf
 from tests.conftest import each_letter
-from tests.core.conftest import GAP_EM, GAPPED_SIZE
+from tests.core.conftest import GAP_EM, GAPPED_SIZE, redraw_and_save
 from tests.helpers import assert_at_most, assert_close, assert_equal
 
 _EM = 1000
@@ -27,9 +27,7 @@ def _redraw(path: str, out: str, line: int, text: str | None = None) -> Span:
     with open_pdf(path) as engine:
         span = list(engine.index())[line]
         drawn = span.text if text is None else text
-        engine.remove([span], then_drawn=[LineToDraw(span, drawn)])
-        engine.draw(span, drawn)
-        engine.save(out)
+        redraw_and_save(engine, span, drawn, to=out)
     return span
 
 
