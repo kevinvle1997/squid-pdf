@@ -41,7 +41,6 @@ from squidpdf.editing.apply import (
     edited_by,
     page_order,
     planned_of,
-    redacted_in,
     resolve,
 )
 from squidpdf.editing.edits import Edit, check_edits
@@ -178,7 +177,9 @@ def save_edited(
     # Before the edits: erasing can drop the fonts new text is measured with.
     planned = planned_of(engine, resolved)
     edited = edited_by(planned.steps)
-    redactions = redactions_of(engine, resolved, redacted_in(resolved), edited=edited)
+    redactions = redactions_of(
+        engine, resolved, list(resolved.redacted.values()), edited=edited
+    )
     # Before the edits: a redaction takes its words out of the mark as from every hidden copy.
     engine.mark_changed_by(_PRODUCER, datetime.now(UTC))
     applied = apply_edits(engine, resolved, planned)

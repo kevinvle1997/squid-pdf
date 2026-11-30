@@ -54,7 +54,6 @@ from squidpdf.editing.apply import (
     edited_by,
     page_order,
     planned_of,
-    redacted_in,
 )
 from squidpdf.editing.types import FileNotice, InsertNotice, SpanNotice
 from tests.conftest import (
@@ -167,7 +166,9 @@ def test_redaction_really_removes_the_text(engine, tmp_path):
     resolved = _resolved(engine, index, edits)
     planned = planned_of(engine, resolved)
     edited = edited_by(planned.steps)
-    redactions = redactions_of(engine, resolved, redacted_in(resolved), edited=edited)
+    redactions = redactions_of(
+        engine, resolved, list(resolved.redacted.values()), edited=edited
+    )
 
     apply_edits(engine, resolved, planned)
     engine.save(str(tmp_path / "redacted.pdf"))
@@ -776,7 +777,9 @@ def test_the_redaction_check_reads_each_span_where_the_page_order_put_it(tmp_pat
         order = page_order(resolved, [1, 2])
         planned = planned_of(engine, resolved)
         edited = edited_by(planned.steps)
-        redactions = redactions_of(engine, resolved, redacted_in(resolved), edited=edited)
+        redactions = redactions_of(
+            engine, resolved, list(resolved.redacted.values()), edited=edited
+        )
         apply_edits(engine, resolved, planned)
         engine.keep_pages(order)
         engine.save(out)

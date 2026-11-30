@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import assert_never
 
 from squidpdf.core import (
@@ -111,8 +111,13 @@ class _CutLine:
 
     @property
     def key(self) -> str:
-        """What its fit is kept by: its first run's."""
-        return run_key(self.parts[0].id, self.edited.covered[self.parts[0].id].start)
+        """What its fit is kept by: its first part's."""
+        return self.keys[0]
+
+    @property
+    def keys(self) -> list[str]:
+        """What each part's fit is kept by."""
+        return [run_key(part.id, self.edited.covered[part.id].start) for part in self.parts]
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,23 +140,11 @@ class Resolved:
     redacted: dict[str, Redacted]
 
 
-@dataclass(frozen=True, slots=True)
-class _Erase:
-    redacted: Redacted
-
-
 @dataclass(frozen=True, slots=True, eq=False)
 class _Redraw:
     span: Span
     text: str
     fitted: Fitted
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class _RedrawRuns:
-    """A line's edits: its spans changed or moved go, and each part is drawn where it fits."""
-
-    redraw: LineRedraw
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -162,7 +155,8 @@ class _Place:
     turn_ccw: QuarterTurn
 
 
-type Step = _Erase | _Redraw | _RedrawRuns | _Place
+# What one edit, or one line's edits together, does to the page.
+type Step = Redacted | _Redraw | LineRedraw | _Place
 
 
 def resolve(
@@ -189,13 +183,12 @@ def resolve(
         for edited, cut in cuts
         if cut is None
     ]
-    rooms = free_space.rooms
     return Resolved(
         span_edits,
         line_edits=[cut for _edited, cut in cuts if cut is not None],
         inserts=listed.inserts,
         skipped=skipped,
-        rooms={edited_span.span.id: rooms[edited_span.span.id] for edited_span in span_edits},
+        rooms=free_space.rooms,
         page_count=page_count,
         order=listed.pages.order,
         turns=listed.pages.turns,
@@ -232,7 +225,7 @@ class _EditList:
             edited_line = self._edited_line(edit, index=index, position=position)
             if edited_line is None:
                 return [Message("not_one_line")]
-            return self.spans.add_line(edited_line, position=position)
+            return self.spans.add_line(edited_line)
         assert_never(edit)
 
     def _edited_line(
@@ -244,7 +237,7 @@ class _EditList:
         """
         ids = tuple(run.span_id for run in edit.runs)
         # .get: the browser can send a span id this document doesn't have.
-        first = index.by_id.get(ids[0]) if ids else None
+        first = index.by_id.get(ids[0])
         if first is None:
             return None
         # .get: a span on no line is edited alone, in its own room.
@@ -291,24 +284,23 @@ class _SpanEdits:
             earlier = self.redacted_ranges.get(edit.span_id, ())
             ranges = merged_ranges([*earlier, range_of(edit, span)])
             self.redacted_ranges[edit.span_id] = ranges
-            self._forget_lines_of(edit.span_id)
-            self.latest[edit.span_id] = _EditedSpan(edit, span)
+            self._take(_EditedSpan(edit, span))
             return []
         # A replace of redacted text: the browser undoes a redaction by leaving it out.
-        if self._redacted(edit.span_id):
+        if edit.span_id in self.redacted_ranges:
             raise RedactionConflict(
                 debug=f"edit {position} replaces span {edit.span_id}, redacted before"
             )
         if isinstance(edit, Replace):
-            self._forget_lines_of(edit.span_id)
-            self.latest[edit.span_id] = _EditedSpan(edit, span)
+            self._take(_EditedSpan(edit, span))
             return []
         assert_never(edit)
 
-    def add_line(self, edited_line: _EditedLine, *, position: int) -> list[Message]:
+    def add_line(self, edited_line: _EditedLine) -> list[Message]:
         """Read one more line edit: the last of the text it covers, what it overlaps gone."""
-        redacted = [span.id for span in edited_line.spans if self._redacted(span.id)]
+        redacted = [span.id for span in edited_line.spans if span.id in self.redacted_ranges]
         if redacted:
+            position = edited_line.position
             raise RedactionConflict(
                 debug=f"edit {position} replaces span {redacted[0]}, redacted before"
             )
@@ -319,16 +311,14 @@ class _SpanEdits:
         self.lines.append(edited_line)
         return []
 
-    def _forget_lines_of(self, span_id: str) -> None:
-        """Forget every line edit taking some of `span_id`, each whole.
+    def _take(self, edited_span: _EditedSpan) -> None:
+        """Make it its span's last edit, and forget every line edit taking some of it, whole.
 
         A line edit is drawn whole or not at all: a later edit of one of its spans takes it.
         """
+        span_id = edited_span.span.id
         self.lines = [edited for edited in self.lines if span_id not in edited.covered]
-
-    def _redacted(self, span_id: str) -> bool:
-        last = self.latest.get(span_id)
-        return last is not None and isinstance(last.edit, Redact)
+        self.latest[span_id] = edited_span
 
 
 def _covered_of(run: RunText, span: Span, *, position: int) -> range:
@@ -411,10 +401,6 @@ def page_order(resolved: Resolved, pages: Sequence[int] | None) -> list[int]:
     return list(pages)
 
 
-def redacted_in(resolved: Resolved) -> tuple[Redacted, ...]:
-    return tuple(resolved.redacted.values())
-
-
 def new_text_turns(engine: Engine, resolved: Resolved) -> list[QuarterTurn]:
     return [
         turn_added(page.turn_cw, resolved.turns.get(number, 0))
@@ -455,12 +441,11 @@ def _line_fit_of(engine: Engine, cut: _CutLine) -> LineFitted:
     """What a line's edit will look like, run by run, in its room or up to its split."""
     edit = cut.edited.edit
     if isinstance(edit, ReplaceRuns):
-        keys = [run_key(part.id, cut.edited.covered[part.id].start) for part in cut.parts]
         return line_fit(
             engine,
             cut.parts,
             [run.text for run in edit.runs],
-            keys=keys,
+            keys=cut.keys,
             room_pt=cut.edited.room_pt,
             next_x=cut.next_x,
             strategy=edit.strategy,
@@ -521,13 +506,10 @@ def plan(
     strips: Mapping[int, list[Rect]] | None = None,
 ) -> list[Step]:
     """A page with a redaction shown runs all of them: the check's is export's."""
-    shown_in_strips = [
-        edited_span
-        for edited_span in resolved.span_edits
-        if _in_strips(strips, edited_span.span)
-    ]
     checked = {
-        edited.span.page for edited in shown_in_strips if isinstance(edited.edit, Redact)
+        edited.span.page
+        for edited in resolved.span_edits
+        if isinstance(edited.edit, Redact) and _in_strips(strips, edited.span)
     }
     shown = [
         edited_span
@@ -561,10 +543,8 @@ def plan(
 
 
 def _in_strips(strips: Mapping[int, list[Rect]] | None, span: Span) -> bool:
-    return strips is None or _shows(strips, span)
-
-
-def _shows(strips: Mapping[int, list[Rect]], span: Span) -> bool:
+    if strips is None:
+        return True
     on_page = strips.get(span.page, [])
     # Turned text is redrawn level, so its box says little of where: anywhere on a drawn page.
     if on_page and span.turned:
@@ -580,7 +560,7 @@ def _step_for(edited: _EditedSpan, fits: EditFits, *, redacted: Mapping[str, Red
     edit = edited.edit
     span = edited.span
     if isinstance(edit, Redact):
-        return _Erase(redacted[span.id])
+        return redacted[span.id]
     if isinstance(edit, Replace):
         return _Redraw(span, edit.text, fits.replaces[span.id])
     assert_never(edit)
@@ -590,7 +570,7 @@ def _line_step_for(cut: _CutLine, fits: EditFits) -> Step:
     """What the edits of one line do to the page, `cut` one of them."""
     edit = cut.edited.edit
     if isinstance(edit, ReplaceRuns):
-        return _RedrawRuns(fits.redraws[cut.edited.line_ids])
+        return fits.redraws[cut.edited.line_ids]
     assert_never(edit)
 
 
@@ -601,9 +581,9 @@ class Ran:
     An edit the erase couldn't clear isn't drawn, so isn't in `redrawn` or `placed`.
     """
 
-    notices: list[Notice]
-    redrawn: dict[str, Face | None]
-    placed: dict[int, Face | None]
+    notices: list[Notice] = field(default_factory=list)
+    redrawn: dict[str, Face | None] = field(default_factory=dict)
+    placed: dict[int, Face | None] = field(default_factory=dict)
 
 
 def run(engine: Engine, steps: Sequence[Step]) -> Ran:
@@ -639,15 +619,15 @@ def edited_by(steps: Sequence[Step]) -> dict[int, EditedPage]:
 
 
 def _lines_drawn_by(step: Step) -> list[tuple[int, DrawnLine]]:
-    if isinstance(step, _Erase):
+    if isinstance(step, Redacted):
         return []
     if isinstance(step, _Redraw):
         return [(step.span.page, DrawnLine(step.text, step.span.origin, turn_ccw=0))]
     # Each run on its own baseline, which a line's spans can differ in by a little.
-    if isinstance(step, _RedrawRuns):
+    if isinstance(step, LineRedraw):
         return [
             (run.span.page, DrawnLine(run.text, _origin_of(run), turn_ccw=0))
-            for run in step.redraw.drawn
+            for run in step.drawn
         ]
     if isinstance(step, _Place):
         line = DrawnLine(step.span.text, step.span.origin, turn_ccw=step.turn_ccw)
@@ -661,17 +641,17 @@ def _origin_of(run: RunFitted) -> tuple[float, float]:
 
 
 def redacted_by(steps: Sequence[Step]) -> list[Redacted]:
-    return [step.redacted for step in steps if isinstance(step, _Erase)]
+    return [step for step in steps if isinstance(step, Redacted)]
 
 
 def _erased_by(step: Step) -> list[Span]:
-    if isinstance(step, _Erase):
-        return list(step.redacted.runs)
+    if isinstance(step, Redacted):
+        return list(step.runs)
     if isinstance(step, _Redraw):
         return [step.span]
     # Each span whole: a moved run's old place, and the parts a split keeps, are cleared too.
-    if isinstance(step, _RedrawRuns):
-        return list(step.redraw.erased)
+    if isinstance(step, LineRedraw):
+        return list(step.erased)
     # An insert: there was no text there.
     if isinstance(step, _Place):
         return []
@@ -679,24 +659,24 @@ def _erased_by(step: Step) -> list[Span]:
 
 
 def _drawn_by(step: Step) -> list[LineToDraw]:
-    if isinstance(step, _Erase):
+    if isinstance(step, Redacted):
         return []
     if isinstance(step, _Redraw):
         return [LineToDraw(step.span, step.text, step.fitted.plan)]
-    if isinstance(step, _RedrawRuns):
-        return [LineToDraw(run.span, run.text, run.plan) for run in step.redraw.drawn]
+    if isinstance(step, LineRedraw):
+        return [LineToDraw(run.span, run.text, run.plan) for run in step.drawn]
     if isinstance(step, _Place):
         return [LineToDraw(step.span, step.span.text, step.fitted.plan)]
     assert_never(step)
 
 
 def _finish_step(engine: Engine, step: Step, *, stuck: set[str]) -> Ran:
-    if isinstance(step, _Erase):
-        return Ran([], redrawn={}, placed={})
+    if isinstance(step, Redacted):
+        return Ran()
     # A replace of text the erase couldn't clear: drawn, it would sit on the old text.
     if isinstance(step, _Redraw) and step.span.id in stuck:
         stuck_notice = SpanNotice(step.span.id, Message("form_field_not_edited"))
-        return Ran([stuck_notice], redrawn={}, placed={})
+        return Ran([stuck_notice])
     if isinstance(step, _Redraw):
         fitted = step.fitted
         drawn = engine.draw(
@@ -707,12 +687,12 @@ def _finish_step(engine: Engine, step: Step, *, stuck: set[str]) -> Ran:
             scale_x=fitted.scale_x,
         )
         notices: list[Notice] = [SpanNotice(step.span.id, said) for said in drawn.notices]
-        return Ran(notices, redrawn={step.span.id: drawn.face}, placed={})
+        return Ran(notices, redrawn={step.span.id: drawn.face})
     # A run the erase couldn't clear: the line goes back as it was, rather than half moved.
-    if isinstance(step, _RedrawRuns) and any(span.id in stuck for span in step.redraw.erased):
-        return _put_back(engine, step.redraw, stuck=stuck)
-    if isinstance(step, _RedrawRuns):
-        return _draw_runs(engine, step.redraw)
+    if isinstance(step, LineRedraw) and any(span.id in stuck for span in step.erased):
+        return _put_back(engine, step, stuck=stuck)
+    if isinstance(step, LineRedraw):
+        return _draw_runs(engine, step)
     if isinstance(step, _Place):
         drawn = engine.draw(
             step.span, step.span.text, plan=step.fitted.plan, turn_ccw=step.turn_ccw
@@ -722,7 +702,7 @@ def _finish_step(engine: Engine, step: Step, *, stuck: set[str]) -> Ran:
         insert_notices: list[Notice] = [
             InsertNotice(step.position, said) for said in drawn.notices
         ]
-        return Ran(insert_notices, redrawn={}, placed={step.position: face})
+        return Ran(insert_notices, placed={step.position: face})
     assert_never(step)
 
 
@@ -738,7 +718,7 @@ def _draw_runs(engine: Engine, redraw: LineRedraw) -> Ran:
         )
         notices += [SpanNotice(run.span.id, said) for said in drawn.notices]
         redrawn[run.key] = drawn.face
-    return Ran(notices, redrawn=redrawn, placed={})
+    return Ran(notices, redrawn=redrawn)
 
 
 def _put_back(engine: Engine, redraw: LineRedraw, *, stuck: set[str]) -> Ran:
@@ -751,7 +731,7 @@ def _put_back(engine: Engine, redraw: LineRedraw, *, stuck: set[str]) -> Ran:
         for span in redraw.erased
         if span.id in stuck
     ]
-    return Ran(notices, redrawn={}, placed={})
+    return Ran(notices)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -792,9 +772,9 @@ def _rewritten(resolved: Resolved) -> list[tuple[str, Span]]:
         and edited_span.edit.text != edited_span.span.text
     ]
     in_lines = [
-        (run_key(part.id, cut.edited.covered[part.id].start), part)
+        (key, part)
         for cut in resolved.line_edits
-        for part, run in zip(cut.parts, cut.edited.edit.runs, strict=True)
+        for key, part, run in zip(cut.keys, cut.parts, cut.edited.edit.runs, strict=True)
         if run.text != part.text
     ]
     return replaced + in_lines
