@@ -3,7 +3,7 @@ import type { AccountState, DocumentsLeft } from "../api/types";
 import { sentenceOf } from "../bugs";
 
 /** The token goes after the `#`, which reaches no server's log. */
-export const SIGN_IN_PATH = "/sign-in";
+const SIGN_IN_PATH = "/sign-in";
 
 export type AccountAnswer =
   | { kind: "asking" }
@@ -30,10 +30,6 @@ export async function linkAsked(email: string): Promise<Signing> {
   }
 }
 
-export function signedInWith(token: string): Promise<AccountAnswered> {
-  return answered(() => signIn(token));
-}
-
 export function signedOut(): Promise<AccountAnswered> {
   return answered(signOut);
 }
@@ -50,7 +46,7 @@ export async function accountAtStart(
   token: string | null,
 ): Promise<{ account: AccountAnswered; linkFailed: string | null }> {
   if (token === null) return { account: await accountAnswer(), linkFailed: null };
-  const signedIn = await signedInWith(token);
+  const signedIn = await answered(() => signIn(token));
   if (signedIn.kind === "read") return { account: signedIn, linkFailed: null };
   const account = await accountAnswer();
   // A reload that trades a link again is signed in after all: the failure is no news.
