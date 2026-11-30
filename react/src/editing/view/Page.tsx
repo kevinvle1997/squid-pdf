@@ -27,7 +27,6 @@ const NO_NEW_TEXTS: readonly NewTextReading[] = [];
 
 function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set<number> }) {
   const editor = useEditor();
-  const heightPt = info.height;
   const [near, setNear] = useState(false);
   const [noteHeightPt, setNoteHeightPt] = useState(0);
   const ref = useCallback(
@@ -50,7 +49,7 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
       const size = new ResizeObserver(([entry]) => {
         const height = entry?.contentRect.height ?? 0;
         const hit = parseFloat(getComputedStyle(sheet).getPropertyValue("--hit")) || 0;
-        setNoteHeightPt(height > 0 ? (hit / height) * heightPt : 0);
+        setNoteHeightPt(height > 0 ? (hit / height) * info.height : 0);
         const width = entry?.contentRect.width ?? 0;
         if (index === 0 && width > 0) zoomShown(editor, width / printedPxOf(info));
       });
@@ -64,7 +63,7 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
         nearPages.delete(index);
       };
     },
-    [editor, index, info, heightPt, nearPages],
+    [editor, index, info, nearPages],
   );
   return { ref, near, noteHeightPt };
 }
