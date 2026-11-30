@@ -1,7 +1,7 @@
 import { deleteFont, isGone, putFont } from "../api/client";
 import type { Document, FontInfo, Sentences } from "../api/types";
 import { sentenceOf } from "../bugs";
-import { announcing, type Editor, type EditorState, type Layout, layoutOf, relaid } from "./editor";
+import { announcing, type Editor, type EditorState, type Layout, laidOutAgain } from "./editor";
 import { addOwnFace, removeOwnFace } from "./faces";
 import { missingIn } from "./fit";
 import type { FontNotice } from "./notices";
@@ -154,9 +154,7 @@ export function copyOfferedFor(state: EditorState): string | null {
 
 function judgedAgain(editor: Editor, doc: Document, also: Partial<EditorState>): void {
   const { store, queue } = editor;
-  const { draft } = store.get();
-  const taken = draft?.kind === "span" ? (draft.split ?? null) : null;
-  const laid = relaid(store.get(), doc, { base: layoutOf(doc), taken });
+  const laid = laidOutAgain(store.get(), doc);
   store.set({ doc, ...laid, notices: { ...store.get().notices, font: null }, attaching: null, ...also });
   queue.redraw(store.get().reading);
 }

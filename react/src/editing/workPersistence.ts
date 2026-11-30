@@ -6,7 +6,7 @@ import {
   persistFile,
   persistState,
 } from "../documents/localPersistence";
-import { announcing, type Editor, layoutOf, relaid, unsplitOf } from "./editor";
+import { announcing, type Editor, laidOutAgain, relaid, unsplitOf } from "./editor";
 import { unexported } from "./export";
 import { addOwnFace } from "./faces";
 import type { History } from "./history";
@@ -128,9 +128,7 @@ async function readAgain(editor: Editor): Promise<void> {
     const reopen = before.reopen?.tone === "warn" ? null : before.reopen;
     const notices = { ...before, document: openingNoticesOf(doc), reopen };
     const heard = newlyHeard(noticeLines(before, drawn, reading), noticeLines(notices, drawn, reading));
-    const { draft } = store.get();
-    const taken = draft?.kind === "span" ? (draft.split ?? null) : null;
-    const laid = relaid(store.get(), doc, { base: layoutOf(doc), taken });
+    const laid = laidOutAgain(store.get(), doc);
     store.set({ doc, ...laid, notices, ...(heard !== "" && { announcement: announcing(heard) }) });
   } catch (error) {
     const said = sentenceOf(error);

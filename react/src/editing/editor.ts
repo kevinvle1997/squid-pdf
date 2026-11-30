@@ -290,10 +290,7 @@ async function reopened(editor: Editor, doc: Document): Promise<Document> {
   const reopen = plain(doc.sentences.reopened);
   const notices = { ...store.get().notices, reopen, ...(refusal !== null && { font: refusal }) };
   const heard = refusal === null ? reopen.text : `${reopen.text} ${refusal.text}`;
-  const { draft } = store.get();
-  const taken = draft?.kind === "span" ? (draft.split ?? null) : null;
-  const laid = relaid(store.get(), judged, { base: layoutOf(judged), taken });
-  store.set({ doc: judged, ...laid, notices, announcement: announcing(heard) });
+  store.set({ doc: judged, ...laidOutAgain(store.get(), judged), notices, announcement: announcing(heard) });
   // Pages drawn with a copy now refused no longer show what export would give.
   if (refusal !== null) queue.redraw(store.get().reading);
   return judged;
@@ -368,6 +365,12 @@ export function relaid(
   { base, taken = null }: { base: Layout; taken?: Region | null },
 ): { layout: Layout; reading: Reading } {
   return readingOf(doc, { base, entries: entriesOf(state.history), taken }, { reading: state.reading });
+}
+
+/** `doc` as the server reads it again, laid out afresh, split as the history and the open field have it. */
+export function laidOutAgain(state: EditorState, doc: Document): { layout: Layout; reading: Reading } {
+  const taken = state.draft?.kind === "span" ? (state.draft.split ?? null) : null;
+  return relaid(state, doc, { base: layoutOf(doc), taken });
 }
 
 /** Put a span back as the document had it, with the rest of its line, from its margin note; focus goes to its mark. */
