@@ -137,6 +137,7 @@ function NewTextChip({
 }) {
   const editor = useEditor();
   const { trouble, note, why, shortWarning, drawnIn, shown } = useChipFacts(draft);
+  const mutes = useMemo(() => [shown], [shown]);
   const { groups, chosen, failed, widthOf } = useFontList(draft);
   const { slipRef, style } = useSlipPlace(line, { page: info });
   const placed = useMemo(() => mergeRefs<HTMLDivElement>(slip, slipRef), [slip, slipRef]);
@@ -169,7 +170,7 @@ function NewTextChip({
       onKeyDown={onKeyDown}
       onMouseDown={keepFocusOnPress}
     >
-      {note !== null && <FontWarning note={{ sentence: note, why }} fonts={[shown]} />}
+      {note !== null && <FontWarning sentence={note} why={why} fonts={mutes} />}
       <Facts trouble={trouble} shortWarning={shortWarning} drawnIn={drawnIn} sizePt={draft.style.size} />
       <span className={styles.faces}>
         <ChoiceList

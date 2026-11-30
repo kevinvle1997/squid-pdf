@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { type AmountValue, withAmount } from "./amounts";
 import { learnDateLanguages } from "./dateNames";
 import { type DateReading, type DateValue, dateReadingOf, withDate } from "./dates";
-import { editableValueIn, formattedValuesIn, heldThrough } from "./formattedValues";
+import { editableValueIn, formattedValuesIn, heldThrough, sameValue } from "./formattedValues";
 
 beforeAll(() => learnDateLanguages());
 
@@ -103,6 +103,14 @@ describe("the value an editor opens on", () => {
     const rewritten = "Due 14 March 2026, total 980,00 €";
     expect(editableValueIn(rewritten, { dates, at: undefined, held })?.kind).toBe("amount");
     expect(editableValueIn("Due 14 March 2026, total", { dates, at: undefined, held })?.kind).toBe("date");
+  });
+
+  test("read again from the same words is the same value; moved along its line, or another day, it's another", () => {
+    const text = "Due 14 March 2026, net 30";
+    expect(sameValue(dateIn(text), dateIn(text))).toBe(true);
+    expect(sameValue(dateIn(text), dateIn(`${text} days`))).toBe(true);
+    expect(sameValue(dateIn(text), dateIn(`Now ${text}`))).toBe(false);
+    expect(sameValue(dateIn(text), dateIn(text.replace("14", "15")))).toBe(false);
   });
 
   test("held, moves with the words either side of a change, however far a paste or a deletion takes it", () => {

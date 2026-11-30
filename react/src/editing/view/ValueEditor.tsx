@@ -2,6 +2,7 @@ import { CalendarDate, getWeeksInMonth } from "@internationalized/date";
 import {
   type FocusEvent,
   type KeyboardEvent,
+  memo,
   type RefObject,
   useCallback,
   useContext,
@@ -36,7 +37,7 @@ import type { AmountValue } from "../amounts";
 import { isUndoOrRedo } from "../commands";
 import type { DateValue } from "../dates";
 import { announce, focusMoved } from "../editor";
-import type { EditableValue } from "../formattedValues";
+import { type EditableValue, sameValue } from "../formattedValues";
 import { spanDraftOf } from "../typing";
 import {
   amountFormatOptions,
@@ -58,7 +59,13 @@ const KIND = { date: "Date", amount: "Amount" } as const;
 
 const MOST_WEEKS = 6;
 
-export function ValueEditor({ value, field }: { value: EditableValue; field: RefObject<HTMLElement | null> }) {
+interface Props {
+  value: EditableValue;
+  field: RefObject<HTMLElement | null>;
+}
+
+/** Drawn again only for another value: typing elsewhere in its line reads the same one anew with each letter. */
+export const ValueEditor = memo(function ValueEditor({ value, field }: Props) {
   const editor = useEditor();
   const open = useEditorState((state) => spanDraftOf(state)?.valueEditorOpen ?? false);
   const coarse = useSyncExternalStore(onPointerChange, coarsePointer);
@@ -110,6 +117,10 @@ export function ValueEditor({ value, field }: { value: EditableValue; field: Ref
       </Disclosure>
     </div>
   );
+}, sameProps);
+
+function sameProps(before: Props, after: Props): boolean {
+  return before.field === after.field && sameValue(before.value, after.value);
 }
 
 function EditorFor({ value, labelledBy }: { value: EditableValue; labelledBy: string }) {

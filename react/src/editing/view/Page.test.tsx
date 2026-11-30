@@ -52,7 +52,17 @@ vi.mock(import("../../api/client"), async (original) => ({
   putFont: vi.fn(() => new Promise<never>(() => undefined)),
 }));
 
-const drawn = vi.hoisted(() => ({ margins: 0 }));
+const drawn = vi.hoisted(() => ({ margins: 0, buttons: 0 }));
+vi.mock(import("../../ui/Button"), async (original) => {
+  const module = await original();
+  return {
+    ...module,
+    Button: (props: Parameters<typeof module.Button>[0]) => {
+      drawn.buttons++;
+      return module.Button(props);
+    },
+  };
+});
 vi.mock(import("./Margin"), async (original) => {
   const module = await original();
   return {
@@ -762,17 +772,17 @@ describe("a page", () => {
     expect(shown.right).toBeLessThanOrEqual(note.element().getBoundingClientRect().right + 0.5);
   });
 
-  test("typing redraws the field alone: the page it's on isn't drawn again", async () => {
+  test("typing redraws the field alone: the page it's on isn't drawn again, nor its chip's buttons", async () => {
     const screen = await draw();
     await editSpan(screen);
     const field = screen.getByRole("textbox", { name: `Change “${WORDS}”` });
     await expect.element(field).toHaveFocus();
     await imageLoadedOn(screen);
     await settled();
-    const before = drawn.margins;
+    const before = { ...drawn };
     await userEvent.keyboard("{ArrowRight}abc");
     await expect.element(field).toHaveValue(`${WORDS}abc`);
-    expect(drawn.margins).toBe(before);
+    expect(drawn).toEqual(before);
   });
 
   test("the server's render of one page doesn't draw another again", async () => {
