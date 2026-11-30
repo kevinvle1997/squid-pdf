@@ -1,4 +1,5 @@
 import type { Document, Edit, Sentences, SpanInfo } from "../api/types";
+import { lacksSentences } from "../documents/localPersistence";
 import { Reopener } from "../documents/reopen";
 import type { Press } from "./caret";
 import type { DateReading } from "./dates";
@@ -320,7 +321,7 @@ function changed(state: EditorState, actions: readonly HistoryAction[]): EditorS
     history,
     layout,
     reading,
-    notices: noticesAfterChange(state.notices),
+    notices: noticesAfterChange(state.notices, { stale: lacksSentences(state.doc) }),
     find: findAfterChange({ ...state, layout }, reading),
   };
 }

@@ -26,8 +26,8 @@ export interface Notices {
 
 export const NO_NOTICES: Notices = { document: [], export: [], reopen: null, font: null, drop: null };
 
-export function noticesAfterChange(notices: Notices): Notices {
-  return { ...NO_NOTICES, document: notices.document };
+export function noticesAfterChange(notices: Notices, { stale }: { stale: boolean }): Notices {
+  return { ...NO_NOTICES, document: notices.document, reopen: stale ? notices.reopen : null };
 }
 
 export const warn = (text: string): Notice => ({ tone: "warn", text });
