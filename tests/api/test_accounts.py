@@ -28,6 +28,18 @@ _SECRET = b"a test's secret, long enough to sign with"
 _SITE = "https://pdf.example.com"
 _EMAIL = "reader@example.com"
 _WEBHOOK_TOKEN = b"the token Brevo's webhook sends, long enough"
+_BREVOS_TOKEN = {"Authorization": f"Bearer {_WEBHOOK_TOKEN.decode()}"}
+# What a server with accounts needs set, but where it keeps them.
+_ACCOUNTS_NEED = {
+    "SQUIDPDF_SECRET": _SECRET.decode(),
+    "SQUIDPDF_SITE": _SITE,
+    "SQUIDPDF_SMTP_HOST": "mail.example.com",
+    "SQUIDPDF_SMTP_PORT": "587",
+    "SQUIDPDF_SMTP_SECURITY": "starttls",
+    "SQUIDPDF_SMTP_USER": "squid",
+    "SQUIDPDF_SMTP_PASSWORD": "secret",
+    "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
+}
 
 
 @dataclass(slots=True)
@@ -327,19 +339,20 @@ def test_a_hard_bounce_stops_links_to_the_address_until_it_is_invited_again(
     users = app.state.accounts.users
     users.invite(_EMAIL, now=0, is_unlimited=False, secret=_SECRET)
     reader, brevo = browser(), browser()
-    bearer = {"Authorization": f"Bearer {_WEBHOOK_TOKEN.decode()}"}
     bounced = {"event": "hard_bounce", "email": _EMAIL.upper(), "reason": "no such mailbox"}
     for stranger in ({}, {"Authorization": "Bearer a guess"}):
         for body in (bounced, {"not": "an event"}):
             refused = brevo.post("/api/account/mail-events", json=body, headers=stranger)
             assert_problem(refused, "not_found", 404)
     delivered = {"event": "delivered", "email": _EMAIL}
-    noted = brevo.post("/api/account/mail-events", json=delivered, headers=bearer)
+    noted = brevo.post("/api/account/mail-events", json=delivered, headers=_BREVOS_TOKEN)
     assert_equal(noted.status_code, 204, "heard, and no news")
     reader.post("/api/account/link", json={"email": _EMAIL})
     assert_equal(len(invited_mail.letters), 1, "a delivered letter stops nothing")
     # Batched, as Brevo's webhook may send them.
-    noted = brevo.post("/api/account/mail-events", json=[delivered, bounced], headers=bearer)
+    noted = brevo.post(
+        "/api/account/mail-events", json=[delivered, bounced], headers=_BREVOS_TOKEN
+    )
     assert_equal(noted.status_code, 204, "noted")
     sent = reader.post("/api/account/link", json={"email": _EMAIL})
     assert_equal(sent.status_code, 202, "said the same as any address")
@@ -356,9 +369,8 @@ def test_where_anyone_may_sign_in_an_address_with_no_account_that_bounced_gets_n
     stranger = "mistyped@example.com"
     reader.post("/api/account/link", json={"email": stranger})
     assert_equal(len(mail.letters), 1, "the first link")
-    bearer = {"Authorization": f"Bearer {_WEBHOOK_TOKEN.decode()}"}
     bounced = {"event": "hard_bounce", "email": stranger}
-    noted = brevo.post("/api/account/mail-events", json=bounced, headers=bearer)
+    noted = brevo.post("/api/account/mail-events", json=bounced, headers=_BREVOS_TOKEN)
     assert_equal(noted.status_code, 204, "noted")
     sent = reader.post("/api/account/link", json={"email": stranger})
     assert_equal(sent.status_code, 202, "said the same as any address")
@@ -372,9 +384,8 @@ def test_an_account_taken_off_keeps_its_bounce_so_its_address_gets_no_more_links
 ):
     reader, brevo = browser(), browser()
     _sign_in(reader, mail)
-    bearer = {"Authorization": f"Bearer {_WEBHOOK_TOKEN.decode()}"}
     bounced = {"event": "hard_bounce", "email": _EMAIL}
-    brevo.post("/api/account/mail-events", json=bounced, headers=bearer)
+    brevo.post("/api/account/mail-events", json=bounced, headers=_BREVOS_TOKEN)
     app.state.accounts.users.remove(_EMAIL, now=0, secret=_SECRET)
     sent = reader.post("/api/account/link", json={"email": _EMAIL})
     assert_equal(sent.status_code, 202, "said the same as any address")
@@ -455,17 +466,7 @@ def test_an_inbox_sent_its_links_while_one_works_is_told_to_wait_from_any_addres
 def test_a_database_named_without_what_accounts_need_stops_the_start(
     tmp_path, monkeypatch, missing
 ):
-    whole = {
-        "SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3"),
-        "SQUIDPDF_SECRET": _SECRET.decode(),
-        "SQUIDPDF_SITE": _SITE,
-        "SQUIDPDF_SMTP_HOST": "mail.example.com",
-        "SQUIDPDF_SMTP_PORT": "587",
-        "SQUIDPDF_SMTP_SECURITY": "starttls",
-        "SQUIDPDF_SMTP_USER": "squid",
-        "SQUIDPDF_SMTP_PASSWORD": "secret",
-        "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
-    }
+    whole = {"SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3")} | _ACCOUNTS_NEED
     for name, value in whole.items():
         monkeypatch.setenv(name, value)
     assert_equal(
@@ -667,18 +668,8 @@ def test_the_count_refuses_a_new_file_past_the_limit_so_two_at_once_cannot_both_
 def test_an_allowance_set_half_or_without_accounts_stops_the_start(
     tmp_path, monkeypatch, named, refused_for
 ):
-    accounts_need = {
-        "SQUIDPDF_SECRET": _SECRET.decode(),
-        "SQUIDPDF_SITE": _SITE,
-        "SQUIDPDF_SMTP_HOST": "mail.example.com",
-        "SQUIDPDF_SMTP_PORT": "587",
-        "SQUIDPDF_SMTP_SECURITY": "starttls",
-        "SQUIDPDF_SMTP_USER": "squid",
-        "SQUIDPDF_SMTP_PASSWORD": "secret",
-        "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
-    }
     monkeypatch.delenv("SQUIDPDF_DATABASE", raising=False)
-    for name, value in (accounts_need | named).items():
+    for name, value in (_ACCOUNTS_NEED | named).items():
         monkeypatch.setenv(
             name, str(tmp_path / value) if name == "SQUIDPDF_DATABASE" else value
         )

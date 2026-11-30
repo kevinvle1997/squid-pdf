@@ -195,6 +195,12 @@ def _signed_in_as(reader: TestClient, users: UserStore, email: str = _EMAIL) -> 
     return user.id
 
 
+def _signed_in_customer(reader: TestClient, users: UserStore) -> str:
+    account = _signed_in_as(reader, users)
+    users.keep_customer(account, _CUSTOMER)
+    return account
+
+
 def _paid(account: str, *, event: str, until: int | None, paid_read_at: int) -> BillingEvent:
     return BillingEvent(
         event,
@@ -262,8 +268,7 @@ def test_a_subscription_stripe_tells_of_lifts_the_limit_and_a_failed_renewal_bri
     paying, stripe, browser: Callable[[], TestClient], pdf_bytes
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     files = _files(pdf_bytes, 3)
     upload(reader, files[0])
     assert_problem(upload(reader, files[1]), "monthly_documents_used", 403)
@@ -291,8 +296,7 @@ def test_an_event_sent_again_is_kept_once_and_stripe_is_asked_once(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     for _sent in range(2):
         assert_equal(_webhook(reader, "evt_once").status_code, 204, "heard each time")
     assert_equal(len(stripe.asked), 1, "Stripe asked")
@@ -303,8 +307,7 @@ def test_an_event_not_signed_by_stripe_lately_is_not_found_and_changes_nothing(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     stale = int(time.time()) - constants.STRIPE_SIGNATURE_AGE_S - 60
     refused = [
         _webhook(reader, "evt_forged", secret=b"whsec_someone else's"),
@@ -335,8 +338,7 @@ def test_stripe_failing_for_a_moment_is_asked_again_with_the_same_request(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     stripe.subscriptions[_CUSTOMER] = [_subscription("active", until=until, account=account)]
     stripe.troubles = [httpx.ConnectError("no route to Stripe"), httpx.Response(500)]
@@ -350,8 +352,7 @@ def test_stripe_down_past_every_try_leaves_the_event_for_stripe_to_send_again(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     stripe.troubles = [httpx.Response(503)] * constants.STRIPE_ATTEMPTS
     assert_problem(_webhook(reader, "evt_paid"), "payments_unavailable", 503)
     assert_equal(paying.ledger_of(account), [], "nothing kept")
@@ -381,8 +382,7 @@ def test_only_the_accounts_own_subscription_still_collected_lifts_the_limit(
     paying, stripe, browser: Callable[[], TestClient], caplog
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     paused = _subscription("active", until=until, account=account) | {
         "pause_collection": {"behavior": "void"}
@@ -401,8 +401,7 @@ def test_a_dispute_ends_the_accounts_own_subscription_at_once_and_brings_its_lim
     paying, stripe, browser: Callable[[], TestClient], pdf_bytes
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     own = _subscription("active", until=until, account=account, subscription="sub_own")
     other = _subscription("active", until=until, account="another", subscription="sub_other")
@@ -428,8 +427,7 @@ def test_a_dispute_leaves_a_subscription_bought_since_billing(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     disputed = _subscription("active", until=until, account=account, subscription="sub_old")
     since = _subscription(
@@ -446,8 +444,7 @@ def test_a_cancel_whose_answer_was_lost_is_found_done_on_the_retry(
     paying, stripe, browser: Callable[[], TestClient], caplog
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     stripe.subscriptions[_CUSTOMER] = [_subscription("active", until=until, account=account)]
     stripe.charges["ch_disputed"] = _CUSTOMER
@@ -467,8 +464,7 @@ def test_a_customer_stripe_hasnt_got_pays_for_nothing_and_is_asked_once(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     missing = {"error": {"type": "invalid_request_error", "code": "resource_missing"}}
     stripe.troubles = [httpx.Response(400, json=missing)]
     assert_equal(_webhook(reader, "evt_paid").status_code, 204, "heard")
@@ -502,8 +498,7 @@ def test_a_resync_asks_stripe_again_and_keeps_its_answer_in_the_ledger(
     paying, stripe, app: FastAPI, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     _webhook(reader, "evt_paid")
     until = int(time.time()) + _MONTH_S
     stripe.subscriptions[_CUSTOMER] = [_subscription("active", until=until, account=account)]
@@ -514,6 +509,16 @@ def test_a_resync_asks_stripe_again_and_keeps_its_answer_in_the_ledger(
     kinds = [each.type for each in ledger]
     assert_equal(kinds, ["customer.subscription.updated", "squidpdf.resync"], "kept, in order")
     assert_equal(ledger[-1].paid_until, until, "the paid time Stripe said")
+
+
+def _accounts_need(tmp_path) -> dict[str, str]:
+    return {
+        "SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3"),
+        "SQUIDPDF_SECRET": _SECRET.decode(),
+        "SQUIDPDF_SITE": _SITE,
+        "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
+        "SQUIDPDF_BREVO_KEY": "a-brevo-key",
+    }
 
 
 @pytest.mark.parametrize(
@@ -529,16 +534,8 @@ def test_a_resync_asks_stripe_again_and_keeps_its_answer_in_the_ledger(
 def test_payments_set_half_or_with_the_wrong_keys_stop_the_start(
     tmp_path, monkeypatch, named, refused_for
 ):
-    accounts_need = {
-        "SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3"),
-        "SQUIDPDF_SECRET": _SECRET.decode(),
-        "SQUIDPDF_SITE": "https://pdf.example.com",
-        "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
-        "SQUIDPDF_BREVO_KEY": "a-brevo-key",
-        "SQUIDPDF_FREE_DOCUMENTS": "1",
-        "SQUIDPDF_DOCUMENTS_A_MONTH": "1",
-    }
-    for name, value in (accounts_need | named).items():
+    allowance = {"SQUIDPDF_FREE_DOCUMENTS": "1", "SQUIDPDF_DOCUMENTS_A_MONTH": "1"}
+    for name, value in (_accounts_need(tmp_path) | allowance | named).items():
         monkeypatch.setenv(name, value)
     with pytest.raises(AccountsUnset, match=refused_for) as refused:
         create_app()
@@ -551,13 +548,7 @@ def test_payments_with_nothing_to_lift_or_no_accounts_stop_the_start(tmp_path, m
     monkeypatch.delenv("SQUIDPDF_DATABASE", raising=False)
     with pytest.raises(AccountsUnset, match="an account is what pays"):
         create_app()
-    for name, value in {
-        "SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3"),
-        "SQUIDPDF_SECRET": _SECRET.decode(),
-        "SQUIDPDF_SITE": "https://pdf.example.com",
-        "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
-        "SQUIDPDF_BREVO_KEY": "a-brevo-key",
-    }.items():
+    for name, value in _accounts_need(tmp_path).items():
         monkeypatch.setenv(name, value)
     with pytest.raises(AccountsUnset, match="payment lifts a limit"):
         create_app()
@@ -664,8 +655,7 @@ def test_an_account_stripe_bills_already_is_sent_to_manage_it_not_to_pay_again(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, _CUSTOMER)
+    account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     stripe.subscriptions[_CUSTOMER] = [_subscription("past_due", until=until, account=account)]
     assert_problem(reader.post("/api/account/checkout"), "already_subscribed", 409)
