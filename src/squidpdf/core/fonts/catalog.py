@@ -21,6 +21,14 @@ _STYLE_NAMES: dict[Style, str] = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class _Cut:
+    style: Style
+    called: str
+    file: str
+    same_widths_as: tuple[str, ...] = ()
+
+
 def _family_faces(
     family: str,
     category: Category,
@@ -29,26 +37,15 @@ def _family_faces(
     styles: tuple[Style, ...] = _ALL_STYLES,
 ) -> tuple[Face, ...]:
     file_stem = family.replace(" ", "")
-    return tuple(
-        Face(
-            name=f"{family} {_STYLE_NAMES[style]}",
-            family=family,
-            style=style,
-            category=category,
-            file=f"{file_stem}-{_STYLE_NAMES[style].replace(' ', '')}.ttf",
-            license=_OFL,
-            same_widths_as=same_widths_as,
+    cuts = tuple(
+        _Cut(
+            style,
+            _STYLE_NAMES[style],
+            f"{file_stem}-{_STYLE_NAMES[style].replace(' ', '')}.ttf",
         )
         for style in styles
     )
-
-
-@dataclass(frozen=True, slots=True)
-class _Cut:
-    style: Style
-    called: str
-    file: str
-    same_widths_as: tuple[str, ...] = ()
+    return _cut_faces(family, category, license=_OFL, cuts=cuts, same_widths_as=same_widths_as)
 
 
 def _cut_faces(
