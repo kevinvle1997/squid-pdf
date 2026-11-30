@@ -282,9 +282,7 @@ class _SpanEdits:
             return []
         # A replace of redacted text: the browser undoes a redaction by leaving it out.
         if edit.span_id in self.redacted_ranges:
-            raise RedactionConflict(
-                debug=f"edit {position} replaces span {edit.span_id}, redacted before"
-            )
+            raise RedactionConflict(edit.span_id, position=position)
         if isinstance(edit, Replace):
             self._take(_EditedSpan(edit, span))
             return []
@@ -294,10 +292,7 @@ class _SpanEdits:
         """Read one more line edit: the last of the text it covers, what it overlaps gone."""
         redacted = [span.id for span in edited_line.spans if span.id in self.redacted_ranges]
         if redacted:
-            position = edited_line.position
-            raise RedactionConflict(
-                debug=f"edit {position} replaces span {redacted[0]}, redacted before"
-            )
+            raise RedactionConflict(redacted[0], position=edited_line.position)
         self.lines = [earlier for earlier in self.lines if not earlier.overlaps(edited_line)]
         for span in edited_line.spans:
             # .pop with a default: a span not edited alone before.

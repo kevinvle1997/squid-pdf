@@ -70,3 +70,6 @@ class TextTooLong(Problem):
 class RedactionConflict(Problem):
     type = "redaction_conflict"
     status = 422
+
+    def __init__(self, span_id: str, *, position: int) -> None:
+        super().__init__(debug=f"edit {position} replaces span {span_id}, redacted before")
