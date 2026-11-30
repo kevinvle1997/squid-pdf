@@ -282,25 +282,15 @@ def _starts_on_line_of(glyph: DrawnGlyph, start: DrawnGlyph | Span) -> bool:
     return same_way and abs(_across(start.direction, offset)) <= constants.MOVED_PT
 
 
-def _part_of(run: list[DrawnGlyph], lines: list[list[DrawnGlyph]]) -> list[DrawnGlyph] | None:
+def _taken_from(
+    run: list[DrawnGlyph], lines: list[list[DrawnGlyph]], *, shifted: bool
+) -> list[DrawnGlyph] | None:
+    """Its letters in order on one of the lines; `shifted`, all moved by one shift along it."""
     for line in lines:
         for start, first in enumerate(line):
-            if first.letter != run[0].letter:
-                continue
-            matched = _matched_after(run, line, start=start)
-            if matched is not None:
-                return _taken_out(line, matched)
-    return None
-
-
-def _set_along(run: list[DrawnGlyph], lines: list[list[DrawnGlyph]]) -> list[DrawnGlyph] | None:
-    for line in lines:
-        for start, first in enumerate(line):
-            shift = _offset(first, run[0])
-            if (
-                first.letter != run[0].letter
-                or abs(_across(first.direction, shift)) > constants.MOVED_PT
-            ):
+            shift = _offset(first, run[0]) if shifted else None
+            across = 0.0 if shift is None else abs(_across(first.direction, shift))
+            if first.letter != run[0].letter or across > constants.MOVED_PT:
                 continue
             matched = _matched_after(run, line, start=start, shift=shift)
             if matched is not None:
@@ -393,7 +383,9 @@ def _set_along_rests(
     on_lines = [glyph for glyph in gone if any(_holds(each, glyph) for each in went)]
     rest_lines = _runs(on_lines, among=kept)
     along = [
-        (run, matched) for run in others if (matched := _set_along(run, rest_lines)) is not None
+        (run, matched)
+        for run in others
+        if (matched := _taken_from(run, rest_lines, shifted=True)) is not None
     ]
     return [
         (run, matched)
@@ -406,7 +398,7 @@ def _moved(
     off: list[list[DrawnGlyph]], *, gone: list[DrawnGlyph], kept: Sequence[DrawnGlyph]
 ) -> list[list[DrawnGlyph]]:
     gone_lines = _runs(gone, among=kept)
-    return [run for run in off if _part_of(run, gone_lines) is not None]
+    return [run for run in off if _taken_from(run, gone_lines, shifted=False) is not None]
 
 
 def _rests_now(
