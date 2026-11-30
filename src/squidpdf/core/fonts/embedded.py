@@ -77,9 +77,6 @@ def _open_drawn(driver: PdfDriver, page_font: PageFont) -> tuple[EmbeddedFont, C
 class _DrawnLetters:
     coded: CodedFont
 
-    def listed_letters(self) -> list[int]:
-        return [ord(letter) for letter in self.coded.letters]
-
     def advance(self, ch: str) -> float:
         # a space it lacks is still measured, for the page's usual gap
         code = self.coded.letters.get(ch)

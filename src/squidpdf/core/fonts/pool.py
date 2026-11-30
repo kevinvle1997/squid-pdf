@@ -72,9 +72,6 @@ class PooledFont:
     def is_coded(self) -> bool:
         return self.own.embedded.coded is not None
 
-    def listed_letters(self) -> list[int]:
-        return [ord(ch) for ch in self.every_letter()]
-
     def advance(self, ch: str) -> float:
         return self.copy_for(ch).embedded.program.advance(ch)
 
