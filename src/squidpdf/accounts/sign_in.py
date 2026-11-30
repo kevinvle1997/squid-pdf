@@ -107,18 +107,11 @@ def _link_minutes() -> int:
 
 def signed_in_user(accounts: Accounts, cookies: Mapping[str, str]) -> User | None:
     cookie = cookies.get(SIGNED_IN)
-    user_id = _signed_in_id(accounts, cookie)
-    if user_id is None:
-        return None
-    return accounts.users.get(user_id)
-
-
-def _signed_in_id(accounts: Accounts, cookie: str | None) -> str | None:
     if cookie is None:
         return None
     now = int(time.time())
     read = read_signed(cookie, purpose="signed_in", now=now, secret=accounts.secret)
-    return None if read is None else read.value
+    return None if read is None else accounts.users.get(read.value)
 
 
 def state_of(accounts: Accounts | None, user: User | None) -> AccountState:
