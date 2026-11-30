@@ -7,7 +7,7 @@ import pymupdf
 
 from squidpdf.core.constants import TOLERANCE_PT
 from squidpdf.core.fonts.names import strip_subset
-from tests.api.conftest import around, span_starting, upload
+from tests.api.conftest import around, pixels_of, span_starting, upload
 from tests.helpers import assert_at_most, assert_equal, assert_in, assert_not_in, assert_true
 
 _SCALE = 2
@@ -15,10 +15,6 @@ _SCALE = 2
 
 def _rect(box: dict) -> pymupdf.Rect:
     return pymupdf.Rect(box["x0"], box["y0"], box["x1"], box["y1"])
-
-
-def _pixels(png: bytes) -> bytes:
-    return pymupdf.Pixmap(pymupdf.csRGB, pymupdf.Pixmap(png)).samples
 
 
 def _drawn_rows(page: pymupdf.Page, region: dict) -> bytes:
@@ -89,6 +85,6 @@ def test_a_fix_checked_before_it_is_made_downloads_in_the_documents_own_font(
     left = "".join(pdf[1].get_textbox(_rect(invoices["bbox"])).split())
     assert_equal(left, "", "letters left in the redacted line's box")
     exported = _drawn_rows(pdf[1], around(delivery))
-    assert_equal(_pixels(preview), exported, "the preview strip and the exported page's rows")
+    assert_equal(pixels_of(preview), exported, "the preview strip and the exported page's rows")
     on_page = {strip_subset(name) for _xref, _ext, _kind, name, *_ in pdf[1].get_fonts()}
     assert_equal(on_page, {strip_subset(delivery["font"])}, "fonts on the edited page")

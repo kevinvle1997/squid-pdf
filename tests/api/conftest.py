@@ -251,6 +251,10 @@ def render(
     return client.post(f"/api/documents/{doc['id']}/render", json=body)
 
 
+def pixels_of(png: bytes) -> bytes:
+    return pymupdf.Pixmap(pymupdf.csRGB, pymupdf.Pixmap(png)).samples
+
+
 def span_starting(doc: dict, page: int, starts: str) -> dict:
     return next(s for s in doc["spans"] if s["page"] == page and s["text"].startswith(starts))
 
