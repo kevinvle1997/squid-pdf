@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any, Literal, NewType, get_args
 
 import orjson
@@ -190,22 +190,9 @@ class RedactedRun(Span):
 def run_of(
     span: Span, *, text: str, box: Rect, before: str = "", after: str = ""
 ) -> RedactedRun:
-    return RedactedRun(
-        id=span.id,
-        page=span.page,
-        text=text,
-        font=span.font,
-        font_object=span.font_object,
-        size=span.size,
-        color=span.color,
-        opacity=span.opacity,
-        bbox=box,
-        origin=span.origin,
-        fragments=span.fragments,
-        direction=span.direction,
-        before=before,
-        after=after,
-    )
+    its_own: dict[str, Any] = {each.name: getattr(span, each.name) for each in fields(Span)}
+    rebuilt: dict[str, Any] = {"text": text, "bbox": box, "before": before, "after": after}
+    return RedactedRun(**its_own | rebuilt)
 
 
 def whole_run(span: Span) -> RedactedRun:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from functools import reduce
 
 import squidpdf.core.constants as constants
 from squidpdf.core.types import (
@@ -80,10 +81,7 @@ def _span_from(page: int, group: list[TextPiece], ordinal: int) -> Span:
         Fragment(text=piece.text, bbox=_round_box(piece.box), origin=_round_point(piece.origin))
         for piece in group
     )
-    bbox = fragments[0].bbox
-    for fragment in fragments[1:]:
-        bbox = bbox.union(fragment.bbox)
-
+    bbox = reduce(Rect.union, (fragment.bbox for fragment in fragments))
     first = group[0]
     return Span(
         id=span_id(page, bbox, font=first.font, text=text, ordinal=ordinal),
