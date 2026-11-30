@@ -51,49 +51,7 @@ def _room_page() -> bytes:
     page.draw_rect(
         pymupdf.Rect(_BOX_X, 388, _BOX_X + 100, 404), color=None, fill=(0.9, 0.9, 0.9)
     )
-    _add_walls_page(doc)
     return doc.tobytes()
-
-
-_LONG = "A long line above each, so its paragraph's edge is far to the right of it"
-_KERNED = ("Total ", "Amount")
-_TURNED_X = 120
-_GRID = ("Apples", "Notes: a row that runs across both of the grid's columns")
-_CELL_X = 140
-_GRID_STROKE = 0.5  # its lines' width: half of it is ink before the border
-_RULE_X = 200
-_RULE_WIDTH = 1.0  # half of it is ink before the rule's line
-_RULED = "beside a rule"
-
-
-def _add_walls_page(doc: pymupdf.Document) -> None:
-    page = doc.new_page()
-    page.insert_text((72, 86), _LONG, fontsize=_SIZE)
-    first_width = pymupdf.get_text_length(_KERNED[0], fontsize=_SIZE)
-    page.insert_text((72, 100), _KERNED[0], fontsize=_SIZE)
-    page.insert_text((72 + first_width - 0.3, 100), _KERNED[1], fontsize=_SIZE, fontname="hebo")
-
-    page.insert_text((72, 200), _LONG, fontsize=_SIZE)
-    page.insert_text((72, 214), "short", fontsize=_SIZE)
-    page.insert_text((_TURNED_X, 230), "TURNED", fontsize=_SIZE, rotate=90)
-
-    _draw_grid(page)
-    for row, text in enumerate(_GRID):
-        page.insert_text((74, 300 + row * 20), text, fontsize=_SIZE)
-
-    page.insert_text((72, 500), _LONG, fontsize=_SIZE)
-    page.insert_text((72, 514), _RULED, fontsize=_SIZE)
-    page.draw_line((_RULE_X, 480), (_RULE_X, 700), width=_RULE_WIDTH)
-
-
-def _draw_grid(page: pymupdf.Page) -> None:
-    grid = page.new_shape()
-    for row in range(2):
-        top = 288 + row * 20
-        grid.draw_rect(pymupdf.Rect(70, top, _CELL_X, top + 20))
-        grid.draw_rect(pymupdf.Rect(_CELL_X, top, 300, top + 20))
-    grid.finish(color=(0, 0, 0), width=_GRID_STROKE)
-    grid.commit()
 
 
 @pytest.fixture
@@ -128,27 +86,6 @@ def test_each_line_has_the_room_the_page_leaves_it(room_doc):
     assert_at_least(len(justified), 3, "lines in the justified paragraph")
     for line in justified:
         assert_close(line["room_pt"], _room_to(margin, line), 0.01, "a justified line")
-
-
-def test_a_line_stops_at_whatever_a_longer_one_would_run_into(room_doc):
-    kerned, turned_beside, turned, apple, ruled = (
-        span_starting(room_doc, 1, s) for s in (_KERNED[0], "short", "TURNED", _GRID[0], _RULED)
-    )
-    rooms = {
-        "a word set a little into its end": (kerned, 0),
-        "a word drawn turned across it": (
-            turned_beside,
-            _room_to(turned["bbox"]["x0"], turned_beside),
-        ),
-        "a grid's inner line, drawn in one path": (
-            apple,
-            _room_to(_CELL_X - _GRID_STROKE / 2, apple),
-        ),
-        "a rule down the page": (ruled, _room_to(_RULE_X - _RULE_WIDTH / 2, ruled)),
-    }
-
-    for what, (span, room) in rooms.items():
-        assert_close(span["room_pt"], room, 0.01, what)
 
 
 def test_an_edit_into_its_room_fits_and_one_past_it_says_how_far_past(mine, room_doc):

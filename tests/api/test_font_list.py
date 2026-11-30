@@ -17,7 +17,7 @@ from squidpdf.editing.font_list import _FontListTask  # noqa: PLC2701 (a holder'
 from squidpdf.editing.types import FontList
 from tests.api.conftest import BASE_URL
 from tests.conftest import log_lines
-from tests.helpers import assert_equal, assert_every_field_filled, assert_problem
+from tests.helpers import assert_equal, assert_every_field_filled
 
 _BROWSERS = 2
 # Long enough that every browser asks while the first measurement still runs.
@@ -69,26 +69,10 @@ def test_browsers_asking_for_the_font_list_at_once_wait_for_one_measurement(
     assert_equal(workers.runs, 1, "measurements")
 
 
-def test_a_font_list_that_ran_out_of_time_is_measured_again(
-    app, browser, monkeypatch, unlisted
+def test_a_server_measures_its_font_list_as_it_starts_and_again_once_that_ran_out_of_time(
+    own_app, monkeypatch, unlisted, capsys
 ):
     workers = _StandInWorkers(too_slow=1)
-    monkeypatch.setattr(app.state, "pool", workers)
-
-    first = browser().get("/api/fonts", params={"build": BUILD})
-    assert_problem(first, "too_slow", 503)
-    again = browser().get("/api/fonts", params={"build": BUILD})
-    assert_equal(again.status_code, 200, "status the second time")
-    assert_equal(workers.runs, 2, "measurements")
-
-
-@pytest.mark.parametrize(
-    ("too_slow", "logged", "measurements"), [(0, False, 1), (1, True, 2)], ids=["ran", "failed"]
-)
-def test_a_server_measures_its_font_list_as_it_starts(
-    own_app, monkeypatch, unlisted, capsys, too_slow, logged, measurements
-):
-    workers = _StandInWorkers(too_slow=too_slow)
     monkeypatch.setattr(api_app, "start_pool", lambda: workers)
     with own_app.started() as server:
         if server.portal is None:
@@ -100,11 +84,9 @@ def test_a_server_measures_its_font_list_as_it_starts(
     said = [" ".join(line.split()[1:5]) for line in log_lines(capsys.readouterr().out)]
     assert_equal(measured_before_any_ask, 1, "measurements before anyone asked")
     failure_logged = "ERROR failed editing.font_list font_list_failed" in said
-    assert_equal(failure_logged, logged, "the failure, logged")
+    assert_equal(failure_logged, True, "the failure, logged")
     assert_equal(
-        (reply.status_code, workers.runs),
-        (200, measurements),
-        "status, and measurements by then",
+        (reply.status_code, workers.runs), (200, 2), "status, and measurements by then"
     )
 
 

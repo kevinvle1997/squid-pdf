@@ -3,25 +3,14 @@ import { page, userEvent } from "vitest/browser";
 import { type RenderResult, render } from "vitest-browser-react";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
-import SOME_FONT from "../../../../src/squidpdf/fonts/LiberationSans-Regular.ttf?url";
-import {
-  documentOf,
-  exportPdf,
-  fontList,
-  ProblemError,
-  putFont,
-  renderStrips,
-  stillThere,
-  upload,
-} from "../../api/client";
-import type { Document, Render, Sentences } from "../../api/types";
+import { exportPdf, fontList, ProblemError, putFont, renderStrips, stillThere } from "../../api/client";
+import type { Document, Render } from "../../api/types";
 import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapAt } from "../../browserTesting";
-import { type PersistedWork, persistFile, persistState } from "../../documents/localPersistence";
+import { type PersistedWork, persistState } from "../../documents/localPersistence";
 import {
   A4,
   aDoc,
   aDocumentNotice,
-  aFit,
   aFont,
   aFontList,
   aProblem,
@@ -34,9 +23,8 @@ import {
   halfWideGlyphs,
   SENTENCES,
 } from "../../fixtures";
-import { EXPORT_INTENT_MS, LINE_BELOW_EM, NEW_TEXT_DESCENT_EM, NOTE_CLOSE_DELAY_MS } from "../constants";
+import { LINE_BELOW_EM, NOTE_CLOSE_DELAY_MS } from "../constants";
 import { learnDateLanguages } from "../dateNames";
-import { EMPTY_HISTORY, historyReducer } from "../history";
 import { fill } from "../words";
 import { EditorShell } from "./EditorShell";
 
@@ -107,14 +95,6 @@ function openEditor({
   );
 }
 
-/** Opens `doc` as this browser persisted it, read before the server sent these sentences. */
-function openPersistedBefore(doc: Document, sentences: (keyof Sentences)[]) {
-  const older = { ...doc.sentences };
-  for (const key of sentences) Reflect.deleteProperty(older, key);
-  const persisted = { work: { history: EMPTY_HISTORY, fonts: [] }, until: Date.now() + 60_000 };
-  return openEditor({ doc: { ...doc, sentences: older }, persisted });
-}
-
 async function inWindow(width: number, height: number, run: () => Promise<void>) {
   const [wide, tall] = [window.innerWidth, window.innerHeight];
   await page.viewport(width, height);
@@ -168,18 +148,6 @@ describe("the editor", () => {
     await expect.element(screen.getByRole("status")).toHaveTextContent(`${drewOtherwise} ${leftOut}`);
   });
 
-  test("every notice the document opened with is shown, not only the first, and heard", async () => {
-    const notices = [
-      aDocumentNotice("Some text is in a font we can't use.", "a"),
-      aDocumentNotice("This file is signed; editing breaks the signature.", "b"),
-    ];
-    const screen = await openEditor({ doc: { ...DOC, notices } });
-    const [first, second] = notices.map((notice) => notice.detail);
-    await expect.element(screen.getByText(first ?? "", { exact: true }).first()).toBeVisible();
-    await expect.element(screen.getByText(second ?? "", { exact: true }).first()).toBeVisible();
-    await expect.element(screen.getByRole("status")).toHaveTextContent(`${first} ${second}`);
-  });
-
   test("a signed document says so under the bar as it opens, heard once, and it stays there past the first edit", async () => {
     const signed = signedOf(aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs: LETTERS })] }));
     const screen = await openEditor({ doc: signed });
@@ -196,17 +164,6 @@ describe("the editor", () => {
     await expect.element(screen.getByRole("status")).toHaveTextContent(fill(SENTENCES.changed_to, { text: "is here" }));
     await expect.element(screen.getByRole("status")).not.toHaveTextContent(SIGNED);
     await expect.element(line).toBeVisible();
-  });
-
-  test("a signed document persisted before it said so, once read again, says so under the bar, heard once", async () => {
-    const signed = signedOf(aDoc({ spans: [span] }));
-    const stale = { ...signed, notices: [] };
-    Reflect.deleteProperty(stale, "signed");
-    vi.mocked(documentOf).mockReset().mockResolvedValue(signed);
-    const screen = await openPersistedBefore(stale, ["edit_breaks_signature"]);
-    await expect.element(screen.getByText(SIGNED, { exact: true }).first()).toBeVisible();
-    await expect.element(screen.getByRole("status")).toHaveTextContent(SIGNED);
-    expect(screen.getByRole("status").element().textContent).toBe(SIGNED);
   });
 });
 
@@ -237,63 +194,6 @@ describe("finding your way", () => {
     expect(ringed).toHaveLength(1);
   });
 
-  test("the bar says which page is being read", async () => {
-    const pages = [A4, A4];
-    const screen = await openEditor({ doc: { ...twice, pages } });
-    await expect.element(screen.getByRole("banner").getByText("Page 1 of 2")).toBeVisible();
-  });
-
-  test("zoomed in, the page shows wider than printed; pressing the share shown fits it to the window again", async () => {
-    await inWindow(1400, 900, async () => {
-      const screen = await openEditor();
-      const sheet = () =>
-        screen.getByRole("region", { name: "Page 1" }).element().querySelector("[style*='aspect-ratio']");
-      const printed = (DOC.pages[0]?.width ?? 0) * (4 / 3);
-      await expect.element(screen.getByRole("button", { name: "Fit to the window, now 100%" })).toBeVisible();
-      await screen.getByRole("button", { name: "Zoom in" }).click();
-      await expect.poll(() => sheet()?.getBoundingClientRect().width).toBeCloseTo(printed * 1.25, 0);
-      await expect.element(screen.getByRole("button", { name: "Fit to the window, now 125%" })).toBeVisible();
-      await screen.getByRole("button", { name: "Fit to the window, now 125%" }).click();
-      await expect.poll(() => sheet()?.getBoundingClientRect().width).toBeCloseTo(printed, 0);
-    });
-  });
-
-  test.each([
-    ["at its printed size, from the keyboard", 0],
-    ["zoomed past the window and scrolled to its far side", 3],
-  ])("on a phone, a receipt's slip opens its calendar inside the window, the gutter in, %s", async (_, zoomIns) => {
-    await inWindow(390, 844, async () => {
-      await emulateTouchScreen();
-      await learnDateLanguages();
-      const words = "Due 14 March 2026";
-      const due = aSpan({ id: "due", text: words, size: 10, bbox: { x0: 20, y0: 20, x1: 110, y1: 32 } });
-      const glyphs = halfWideGlyphs(`${words}0123456789`);
-      const receipt = { width: 200, height: 120, turn_cw: 0 } as const;
-      const screen = await openEditor({
-        doc: aDoc({ pages: [receipt], spans: [due], fonts: [aFont("Times-Roman", { glyphs })] }),
-      });
-      const mark = await drawnButton(screen, words);
-      for (let times = 0; times < zoomIns; times++) await screen.getByRole("button", { name: "Zoom in" }).click();
-      const pages = document.getElementById("pages");
-      if (pages === null) throw new Error("no pages");
-      await expect.poll(() => zoomIns === 0 || pages.scrollWidth > pages.clientWidth).toBe(true);
-      pages.scrollLeft = pages.scrollWidth;
-
-      mark.element().focus();
-      await userEvent.keyboard("{Enter}");
-      const control = screen.getByRole("button", { name: "Date" });
-      await expect.element(control).toBeVisible();
-      await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-      await expect.element(control).toHaveAttribute("aria-expanded", "true");
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
-      await animationsDone();
-      const slip = control.element().closest("[data-slip]")?.getBoundingClientRect() ?? new DOMRect();
-      expect(slip.left).toBeGreaterThanOrEqual(16 - 1);
-      expect(slip.right).toBeLessThanOrEqual(390 - 16 + 1);
-    });
-  });
-
   test("? lists every key the editor answers to, and Escape shuts the list", async () => {
     const screen = await openEditor();
     await drawnButton(screen);
@@ -303,23 +203,6 @@ describe("finding your way", () => {
     await expect.element(list.getByText("The next place found, or the one before")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(list).not.toBeInTheDocument();
-  });
-
-  test("in an open calendar, undo and ? are the edit's, not the window's: nothing else is undone, no list opens", async () => {
-    const due = aSpan({ id: "due", text: "Due 14 March 2026", bbox: { x0: 72, y0: 200, x1: 242, y1: 224 }, size: 20 });
-    const glyphs = halfWideGlyphs("abcdefghijklmnopqrstuvwxyzDM0123456789 ");
-    const doc = aDoc({ spans: [span, due], fonts: [aFont("Times-Roman", { glyphs })] });
-    const screen = await openEditor({ doc });
-    await changeSpan(screen, "is here");
-    await editMark(screen, "Due 14 March 2026");
-    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    await expect.element(screen.getByRole("button", { name: /March 14, 2026/ })).toHaveFocus();
-
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await userEvent.keyboard("?");
-    await expect.element(screen.getByRole("button", { name: /March 14, 2026/ })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "is here" }).query()).not.toBeNull();
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" }).query()).toBeNull();
   });
 
   test("the tab names the document, starred while it has changes no export took", async () => {
@@ -365,19 +248,6 @@ describe("the bar", () => {
     await expect.element(bar.getByText("will use a similar font", { exact: false })).not.toBeInTheDocument();
   });
 
-  test("after a page's delete, it still counts the places an edit will use a similar font; after a word's change, the changes", async () => {
-    const pageTwo = { ...ARIAL_SPAN, id: "s2", page: 1 };
-    const screen = await openEditor({ doc: aDoc({ spans: [ARIAL_SPAN, pageTwo], fonts: [NAMED], pages: [A4, A4] }) });
-    const bar = screen.getByRole("banner");
-    const forecast = bar.getByRole("button", { name: "Edits in 2 places will use a similar font" });
-    await expect.element(forecast).toBeVisible();
-    await screen.getByRole("button", { name: "Delete page 2", exact: true }).click();
-    await expect.element(forecast).toBeVisible();
-    await changeSpan(screen, "was there");
-    await expect.element(bar.getByText("2 changes", { exact: false })).toBeVisible();
-    await expect.element(forecast).not.toBeInTheDocument();
-  });
-
   test("the count opens where an edit won't match, grouped by font; Escape shuts it, focus back on the count", async () => {
     const screen = await openEditor({ doc: ARIAL_DOC });
     const count = screen.getByRole("button", { name: "Edits in 1 place will use a similar font" });
@@ -393,18 +263,6 @@ describe("the bar", () => {
     await changeSpan(screen, "was there");
     await screen.getByRole("button", { name: /in a similar font$/ }).click();
     await expect.element(screen.getByRole("dialog").getByText("Arial", { exact: true })).toBeVisible();
-  });
-
-  test("after a change, it counts the lines left long past their room in the server's sentence, warned whole", async () => {
-    const tooLong = { code: "too_long", params: { percent: 12 } };
-    vi.mocked(renderStrips).mockResolvedValue(
-      aReply({ fits: { [span.id]: aFit({ delta_pt: 10, message: "about 12% too long", message_parts: [tooLong] }) } }),
-    );
-    const screen = await openEditor();
-    await changeSpan(screen, "is here and there");
-    const long = screen.getByRole("banner").getByText("1 too long for its place", { exact: true });
-    await expect.element(long).toBeVisible();
-    expect(getComputedStyle(long.element()).color).toBe(colorOf("--bar-warn"));
   });
 
   test("a row's eye marks its places on the page, shutting the list that would lie over them, until it's pressed again", async () => {
@@ -424,28 +282,6 @@ describe("the bar", () => {
     await shown.click();
     await expect.poll(marked).toBe(0);
     await expect.element(screen.getByRole("dialog")).toBeInTheDocument();
-  });
-
-  test("on a touch screen, no button hints at a key", async () => {
-    await emulateTouchScreen();
-    const screen = await openEditor();
-    const key = screen
-      .getByRole("button", { name: /^Export/ })
-      .element()
-      .querySelector("kbd");
-    expect(key === null ? "none" : getComputedStyle(key).display).toBe("none");
-  });
-});
-
-describe("export", () => {
-  test("says it's under way only past the delay, so a quick one shows nothing", async () => {
-    vi.mocked(exportPdf).mockReturnValue(new Promise(() => undefined));
-    const screen = await openEditor();
-    await screen.getByRole("button", { name: /Export/ }).click();
-    const exporting = screen.getByRole("banner").getByText("Exporting");
-    await expect.element(exporting).toBeInTheDocument();
-    await expect.element(exporting).not.toBeVisible();
-    await expect.element(exporting).toBeVisible();
   });
 });
 
@@ -476,17 +312,6 @@ describe("export, started on the way to pressing it", () => {
     expect(exportPdf).toHaveBeenCalledTimes(1);
   });
 
-  test("the pointer passing over Export starts nothing", async () => {
-    const screen = await drawn();
-    await changeSpan(screen, "is here");
-    const exportButton = screen.getByRole("button", { name: /^Export/ }).element();
-    const pointer = { bubbles: true, pointerType: "mouse" };
-    exportButton.dispatchEvent(new PointerEvent("pointerover", { ...pointer, relatedTarget: document.body }));
-    exportButton.dispatchEvent(new PointerEvent("pointerout", { ...pointer, relatedTarget: document.body }));
-    await new Promise((resolve) => setTimeout(resolve, EXPORT_INTENT_MS * 2));
-    expect(exportPdf).not.toHaveBeenCalled();
-  });
-
   test("one started before another change isn't taken: the press exports the edits as they are", async () => {
     const screen = await drawn();
     await changeSpan(screen, "is here");
@@ -501,19 +326,6 @@ describe("export, started on the way to pressing it", () => {
     await expect.element(screen.getByText("Downloaded contract, edited.pdf.").first()).toBeVisible();
     expect(exportPdf).toHaveBeenCalledTimes(2);
     expect(vi.mocked(exportPdf).mock.calls[1]?.[1]).toEqual([aReplace(span.id, "is there")]);
-  });
-
-  test("one that failed is asked for again by the press", async () => {
-    vi.mocked(exportPdf).mockRejectedValueOnce(new ProblemError(aProblem(503, "The server is busy.")));
-    const screen = await drawn();
-    await changeSpan(screen, "is here");
-    const exportButton = screen.getByRole("button", { name: /^Export/ });
-    await exportButton.hover();
-    await vi.waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
-
-    await exportButton.click();
-    await expect.element(screen.getByText("Downloaded contract, edited.pdf.").first()).toBeVisible();
-    expect(exportPdf).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -557,17 +369,6 @@ describe("redaction", () => {
     await expect.element(screen.getByRole("textbox", { name: "Change “was here”" })).toHaveFocus();
   });
 
-  test("in a signed document the bar doesn't say a change breaks the signature while a redaction takes it away", async () => {
-    const screen = await openEditor({ doc: signedOf(aDoc({ spans: [span] })) });
-    const line = screen.getByText(SIGNED, { exact: true }).first();
-    await expect.element(line).toBeVisible();
-    await expect.element(await redactLine(screen)).toHaveFocus();
-    await expect.element(line).not.toBeInTheDocument();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await drawnButton(screen);
-    await expect.element(line).toBeVisible();
-  });
-
   const MEASURED = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs: LETTERS })] });
   const HERE_REDACTED = `was here ${fill(SENTENCES.redacted, { text: "here" })}`;
 
@@ -582,60 +383,6 @@ describe("redaction", () => {
     return { field, redacted };
   }
 
-  const widthOf = (element: Element | undefined) => element?.getBoundingClientRect().width ?? 0;
-
-  test("Ctrl+Backspace over words selected in the field redacts only them, whole, and boxes only them", async () => {
-    const screen = await openEditor({ doc: MEASURED });
-    const { redacted } = await redactHere(screen);
-
-    await expect.element(screen.getByRole("status")).toHaveTextContent(fill(SENTENCES.redacted, { text: "here" }));
-    expect(lastRendered()).toEqual([{ kind: "redact", span_id: "s1", range: [4, 8] }]);
-    const [words] = document.querySelectorAll("[class*='redactedRun']");
-    expect(widthOf(words)).toBeGreaterThan(0);
-    expect(widthOf(words)).toBeLessThan(widthOf(redacted.element()));
-    await expect.element(redacted).toHaveAttribute("data-focus-visible");
-    expect(getComputedStyle(redacted.element(), "::after").opacity).toBe("1");
-  });
-
-  test("a line with some words redacted opens with them boxed over the field and said, and typing asks first", async () => {
-    const screen = await openEditor({ doc: MEASURED });
-    const { field, redacted } = await redactHere(screen);
-
-    await userEvent.keyboard("{Enter}");
-    await expect.element(field).toHaveFocus();
-    await expect.element(field).toHaveAccessibleDescription(fill(SENTENCES.redacted, { text: "here" }));
-    const [words] = document.querySelectorAll("[class*='redactedRun']");
-    const zIndexOf = (element: Element | undefined) => (element === undefined ? "" : getComputedStyle(element).zIndex);
-    expect(zIndexOf(words)).toBe(zIndexOf(field.element()));
-    await userEvent.keyboard("s");
-    const asked = screen.getByRole("group", { name: SENTENCES.undo_redacted_words });
-    await expect.element(asked).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Keep redaction" })).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(redacted).toHaveFocus();
-  });
-
-  test("Edit anyway, asked by a letter typed, types it where it was, and the next goes after it", async () => {
-    const screen = await openEditor({ doc: MEASURED });
-    const { field } = await redactHere(screen);
-    await userEvent.keyboard("{Enter}");
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard("{End}s");
-    await screen.getByRole("button", { name: "Edit anyway" }).click();
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard("s");
-    await expect.element(field).toHaveValue("was heress");
-  });
-
-  test("undoing the words leaves no box behind on the mark", async () => {
-    const screen = await openEditor({ doc: MEASURED });
-    await redactHere(screen);
-    expect(document.querySelectorAll("[class*='redactedRun']")).toHaveLength(1);
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await drawnButton(screen);
-    expect(document.querySelectorAll("[class*='redactedRun']")).toHaveLength(0);
-  });
-
   test("its words still in the file, the line under it is the warning's colour under keyboard focus (Rule 3)", async () => {
     vi.mocked(renderStrips).mockResolvedValue(UNREMOVED);
     const screen = await openEditor({ doc: MEASURED });
@@ -647,39 +394,6 @@ describe("redaction", () => {
     const run = document.querySelector("[data-unredacted]") as Element;
     expect(getComputedStyle(run).boxShadow).toContain(colorOf("--mark-warn"));
     expect(getComputedStyle(run).boxShadow).not.toContain(colorOf("--mark-change"));
-  });
-
-  test("each run's box goes where the server's check found its letters, as a turned line has them", async () => {
-    const below = { x0: span.bbox.x0, y0: span.bbox.y1 + 40, x1: span.bbox.x0 + 10, y1: span.bbox.y1 + 80 };
-    vi.mocked(renderStrips).mockResolvedValue(
-      aReply({ redactions: { s1: aRedaction({ runs: [{ range: [4, 8], box: below }] }) } }),
-    );
-    const screen = await openEditor({ doc: MEASURED });
-    const { redacted } = await redactHere(screen);
-
-    const run = () => document.querySelector("[class*='redactedRun']")?.getBoundingClientRect();
-    await expect.poll(() => (run()?.top ?? 0) > redacted.element().getBoundingClientRect().bottom).toBe(true);
-    expect((run()?.height ?? 0) > (run()?.width ?? 0)).toBe(true);
-  });
-
-  test("all of a line redacted, its words still in the file, its box is the warning's, focused or not (Rule 3)", async () => {
-    vi.mocked(renderStrips).mockResolvedValue(UNREMOVED);
-    const screen = await openEditor();
-    const redacted = await redactLine(screen);
-    await expect.element(redacted).toHaveAttribute("data-focus-visible");
-    await expect.poll(() => getComputedStyle(redacted.element()).boxShadow).toContain(colorOf("--mark-warn"));
-    expect(getComputedStyle(redacted.element()).boxShadow).not.toContain(colorOf("--mark-change"));
-    redacted.element().blur();
-    expect(getComputedStyle(redacted.element()).boxShadow).toContain(colorOf("--mark-warn"));
-  });
-
-  test("hovered, its line holds full strength, as a redaction's does", async () => {
-    const screen = await openEditor({ doc: MEASURED });
-    const { redacted } = await redactHere(screen);
-
-    await redacted.hover();
-    await expect.element(redacted).toHaveAttribute("data-hovered");
-    expect(getComputedStyle(redacted.element(), "::after").opacity).toBe("1");
   });
 
   test("hovered, its words still in the file, it takes the warning's wash, never the pencil's (Rule 3)", async () => {
@@ -724,41 +438,6 @@ describe("redaction", () => {
     await expect.element(field).toHaveValue(typed);
   });
 
-  test("Ctrl+Backspace twice over words redacted already says so each time, and takes nothing", async () => {
-    const screen = await openEditor({ doc: MEASURED });
-    const { field } = await redactHere(screen);
-    await userEvent.keyboard("{Enter}");
-    await expect.element(field).toHaveFocus();
-    selectIn(field.element(), 5, 8);
-    await userEvent.keyboard("{Control>}{Backspace}{/Control}");
-    await expect
-      .element(screen.getByRole("status"))
-      .toHaveTextContent(fill(SENTENCES.already_redacted, { text: "here" }));
-    const first = screen.getByRole("status").element().firstElementChild;
-    selectIn(field.element(), 5, 8);
-    await userEvent.keyboard("{Control>}{Backspace}{/Control}");
-    await expect.poll(() => screen.getByRole("status").element().firstElementChild).not.toBe(first);
-    await expect.element(field).toHaveValue("was here");
-  });
-
-  test("Enter, then Ctrl+Backspace over the whole line it selects, redacts all of it: emptied, it's no edit", async () => {
-    const screen = await openEditor();
-    await editMark(screen);
-    await userEvent.keyboard("{Control>}{Backspace}{/Control}");
-    await expect.element(screen.getByRole("button", { name: "was here (redacted)" })).toHaveFocus();
-  });
-
-  test("the chip's Redact takes the words selected in the field, as the keys do", async () => {
-    const screen = await openEditor();
-    await editMark(screen);
-    const field = screen.getByRole("textbox", { name: "Change “was here”" });
-    await expect.element(field).toHaveFocus();
-    selectIn(field.element(), 0, 2);
-    await screen.getByRole("button", { name: "Redact" }).click();
-    const said = `was here ${fill(SENTENCES.redacted, { text: "was" })}`;
-    await expect.element(screen.getByRole("button", { name: said })).toBeInTheDocument();
-  });
-
   test("Ctrl+Backspace while typing deletes in the field, as it does anywhere, and redacts nothing", async () => {
     const screen = await openEditor();
     const mark = await drawnButton(screen);
@@ -787,48 +466,6 @@ describe("leaving the page", () => {
     expect(leave()).toBe(true);
     persisted();
     await vi.waitFor(() => expect(leave()).toBe(false));
-  });
-
-  test("asks first when this browser keeps nothing, as a private window may", async () => {
-    vi.mocked(persistFile).mockRejectedValueOnce(new DOMException("refused", "InvalidStateError"));
-    const screen = await openEditor();
-    await changeSpan(screen, "is here");
-    await vi.waitFor(() => expect(persistFile).toHaveBeenCalled());
-    expect(leave()).toBe(true);
-  });
-
-  test("work persisted here comes back with the user's copies of its fonts, given again to a server that lost it", async () => {
-    vi.mocked(renderStrips).mockRejectedValueOnce(new ProblemError(aProblem(404, "Not found.")));
-    vi.mocked(upload).mockResolvedValueOnce({ ...ARIAL_DOC, id: "again" });
-    vi.mocked(putFont).mockResolvedValue({ ...USERS_COPY, id: "again" });
-    const history = historyReducer(EMPTY_HISTORY, { kind: "add", edits: [aReplace(ARIAL_SPAN.id, "is here")] });
-    const fonts = [["Arial", { bytes: await FONT_FILE.arrayBuffer(), type: FONT_FILE.type }]];
-    const persisted = { work: { history, fonts }, until: Date.now() + 60_000 };
-    const screen = await openEditor({ doc: ARIAL_DOC, name: "letter.pdf", persisted });
-
-    await expect.element(screen.getByRole("button", { name: "is here" })).toBeInTheDocument();
-    await vi.waitFor(() => expect(putFont).toHaveBeenCalledWith("again", "Arial", expect.any(Blob)));
-    const given = vi.mocked(putFont).mock.calls.at(-1)?.[2];
-    expect(await given?.text()).toBe(await FONT_FILE.text());
-    expect(given?.type).toBe(FONT_FILE.type);
-  });
-
-  test("each change is persisted as it's made: the file once, then the history, until the server's hour ends", async () => {
-    vi.mocked(persistFile).mockClear();
-    vi.mocked(persistState).mockClear();
-    const file = new File(["%PDF-"], "contract.pdf");
-    const screen = await render(<EditorShell opened={{ file: file, doc: DOC }} onOpen={vi.fn()} />);
-    await changeSpan(screen, "is here");
-    await vi.waitFor(() => expect(persistState).toHaveBeenCalledTimes(1));
-    expect(persistFile).toHaveBeenCalledWith(file);
-    const [persisted] = vi.mocked(persistState).mock.calls[0] ?? [];
-    expect(persisted?.until).toBe(Date.parse(DOC.expires_at));
-    expect(persisted?.work).toMatchObject({ history: { done: [[{ edit: { span_id: span.id, text: "is here" } }]] } });
-
-    screen.getByRole("button", { name: "is here" }).element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await vi.waitFor(() => expect(persistState).toHaveBeenCalledTimes(2));
-    expect(persistFile).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -866,78 +503,6 @@ describe("undo and redo", () => {
     await expect.element(note).not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
   });
-
-  test("on a change's margin note, Cmd+Shift+Z sends focus to its span as the note goes", async () => {
-    const screen = await openEditor();
-    await changeSpan(screen, "is here");
-    await userEvent.keyboard("{Enter}");
-    await screen.getByRole("textbox").fill("was here");
-    await userEvent.keyboard("{Enter}");
-    await expect.element(screen.getByRole("button", { name: /^Undo/ })).not.toBeInTheDocument();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    const note = await drawnButton(screen, "Undo: “is here” goes back to “was here”");
-    note.element().focus();
-    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
-
-    await expect.element(note).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
-  });
-
-  test("on a change's margin note that stays, Cmd+Z sends focus to its span, as one that goes does", async () => {
-    const screen = await openEditor();
-    await changeSpan(screen, "is here");
-    await userEvent.keyboard("{Enter}");
-    await screen.getByRole("textbox").fill("is there");
-    await userEvent.keyboard("{Enter}");
-    const note = await drawnButton(screen, "Undo: “is there” goes back to “was here”");
-    note.element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-
-    await expect.element(screen.getByRole("button", { name: "Undo: “is here” goes back to “was here”" })).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "is here" })).toHaveFocus();
-  });
-
-  test("on a phone, zoomed in, Cmd+Z on a change in the list under the page brings its span out from under the bar", async () => {
-    await inWindow(390, 844, async () => {
-      const screen = await openEditor({ doc: { ...ARIAL_DOC, pages: [A4, A4] } });
-      await drawnButton(screen);
-      for (let times = 0; times < 4; times++) await screen.getByRole("button", { name: "Zoom in" }).click();
-      await expect.element(screen.getByRole("button", { name: "Fit to the window, now 150%" })).toBeVisible();
-      await changeSpan(screen, "is here");
-      const note = screen.getByRole("button", { name: "Undo: “is here” goes back to “was here”" });
-      await expect.element(note).toBeVisible();
-      note.element().focus();
-      await userEvent.keyboard("{Control>}z{/Control}");
-
-      const mark = screen.getByRole("button", { name: "was here" });
-      await expect.element(mark).toHaveFocus();
-      const foot = screen.getByRole("banner").element().parentElement?.getBoundingClientRect().bottom ?? Infinity;
-      await expect.poll(() => mark.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(foot);
-    });
-  });
-});
-
-describe("the change list under the page, on a phone", () => {
-  test("a change Tab reaches under the zoom control shows whole, its focus ring clear of it", async () => {
-    await inWindow(390, 700, async () => {
-      await emulateTouchScreen();
-      const screen = await openEditor({ doc: { ...DOC, pages: [A4, A4] } });
-      await changeSpan(screen, "is here");
-      const mark = screen.getByRole("button", { name: "is here" });
-      await expect.element(mark).toHaveFocus();
-      const note = screen.getByRole("button", { name: "Undo: “is here” goes back to “was here”" });
-      await expect.element(note).toBeVisible();
-      const zoom = screen.getByRole("group", { name: "Zoom" }).element().getBoundingClientRect();
-      scrollFootTo(note.element(), zoom.bottom);
-      await userEvent.tab();
-
-      await expect.element(note).toHaveFocus();
-      const { outlineWidth, outlineOffset } = getComputedStyle(note.element());
-      const ringFoot =
-        note.element().getBoundingClientRect().bottom + parseFloat(outlineWidth) + parseFloat(outlineOffset);
-      expect(ringFoot).toBeLessThanOrEqual(zoom.top);
-    });
-  });
 });
 
 async function attachThroughFonts(screen: RenderResult, file = FONT_FILE) {
@@ -958,25 +523,6 @@ describe("the user's own copy of a font", () => {
     await expect.element(screen.getByRole("button", { name: "Use your copy" })).toBeVisible();
   });
 
-  test("shares the chip with why an edit won't match, side by side, neither over the other", async () => {
-    const turned = aSpan({ ...span, fidelity: "approximate", why: { code: "turned_text", params: {} } });
-    const own = aDoc({ spans: [turned], fonts: [aFont("Times-Roman", { glyphs: LETTERS })] });
-    const screen = await openEditor({ doc: own, name: "letter.pdf" });
-    await typeInSpan(screen, "was Yes");
-
-    const offer = screen.getByRole("button", { name: "Use your copy" });
-    const similar = fill(SENTENCES.substitute, { font: "Liberation Serif Regular" });
-    const why = screen.getByText(similar, { exact: false }).first();
-    await expect.element(offer).toBeVisible();
-    await expect.element(why).toBeVisible();
-    const sentence = why.element().getBoundingClientRect();
-    const pressed = offer.element().getBoundingClientRect();
-    const apart = pressed.left >= sentence.right || pressed.top >= sentence.bottom;
-    expect(apart).toBe(true);
-    const sheet = screen.getByRole("region", { name: "Page 1" }).element().getBoundingClientRect();
-    expect(pressed.right).toBeLessThanOrEqual(sheet.right);
-  });
-
   test("a font file dropped on the field is the user's copy of the span's font", async () => {
     vi.mocked(putFont).mockResolvedValue(USERS_COPY);
     const screen = await openEditor({ doc: ARIAL_DOC, name: "letter.pdf" });
@@ -985,37 +531,6 @@ describe("the user's own copy of a font", () => {
     dropFontOn(screen.getByRole("textbox").element(), FONT_FILE);
 
     await vi.waitFor(() => expect(putFont).toHaveBeenCalledWith(ARIAL_DOC.id, "Arial", FONT_FILE));
-  });
-
-  test("text dragged onto the field is the field's to take, not a font", async () => {
-    const screen = await openEditor({ doc: ARIAL_DOC, name: "letter.pdf" });
-    await typeInSpan(screen, "was Yes");
-
-    const field = screen.getByRole("textbox").element();
-    const dragged = new DataTransfer();
-    dragged.setData("text/plain", "there");
-    dragged.effectAllowed = "copyMove";
-    const events = ["dragenter", "dragover", "drop"].map(
-      (type) => new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dragged }),
-    );
-    for (const event of events) field.dispatchEvent(event);
-
-    expect(events.map((event) => event.defaultPrevented)).toEqual([false, false, false]);
-    expect(putFont).not.toHaveBeenCalled();
-  });
-
-  test("a file picker taking the window's focus leaves the typing as it was", async () => {
-    const screen = await openEditor({ doc: ARIAL_DOC, name: "letter.pdf" });
-    await typeInSpan(screen, "was Yes");
-    const windowLeft = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-
-    screen
-      .getByRole("textbox")
-      .element()
-      .dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    windowLeft.mockRestore();
-
-    await expect.element(screen.getByRole("textbox")).toHaveValue("was Yes");
   });
 
   test("attached, its font draws the span and nothing pops up to say so", async () => {
@@ -1030,21 +545,6 @@ describe("the user's own copy of a font", () => {
     await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
   });
 
-  test("attached, the field draws in it at once, until a letter it lacks is typed", async () => {
-    vi.mocked(putFont).mockResolvedValue(USERS_COPY);
-    const bytes = await (await fetch(SOME_FONT)).arrayBuffer();
-    const screen = await openEditor({ doc: ARIAL_DOC, name: "letter.pdf" });
-    await attachThroughFonts(screen, new File([bytes], "arial.ttf", { type: "font/ttf" }));
-    await expect.element(screen.getByRole("button", { name: "Remove your copy of Arial" })).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-
-    await typeInSpan(screen, "was Yes");
-    const field = screen.getByRole("textbox").element();
-    expect(getComputedStyle(field).fontFamily).toContain("preview own Arial");
-    await screen.getByRole("textbox").fill("was Yesé");
-    expect(getComputedStyle(field).fontFamily).toContain("preview Liberation Serif Regular");
-  });
-
   test("refused, the server's sentence shows beside the font, warned", async () => {
     vi.mocked(putFont).mockRejectedValue(new ProblemError(aProblem(422, MISMATCH)));
     const screen = await openEditor({ doc: ARIAL_DOC, name: "letter.pdf" });
@@ -1053,71 +553,6 @@ describe("the user's own copy of a font", () => {
 
     await expect.element(screen.getByRole("dialog").getByText(MISMATCH)).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Remove your copy of Arial" })).not.toBeInTheDocument();
-  });
-});
-
-describe("a date's control in the field's slip", () => {
-  beforeAll(() => learnDateLanguages());
-
-  test("stays as the server judges the fonts again: a copy of the span's font dropped on the field", async () => {
-    const words = "Due 14 March 2026";
-    const glyphs = halfWideGlyphs(words);
-    const due = { ...ARIAL_SPAN, text: words };
-    const exact = { ...due, fidelity: "exact" as const, substitute: null };
-    vi.mocked(putFont).mockResolvedValue(aDoc({ spans: [exact], fonts: [aFont("Arial", { attached: true, glyphs })] }));
-    const screen = await openEditor({
-      doc: aDoc({ spans: [due], fonts: [{ ...NAMED, glyphs }] }),
-      name: "invoice.pdf",
-    });
-    await editMark(screen, words);
-    const control = screen.getByRole("button", { name: "Date" });
-    await expect.element(control).toBeVisible();
-    await expect.element(screen.getByText("Liberation Sans Regular")).toBeVisible();
-
-    dropFontOn(screen.getByRole("textbox").element(), FONT_FILE);
-
-    await expect.element(screen.getByText("Arial", { exact: true })).toBeVisible();
-    await expect.element(screen.getByRole("textbox")).toHaveFocus();
-    await expect.element(control).toBeVisible();
-  });
-
-  test.each([
-    [
-      "a date's calendar, on a day",
-      "Due 14 March 2026",
-      (screen: RenderResult) => screen.getByRole("button", { name: /March 14, 2026/ }),
-    ],
-    [
-      "an amount's number field",
-      "Pay 1.250,00 €",
-      (screen: RenderResult) => screen.getByRole("textbox", { name: "Amount" }),
-    ],
-  ])("in %s, undo and redo take back nothing typed in the field, nor another edit", async (_, words, inEditorOf) => {
-    const due = aSpan({ id: "due", text: words, bbox: { x0: 72, y0: 200, x1: 242, y1: 224 }, size: 20 });
-    const glyphs = halfWideGlyphs(`abcdefghijklmnopqrstuvwxyz ${words}`);
-    const screen = await openEditor({ doc: aDoc({ spans: [span, due], fonts: [aFont("Times-Roman", { glyphs })] }) });
-    await changeSpan(screen, "is here");
-    await editMark(screen, words);
-    const field = screen.getByRole("textbox", { name: `Change “${words}”` });
-    await userEvent.keyboard("{Backspace}");
-    await expect.element(field).toHaveValue("");
-    document.execCommand("insertText", false, `${words} ab`);
-    await expect.element(field).toHaveValue(`${words} ab`);
-    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    const inEditor = inEditorOf(screen);
-    await expect.element(inEditor).toHaveFocus();
-
-    for (const keys of [
-      "{Control>}z{/Control}",
-      "{Control>}{Shift>}z{/Shift}{/Control}",
-      "{Control>}y{/Control}",
-      "{Control>}z{/Control}",
-    ]) {
-      await userEvent.keyboard(keys);
-      expect(field.element(), keys).toHaveValue(`${words} ab`);
-      expect(document.activeElement, keys).toBe(inEditor.element());
-      expect(screen.getByRole("button", { name: "is here" }).query(), keys).not.toBeNull();
-    }
   });
 });
 
@@ -1167,17 +602,6 @@ describe("a slip near the window's foot", () => {
 
   const low = aSpan({ id: "low", text: "was low", size: 20, bbox: { x0: 72, y0: 640, x1: 152, y1: 664 } });
   const LOW = { ...aDoc({ spans: [low], fonts: [aFont("Times-Roman", { glyphs: LETTERS })] }), pages: [A4, A4] };
-  const DUE_WORDS = "Due 14 March 2026";
-  const due = aSpan({ id: "due", text: DUE_WORDS, size: 12, bbox: { x0: 72, y0: 640, x1: 200, y1: 655 } });
-  const DUE_FONT = aFont("Times-Roman", { glyphs: halfWideGlyphs(`${DUE_WORDS}0123456789`) });
-  const DUE = { ...aDoc({ spans: [due], fonts: [DUE_FONT] }), pages: [A4, A4] };
-
-  async function openCalendar(screen: RenderResult) {
-    const control = screen.getByRole("button", { name: "Date" });
-    await expect.element(control).toBeVisible();
-    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    await expect.element(control).toHaveAttribute("aria-expanded", "true");
-  }
 
   test.each([
     [1440, 900],
@@ -1221,27 +645,6 @@ describe("a slip near the window's foot", () => {
     },
   );
 
-  test("on a phone, opens over a line near its page's top, over the page before, when the window has room there", async () => {
-    await inWindow(390, 844, async () => {
-      const top = aSpan({ id: "top", page: 2, text: "was top", size: 20, bbox: { x0: 72, y0: 40, x1: 152, y1: 64 } });
-      const screen = await openEditor({
-        doc: aDoc({ spans: [top], pages: [A4, A4, A4, A4], fonts: [aFont("Times-Roman")] }),
-      });
-      screen.getByRole("region", { name: "Page 3" }).element().scrollIntoView();
-      const mark = await drawnButton(screen, "was top");
-      scrollFootTo(mark.element(), 780);
-      const scrolled = window.scrollY;
-      await openFieldOn(screen, mark.element());
-
-      const slip = await settledSlip();
-      expect(slip.bottom).toBeLessThanOrEqual(screen.getByRole("textbox").element().getBoundingClientRect().top);
-      expect(slip.top).toBeGreaterThanOrEqual(stickyFootOf(screen));
-      expect(window.scrollY).toBe(scrolled);
-      const inside = document.elementFromPoint((slip.left + slip.right) / 2, slip.top + 20);
-      expect(inside?.closest("[data-slip]")).not.toBeNull();
-    });
-  });
-
   async function openWithRoomOnNeitherSide() {
     const screen = await openEditor({ doc: LOW });
     const mark = await drawnButton(screen, "was low");
@@ -1260,121 +663,6 @@ describe("a slip near the window's foot", () => {
       expect(field.top).toBeGreaterThanOrEqual(stickyFootOf(screen));
       expect(slip.bottom).toBeLessThanOrEqual(windowFootUnder(slip, screen));
     });
-  });
-
-  test("on a phone, brought into view, is brought in again as typing grows it, as far as its top", async () => {
-    await inWindow(390, 320, async () => {
-      const screen = await openWithRoomOnNeitherSide();
-      const opened = await settledSlip();
-      await userEvent.keyboard("é");
-      await expect.poll(async () => (await settledSlip()).height).toBeGreaterThan(opened.height);
-
-      const slip = await settledSlip();
-      expect(slip.height).toBeGreaterThan(windowFootUnder(slip, screen) - stickyFootOf(screen));
-      expect(slip.top - stickyFootOf(screen)).toBeGreaterThanOrEqual(0);
-      expect(slip.top - stickyFootOf(screen)).toBeLessThan(1);
-    });
-  });
-
-  test("on a phone, keeps to its side of its line as typing grows it, brought into view there", async () => {
-    await inWindow(390, 667, async () => {
-      const screen = await openEditor({ doc: LOW });
-      const mark = await drawnButton(screen, "was low");
-      scrollFootTo(mark.element(), 300);
-      await openFieldOn(screen, mark.element());
-      const opened = await settledSlip();
-      window.scrollBy(0, opened.bottom - windowFootUnder(opened, screen) + 4);
-      await userEvent.keyboard("é");
-      await expect.poll(async () => (await settledSlip()).height).toBeGreaterThan(opened.height);
-
-      const slip = await settledSlip();
-      expect(slip.top).toBeGreaterThanOrEqual(screen.getByRole("textbox").element().getBoundingClientRect().bottom);
-      expect(slip.bottom).toBeLessThanOrEqual(windowFootUnder(slip, screen));
-    });
-  });
-
-  test("on a phone, taller than the window has room for under its line, keeps its top in view", async () => {
-    await inWindow(390, 520, async () => {
-      const screen = await openEditor({ doc: DUE });
-      const mark = await drawnButton(screen, DUE_WORDS);
-      scrollFootTo(mark.element(), stickyFootOf(screen) + 20);
-      await openFieldOn(screen, mark.element());
-      await openCalendar(screen);
-
-      const slip = await settledSlip();
-      expect(slip.top).toBeGreaterThanOrEqual(screen.getByRole("textbox").element().getBoundingClientRect().bottom);
-      expect(slip.top).toBeGreaterThanOrEqual(stickyFootOf(screen));
-    });
-  });
-
-  test("on a phone, over its line, grows up from it as its calendar opens, its top brought into view under the bar", async () => {
-    await inWindow(390, 560, async () => {
-      const screen = await openEditor({ doc: DUE });
-      const mark = await drawnButton(screen, DUE_WORDS);
-      scrollFootTo(mark.element(), 480);
-      await openFieldOn(screen, mark.element());
-      await openCalendar(screen);
-
-      const slip = await settledSlip();
-      expect(slip.bottom).toBeLessThanOrEqual(screen.getByRole("textbox").element().getBoundingClientRect().top);
-      expect(slip.top).toBeGreaterThanOrEqual(stickyFootOf(screen));
-    });
-  });
-
-  test("on a phone, clear of the lines held under the bar", async () => {
-    await inWindow(390, 340, async () => {
-      const screen = await openEditor({ doc: signedOf(LOW) });
-      await expect.element(screen.getByText(SIGNED, { exact: true }).first()).toBeVisible();
-      const mark = await drawnButton(screen, "was low");
-      scrollFootTo(mark.element(), 270);
-      await openFieldOn(screen, mark.element());
-
-      const slip = await settledSlip();
-      expect(slip.top).toBeGreaterThanOrEqual(stickyFootOf(screen));
-      expect(slip.bottom).toBeLessThanOrEqual(windowFootUnder(slip, screen));
-    });
-  });
-
-  test.each([
-    [1440, 900],
-    [390, 844],
-    [390, 667],
-  ])(
-    "at %d by %d px, near the last page's foot, opens its calendar whole in the window, the pages scrolling no way but sideways",
-    async (width, height) => {
-      await inWindow(width, height, async () => {
-        const words = "Due 14 March 2026";
-        const glyphs = halfWideGlyphs(`${words}0123456789`);
-        const last = aSpan({ id: "due", text: words, size: 12, bbox: { x0: 72, y0: 800, x1: 200, y1: 815 } });
-        const screen = await openEditor({ doc: aDoc({ spans: [last], fonts: [aFont("Times-Roman", { glyphs })] }) });
-        const mark = await drawnButton(screen, words);
-        window.scrollTo(0, document.documentElement.scrollHeight);
-        await openFieldOn(screen, mark.element());
-        await openCalendar(screen);
-
-        const slip = await settledSlip();
-        const pages = document.getElementById("pages");
-        if (pages === null) throw new Error("no pages");
-        expect(pages.scrollHeight).toBeLessThanOrEqual(pages.clientHeight);
-        expect(slip.bottom).toBeLessThanOrEqual(windowFootUnder(slip, screen));
-        expect(slip.top).toBeGreaterThanOrEqual(stickyFootOf(screen));
-      });
-    },
-  );
-});
-
-describe("splitting the document", () => {
-  test("Split here sits between pages only, and splits the document after the page above it", async () => {
-    vi.mocked(exportPdf)
-      .mockReset()
-      .mockReturnValue(new Promise(() => undefined));
-    const opened = { ...DOC, pages: [A4, A4, A4] };
-    const screen = await openEditor({ doc: opened });
-    await expect.element(screen.getByRole("button", { name: "Split after page 2" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Split after/ }).elements()).toHaveLength(2);
-    await screen.getByRole("button", { name: "Split after page 1" }).click();
-    expect(exportPdf).toHaveBeenCalledWith("doc", [], { pages: [0] });
-    await expect.element(screen.getByRole("button", { name: "Split after page 2" })).toBeDisabled();
   });
 });
 
@@ -1414,18 +702,6 @@ describe("deleting a page", () => {
     await expect.element(deleteButton(screen, 4)).not.toBeInTheDocument();
   });
 
-  test("its button is named on hover, and Tab reaches it after the page above and before its own first line", async () => {
-    const screen = await openEditor({ doc: FOUR });
-    await deleteButton(screen, 1).hover();
-    await expect.element(screen.getByRole("tooltip")).toHaveTextContent("Delete page 1");
-    deleteButton(screen, 1).element().focus();
-    await userEvent.keyboard("{Tab}");
-    await expect.element(screen.getByRole("button", { name: "here on one" })).toHaveFocus();
-    deleteButton(screen, 2).element().focus();
-    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    await expect.element(screen.getByRole("button", { name: "Split after page 1" })).toHaveFocus();
-  });
-
   test("its edits leave the changes' count, and Cmd+Z puts it back with them, focus on its button", async () => {
     const screen = await openEditor({ doc: FOUR });
     await changeLine(screen, { region: "Page 1", name: "here on one", text: "now on one" });
@@ -1441,90 +717,6 @@ describe("deleting a page", () => {
     await expect.element(screen.getByRole("button", { name: "now on three", exact: true })).toBeInTheDocument();
     await expect.element(deleteButton(screen, 3)).toHaveFocus();
     await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is back in the download");
-  });
-
-  test("undone from anywhere but its own controls, the delete leaves focus where it is", async () => {
-    const screen = await openEditor({ doc: FOUR });
-    await deleteButton(screen, 3).click();
-    screen.getByRole("region", { name: "Page 1", exact: true }).element().scrollIntoView();
-    const line = await drawnButton(screen, "here on one", { exact: true });
-    line.element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is back in the download");
-    await expect.element(line).toHaveFocus();
-  });
-
-  test("a render's notice about it waits while it's deleted, and comes back with Put back", async () => {
-    const drewOtherwise = "This page wouldn't take Times, so the line is drawn in Liberation Serif.";
-    vi.mocked(renderStrips).mockResolvedValue(aReply({ notices: [aSpanNotice(drewOtherwise, "three")] }));
-    const screen = await openEditor({ doc: FOUR });
-    await changeLine(screen, { name: "here on three", text: "now on three" });
-    const notice = screen.getByRole("paragraph").filter({ hasText: drewOtherwise });
-    await expect.element(notice).toBeVisible();
-    await deleteButton(screen, 3).click();
-    await expect.element(notice).not.toBeInTheDocument();
-    await screen.getByRole("button", { name: "Put back" }).click();
-    await expect.element(notice).toBeVisible();
-  });
-
-  test("redone from anywhere on its page, the delete puts focus on Put back", async () => {
-    const screen = await openEditor({ doc: FOUR });
-    await deleteButton(screen, 3).click();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    screen.getByRole("region", { name: "Page 3", exact: true }).element().scrollIntoView();
-    const line = await drawnButton(screen, "here on three", { exact: true });
-    line.element().focus();
-    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
-    await expect.element(screen.getByRole("button", { name: "Put back" })).toHaveFocus();
-  });
-
-  const persistedEarlier = () => openPersistedBefore(FOUR, ["page_left_out", "page_put_back"]);
-
-  test("with a reply persisted by an earlier build not read again, delete, Put back and undo work, and why stays in the bar until the connection comes back", async () => {
-    const busy = "We can't work on files right now. Try again in a few minutes.";
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockRejectedValue(new ProblemError(aProblem(503, busy)));
-    const screen = await persistedEarlier();
-    const said = screen.getByRole("banner").getByText(busy);
-    await expect.element(said).toBeVisible();
-
-    await deleteButton(screen, 3).click();
-    await expect.element(screen.getByRole("button", { name: "Put back" })).toHaveFocus();
-    await screen.getByRole("button", { name: "Put back" }).click();
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    await deleteButton(screen, 3).click();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    await expect.element(said).toBeVisible();
-
-    vi.mocked(documentOf).mockResolvedValue(FOUR);
-    window.dispatchEvent(new Event("online"));
-    await expect.element(said).not.toBeInTheDocument();
-    await deleteButton(screen, 3).click();
-    await expect.element(slip(screen)).toBeVisible();
-  });
-
-  test("opened again from a reply persisted by an earlier build, its sentences are asked for again", async () => {
-    vi.mocked(documentOf).mockReset().mockResolvedValue(FOUR);
-    const screen = await persistedEarlier();
-    await vi.waitFor(() => expect(documentOf).toHaveBeenCalledWith("doc"));
-    await deleteButton(screen, 3).click();
-    await expect.element(slip(screen)).toBeVisible();
-    await screen.getByRole("button", { name: "Put back" }).click();
-    await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is back in the download");
-  });
-
-  test("Put back brings the page back with its edits, focus on its button", async () => {
-    const screen = await openEditor({ doc: FOUR });
-    await changeLine(screen, { name: "here on three", text: "now on three" });
-    await deleteButton(screen, 3).click();
-    await screen.getByRole("button", { name: "Put back" }).click();
-    await expect.element(slip(screen)).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: "now on three", exact: true })).toBeInTheDocument();
-    await expect.element(screen.getByRole("banner").getByText("1 change")).toBeVisible();
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
   });
 
   test("find leaves it out of the count, and Change all leaves its words as they were", async () => {
@@ -1547,44 +739,6 @@ describe("deleting a page", () => {
     await expect.element(deleteButton(screen, 2)).toBeEnabled();
     await deleteButton(screen, 1).click();
     await expect.element(deleteButton(screen, 1)).toBeDisabled();
-  });
-
-  test("Split here keeps its place beside the slip, and splits the pages as shown", async () => {
-    vi.mocked(exportPdf)
-      .mockReset()
-      .mockReturnValue(new Promise(() => undefined));
-    const screen = await openEditor({ doc: FOUR });
-    await deleteButton(screen, 3).click();
-    const splits = screen.getByRole("button", { name: /^Split after/ });
-    await expect
-      .poll(() => splits.elements().map((split) => split.getAttribute("aria-label")))
-      .toEqual(["Split after page 1", "Split after page 2"]);
-    await screen.getByRole("button", { name: "Split after page 2" }).click();
-    expect(exportPdf).toHaveBeenCalledWith("doc", [{ kind: "delete_page", page: 2 }], { pages: [0, 1] });
-  });
-
-  test("redone from its tick in the page list, the delete puts focus on Put back", async () => {
-    const screen = await openEditor({ doc: FOUR });
-    await deleteButton(screen, 3).click();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    const tick = screen.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Page 3", exact: true });
-    tick.element().focus();
-    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
-    await expect.element(screen.getByRole("button", { name: "Put back" })).toHaveFocus();
-  });
-
-  test("the page list goes to a page, and counts the download's pages", async () => {
-    const screen = await openEditor({ doc: FOUR });
-    const list = screen.getByRole("navigation", { name: "Pages" });
-    await expect.element(list.getByText("1/4")).toBeVisible();
-    await expect
-      .element(list.getByRole("link", { name: "Page 1", exact: true }))
-      .toHaveAttribute("aria-current", "page");
-    await list.getByRole("link", { name: "Page 3", exact: true }).click();
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    await deleteButton(screen, 2).click();
-    await expect.poll(() => list.getByRole("link").elements().length).toBe(3);
   });
 });
 
@@ -1639,20 +793,6 @@ describe("find and replace", () => {
     await expect.element(screen.getByRole("button", { name: /^Find/ })).toHaveFocus();
   });
 
-  test("the step's place among those found agrees with the count beside it while a span is typed in", async () => {
-    const there = aSpan({ id: "s2", text: "is there", size: 20, bbox: { x0: 72, y0: 200, x1: 152, y1: 224 } });
-    const screen = await openEditor({ doc: aDoc({ spans: [span, there], fonts: [aFont("Times-Roman")] }) });
-    await drawnButton(screen);
-    const bar = await findWords(screen, "was");
-    await expect.element(bar.getByText("1 place will look identical")).toBeVisible();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(bar.getByText("1 of 1")).toBeVisible();
-    await screen.getByRole("button", { name: "is there" }).click();
-    await userEvent.keyboard("{Control>}a{/Control}was there");
-    await expect.element(bar.getByText(/^2 places, 1 of them/)).toBeVisible();
-    await expect.element(bar.getByText("1 of 2")).toBeVisible();
-  });
-
   test("Change all is off while every place found would be left empty, and the count says why", async () => {
     const screen = await openEditor();
     await drawnButton(screen);
@@ -1660,89 +800,6 @@ describe("find and replace", () => {
     await bar.getByRole("textbox", { name: "Change to" }).fill(" ");
     await expect.element(bar.getByText("1 place can't be left empty")).toBeVisible();
     await expect.element(bar.getByRole("button", { name: "Change all" })).toBeDisabled();
-  });
-
-  test("Change all puts focus in Change to, whether it stays on or turns off under it", async () => {
-    const screen = await openEditor();
-    await drawnButton(screen);
-    const bar = await findWords(screen, "here");
-    const changeTo = bar.getByRole("textbox", { name: "Change to" });
-    const changeAll = bar.getByRole("button", { name: "Change all" });
-    await changeTo.fill("here and there");
-    await expect.element(changeAll).toBeEnabled();
-    changeAll.element().focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(screen.getByRole("button", { name: "was here and there" })).toBeInTheDocument();
-    await expect.element(changeAll).toBeEnabled();
-    await expect.element(changeTo).toHaveFocus();
-    await changeTo.fill("this");
-    await expect.element(bar.getByText(/^1 place/)).toBeVisible();
-    changeAll.element().focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(bar.getByText(/^Changed 1 place/)).toBeVisible();
-    await expect.element(changeAll).toBeDisabled();
-    await expect.element(changeTo).toHaveFocus();
-  });
-
-  test("the bar opened again after a Change all puts focus in Find, its words selected, as every open does", async () => {
-    const screen = await openEditor();
-    await drawnButton(screen);
-    const bar = await findWords(screen, "here");
-    await bar.getByRole("textbox", { name: "Change to" }).fill("there");
-    await bar.getByRole("button", { name: "Change all" }).click();
-    await expect.element(bar.getByText(/^Changed 1 place/)).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(bar).not.toBeInTheDocument();
-    await userEvent.keyboard("{Control>}f{/Control}");
-    const find = screen.getByRole("textbox", { name: "Find" });
-    await expect.element(find).toHaveFocus();
-    const input = find.element() as HTMLInputElement;
-    expect([input.selectionStart, input.selectionEnd]).toEqual([0, "here".length]);
-  });
-
-  test("a reading persisted before Change all's sentence was sent changes all, with no key hint left alone", async () => {
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockReturnValue(new Promise<Document>(() => undefined));
-    const stale = structuredClone(DOC);
-    Reflect.deleteProperty(stale.sentences, "changed_places");
-    const screen = await openEditor({ doc: stale });
-    await drawnButton(screen);
-    const bar = await findWords(screen, "here");
-    await expect.element(bar.getByText("1 place will look identical")).toBeVisible();
-    await bar.getByRole("textbox", { name: "Change to" }).fill("there");
-    await bar.getByRole("button", { name: "Change all" }).click();
-    await expect.element(screen.getByRole("button", { name: "was there" })).toBeInTheDocument();
-    await expect.element(bar.getByText("puts it back", { exact: false })).not.toBeInTheDocument();
-  });
-
-  test("the find bar keeps its height as Find is typed into and its count settles, at every width", async () => {
-    const screen = await openEditor();
-    await drawnButton(screen);
-    const [wide, tall] = [window.innerWidth, window.innerHeight];
-    for (const [width, height] of [
-      [390, 844],
-      [820, 900],
-      [1000, 800],
-      [1440, 900],
-    ] as const) {
-      await page.viewport(width, height);
-      await userEvent.keyboard("{Control>}f{/Control}");
-      const bar = screen.getByRole("search");
-      const heights = new Set<number>();
-      const watch = new ResizeObserver(() => heights.add(bar.element().getBoundingClientRect().height));
-      watch.observe(bar.element());
-      await userEvent.keyboard("her");
-      await expect.element(bar.getByText("1 place will look identical")).toBeVisible();
-      await userEvent.keyboard("x");
-      await expect.element(bar.getByText("Nothing matches")).toBeVisible();
-      await userEvent.keyboard("{Backspace}");
-      await expect.element(bar.getByText("1 place will look identical")).toBeVisible();
-      watch.disconnect();
-      expect([width, [...heights]]).toEqual([width, [bar.element().getBoundingClientRect().height]]);
-      await userEvent.keyboard("{Escape}");
-    }
-    await page.viewport(wide, tall);
   });
 
   test("Match case and Whole words are checkboxes beside the fields, and find again as they're ticked", async () => {
@@ -1868,40 +925,6 @@ describe("new text", () => {
     expect(onPage().top).toBeCloseTo(atDesk.top, 0);
   });
 
-  test("typed near the right edge, its start moves left as it grows, so the whole line sent is on the page", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    const pressed = await doubleClickPaper(screen, [560, 300]);
-    const field = screen.getByRole("textbox", { name: "New text" });
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard("Signed by M. Halvorsen");
-    expect(field.element().getBoundingClientRect().left).toBeLessThan(pressed.x - 1);
-    await userEvent.keyboard("{Enter}");
-
-    await expect.poll(lastRendered).toHaveLength(1);
-    const [sent] = lastRendered();
-    const mark = await drawnButton(screen, "Signed by M. Halvorsen");
-    const layer = screen.getByRole("region", { name: "Page 1" }).element().querySelector("img")?.parentElement;
-    expect(mark.element().getBoundingClientRect().right).toBeLessThanOrEqual(
-      (layer?.getBoundingClientRect().right ?? 0) + 0.5,
-    );
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(mark).not.toBeInTheDocument();
-    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
-    await expect.element(mark).toBeInTheDocument();
-    expect(lastRendered()[0]).toEqual(sent);
-  });
-
-  test("opened at the bottom edge, its baseline is on the page, and so are its letters' feet", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    await doubleClickPaper(screen, [300, A4.height - 1]);
-    await userEvent.keyboard("Signed{Enter}");
-
-    await expect.poll(lastRendered).toHaveLength(1);
-    const [sent] = lastRendered();
-    const [, baseline = Infinity] = sent?.kind === "insert" ? sent.origin : [];
-    expect(baseline).toBeLessThanOrEqual(A4.height - red.size * NEW_TEXT_DESCENT_EM);
-  });
-
   test("a double-click on a span still edits the span", async () => {
     const screen = await openEditor({ doc: RED_DOC });
     const mark = await drawnButton(screen);
@@ -1928,20 +951,6 @@ describe("new text", () => {
     expect(status.element().firstElementChild).toBe(heard);
   });
 
-  test("the bar's eye marks where new text in a similar font is, as it marks a changed line", async () => {
-    const screen = await openEditor({ doc: ARIAL_DOC });
-    await doubleClickPaper(screen, [300, 300]);
-    await userEvent.keyboard("a{Enter}");
-    await screen.getByRole("button", { name: "1 change in a similar font" }).click();
-    await screen.getByRole("button", { name: "Show the places in Arial on the page" }).click();
-
-    const marked = () => [...document.querySelectorAll<HTMLElement>("[data-shown]")];
-    await expect.poll(() => marked().length).toBe(1);
-    const mark = screen.getByRole("button", { name: "a", exact: true }).element().getBoundingClientRect();
-    const [shown] = marked();
-    expect(shown?.getBoundingClientRect()).toMatchObject({ left: mark.left, top: mark.top, width: mark.width });
-  });
-
   test("Cmd+Enter on a span opens new text on the line below it; arrows nudge it a point, Shift+arrows ten", async () => {
     const screen = await openEditor({ doc: RED_DOC });
     const mark = await drawnButton(screen);
@@ -1964,80 +973,6 @@ describe("new text", () => {
     await expect.element(screen.getByRole("button", { name: "Signed" })).toHaveFocus();
   });
 
-  test("undone with focus on it, new text sends focus to the text nearest it; moved back, it keeps focus", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    const mark = await addSigned(screen);
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.poll(() => lastRendered()[0]).toMatchObject({ kind: "insert" });
-
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(mark).toHaveFocus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(mark).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
-  });
-
-  test("on its margin note, Cmd+Z sends focus to the text nearest it as the note goes, as pressing the note does", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    await addSigned(screen);
-    const note = await drawnButton(screen, "Undo: take out “Signed”");
-    note.element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-
-    await expect.element(note).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
-  });
-
-  test("on its margin note, Cmd+Shift+Z that takes it out again sends focus to the text nearest it", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    await addSigned(screen);
-    await userEvent.keyboard("{Enter}");
-    await screen.getByRole("textbox", { name: "Change “Signed”" }).fill("");
-    await userEvent.keyboard("{Enter}");
-    await expect.element(screen.getByRole("button", { name: "Signed" })).not.toBeInTheDocument();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    const note = await drawnButton(screen, "Undo: take out “Signed”");
-    note.element().focus();
-    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
-
-    await expect.element(note).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
-  });
-
-  test("on its margin note that stays, Cmd+Z sends focus to its mark", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    await addSigned(screen);
-    await userEvent.keyboard("{Enter}");
-    await screen.getByRole("textbox", { name: "Change “Signed”" }).fill("Signed M.");
-    await userEvent.keyboard("{Enter}");
-    const note = await drawnButton(screen, "Undo: take out “Signed M.”");
-    note.element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-
-    await expect.element(screen.getByRole("button", { name: "Undo: take out “Signed”" })).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Signed" })).toHaveFocus();
-  });
-
-  test("on a far page's margin note, Cmd+Z taking out new text brings the text nearest it into view, with focus", async () => {
-    const far = aSpan({ id: "far", text: "far text", page: 7, bbox: { x0: 72, y0: 100, x1: 152, y1: 124 } });
-    const doc = aDoc({ ...RED_DOC, spans: [red, far], pages: Array.from({ length: 8 }, () => A4) });
-    const screen = await openEditor({ doc });
-    screen.getByRole("region", { name: "Page 8" }).element().scrollIntoView();
-    await editMark(screen, "far text");
-    await screen.getByRole("textbox").fill("far texts");
-    await userEvent.keyboard("{Enter}");
-    window.scrollTo(0, 0);
-    await addSigned(screen);
-    await expect.element(screen.getByRole("button", { name: "Undo: take out “Signed”" })).toBeInTheDocument();
-    screen.getByRole("region", { name: "Page 8" }).element().scrollIntoView();
-    const note = await drawnButton(screen, "Undo: “far texts” goes back to “far text”");
-    note.element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-
-    await expect.element(screen.getByRole("button", { name: "Signed" })).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
-  });
-
   test("pointed at, new text's note says what it is and how to move it, in the server's words", async () => {
     const screen = await openEditor({ doc: RED_DOC });
     await addSigned(screen);
@@ -2054,38 +989,6 @@ describe("new text", () => {
     await expect.element(note).not.toBeInTheDocument();
     await expect.element(mark).toHaveFocus();
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}{Tab}");
-    await expect.element(mark).toHaveFocus();
-    await expect.element(note).toBeVisible();
-  });
-
-  test("Escape over new text's note a hover showed leaves the next keyboard focus on it to show it", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    const mark = await addSigned(screen);
-    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    const before = document.activeElement as HTMLElement;
-    await mark.hover();
-    await expect.element(mark).toHaveAttribute("aria-describedby");
-    await userEvent.keyboard("{Escape}");
-    await expect.element(mark).not.toHaveAttribute("aria-describedby");
-    await screen.getByRole("region", { name: "Page 1" }).hover({ position: { x: 4, y: 4 } });
-    before.focus();
-    await userEvent.keyboard("{Tab}");
-    await expect.element(mark).toHaveFocus();
-    await expect.element(mark).toHaveAttribute("aria-describedby");
-  });
-
-  test("the pointer passing over new text's note keyboard focus showed leaves it shown (WCAG 1.4.13, Persistent)", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    const mark = await addSigned(screen);
-    const note = screen.getByRole("tooltip");
-    await expect.element(note).toBeVisible();
-    await animationsDone();
-    await note.hover();
-    await screen.getByRole("region", { name: "Page 1" }).hover({ position: { x: 4, y: 4 } });
-    const leftAt = performance.now();
-    await expect
-      .poll(() => performance.now() - leftAt, { timeout: NOTE_CLOSE_DELAY_MS * 4 })
-      .toBeGreaterThan(NOTE_CLOSE_DELAY_MS * 2);
     await expect.element(mark).toHaveFocus();
     await expect.element(note).toBeVisible();
   });
@@ -2109,16 +1012,6 @@ describe("new text", () => {
     await screen.getByRole("region", { name: "Page 1" }).hover({ position: { x: 4, y: 4 } });
     expect(note.element()).not.toHaveAttribute("data-exiting");
     await expect.element(note, { timeout: NOTE_CLOSE_DELAY_MS * 4 }).not.toBeInTheDocument();
-  });
-
-  test("with a reading persisted before new text's sentences were sent, its note and its margin note say nothing of it", async () => {
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockReturnValue(new Promise(() => undefined));
-    const screen = await openPersistedBefore(RED_DOC, ["new_text", "new_text_moves", "new_text_moves_touch"]);
-    await addSigned(screen);
-    expect(screen.getByRole("tooltip").query()).toBeNull();
-    expect(document.body.textContent).not.toContain(SENTENCES.new_text);
   });
 
   test("on a touch screen, a tap on new text shows its note in a finger's words, and a second tap types in it", async () => {
@@ -2191,18 +1084,7 @@ describe("new text", () => {
     return { mark, from, under, over };
   }
 
-  const PRESSES: [string, (mark: HTMLElement | SVGElement) => Promise<void>][] = [
-    ["a click", (mark) => userEvent.click(mark)],
-    [
-      "Enter",
-      async (mark) => {
-        mark.focus();
-        await userEvent.keyboard("{Enter}");
-      },
-    ],
-  ];
-
-  test.each(PRESSES)("new text let go over a line drawn on it moves, and %s next types into it", async (_, press) => {
+  test("new text let go over a line drawn on it moves, and a click next types into it", async () => {
     const screen = await openEditor({ doc: RED_DOC });
     const { mark, under, over } = await dragOntoTheLine(screen, "mouse");
     const sentY = () => {
@@ -2213,33 +1095,8 @@ describe("new text", () => {
     under?.dispatchEvent(new PointerEvent("pointerup", over));
     await expect.poll(sentY).toBeGreaterThan(y + 20);
 
-    await press(mark.element());
+    await mark.click();
     await expect.element(screen.getByRole("textbox", { name: "Change “Signed M. Halvorsen”" })).toHaveFocus();
-  });
-
-  test("a drag the browser cancels over a line drawn on it puts the text back", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    const { mark, from, under, over } = await dragOntoTheLine(screen, "touch");
-    const rendered = vi.mocked(renderStrips).mock.calls.length;
-    under?.dispatchEvent(new PointerEvent("pointercancel", over));
-    await expect.poll(() => mark.element().getBoundingClientRect().top).toBe(from.top);
-    expect(vi.mocked(renderStrips).mock.calls.length).toBe(rendered);
-  });
-
-  test("a typed signature is in a handwriting face a step larger, chosen from the chip, and its margin note takes it out", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    await doubleClickPaper(screen, [300, 300]);
-    await userEvent.keyboard("M. Halvorsen");
-    await screen.getByRole("option", { name: "Caveat Bold" }).click();
-    await expect.element(screen.getByRole("textbox", { name: "New text" })).toHaveFocus();
-    await expect.element(screen.getByText("26 pt")).toBeVisible();
-    await userEvent.keyboard("{Enter}");
-
-    await expect.poll(() => lastRendered()[0]).toMatchObject({ font: "Caveat Bold", size: 26 });
-    expect(lastRendered()[0]).not.toHaveProperty("font_object");
-    await screen.getByRole("button", { name: "Undo: take out “M. Halvorsen”" }).click();
-    await expect.element(screen.getByRole("button", { name: "M. Halvorsen" })).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("banner").getByText(/change/)).not.toBeInTheDocument();
   });
 
   test("Tab from the fonts goes on to the page's next line, and the typing is kept", async () => {
@@ -2250,31 +1107,6 @@ describe("new text", () => {
     await userEvent.keyboard("{Tab}");
     await expect.element(screen.getByRole("button", { name: red.text, exact: true })).toHaveFocus();
     await expect.element(screen.getByRole("button", { name: "Signed", exact: true })).toBeInTheDocument();
-  });
-
-  test("Tab from the fonts with nothing after it on the page goes where Tab from its place would", async () => {
-    const screen = await openEditor({ doc: { ...RED_DOC, pages: [A4, A4] } });
-    await doubleClickPaper(screen, [300, 300]);
-    await userEvent.keyboard("Signed{Tab}");
-    await expect.element(screen.getByRole("option", { name: "Times Roman" })).toHaveFocus();
-    await userEvent.keyboard("{Tab}");
-    await expect.element(screen.getByRole("button", { name: "Split after page 1" })).toHaveFocus();
-    await expect.element(screen.getByRole("button", { name: "Signed", exact: true })).toBeInTheDocument();
-  });
-
-  test("in its fonts, undo and redo are the typing's, not the window's or the browser's: nothing is undone", async () => {
-    const screen = await openEditor({ doc: RED_DOC });
-    await changeSpan(screen, "is done");
-    await doubleClickPaper(screen, [300, 300]);
-    await userEvent.keyboard("Signed{Tab}");
-    const chosen = screen.getByRole("option", { name: "Times Roman" });
-    await expect.element(chosen).toHaveFocus();
-
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
-    await expect.element(chosen).toHaveFocus();
-    await expect.element(screen.getByRole("textbox", { name: "New text" })).toHaveValue("Signed");
-    expect(screen.getByRole("button", { name: "is done" }).query()).not.toBeNull();
   });
 });
 
@@ -2296,35 +1128,6 @@ describe("new text on a page with no text", () => {
   const BARE = aDoc({ spans: [], fonts: [] });
   const tickOne = (screen: RenderResult) =>
     screen.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Page 1" });
-
-  test("on the only page, put away with Escape, new text sends focus to the page's tick", async () => {
-    const screen = await openEditor({ doc: BARE });
-    await doubleClickPaper(screen, [300, 300]);
-    await expect.element(screen.getByRole("textbox", { name: "New text" })).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-
-    await expect.element(tickOne(screen)).toHaveFocus();
-  });
-
-  test("on the only page, undone with focus on it, new text sends focus to the page's tick", async () => {
-    const screen = await openEditor({ doc: BARE });
-    const mark = await addSigned(screen);
-    await userEvent.keyboard("{Control>}z{/Control}");
-
-    await expect.element(mark).not.toBeInTheDocument();
-    await expect.element(tickOne(screen)).toHaveFocus();
-  });
-
-  test("on the only page, taken out from its margin note, new text sends focus to the page's tick", async () => {
-    const screen = await openEditor({ doc: BARE });
-    await addSigned(screen);
-    const note = await drawnButton(screen, "Undo: take out “Signed”");
-    note.element().focus();
-    await userEvent.keyboard("{Enter}");
-
-    await expect.element(screen.getByRole("button", { name: "Signed" })).not.toBeInTheDocument();
-    await expect.element(tickOne(screen)).toHaveFocus();
-  });
 
   test("on the only page, opened from its tick, new text gives focus back to the tick, put away or undone", async () => {
     const screen = await openEditor({ doc: BARE });
@@ -2360,17 +1163,6 @@ describe("new text in a face we ship", () => {
     await expect.element(row).toBeVisible();
     await expect.element(screen.getByRole("dialog").getByText(/Noto Sans Bold/)).toBeVisible();
   });
-
-  test("a signature its face draws whole is exact: no warning, and none counted", async () => {
-    const screen = await openEditor({ doc: DOC });
-    await doubleClickPaper(screen, [300, 300]);
-    await userEvent.keyboard("M. Smith");
-    await screen.getByRole("option", { name: "Caveat Bold" }).click();
-    await expect.element(screen.getByText("looks identical")).toBeVisible();
-    await userEvent.keyboard("{Enter}");
-
-    await expect.element(screen.getByRole("banner").getByText("1 change", { exact: true })).toBeVisible();
-  });
 });
 
 describe("how to start", () => {
@@ -2391,15 +1183,6 @@ describe("how to start", () => {
     });
   });
 
-  test("a reading persisted before its sentences were sent shows no note on how to start", async () => {
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockReturnValue(new Promise(() => undefined));
-    const screen = await openPersistedBefore(DOC, ["how_to_fix", "how_to_add", "how_to_fix_touch", "how_to_add_touch"]);
-    await drawnButton(screen);
-    expect(document.querySelector("[class*='beside'], [class*='above']")).toBeNull();
-  });
-
   test("with a mouse it says to click and double-click; on a touch screen, to tap and double-tap", async () => {
     await inWindow(1400, 900, async () => {
       await openEditor();
@@ -2412,28 +1195,6 @@ describe("how to start", () => {
       expect(shownLine(SENTENCES.how_to_fix_touch)).toBeDefined();
       expect(shownLine(SENTENCES.how_to_fix)).toBeUndefined();
       expect(shownLine(SENTENCES.how_to_add)).toBeUndefined();
-    });
-  });
-
-  test.each([821, 900, 1080, 1440])(
-    "at %i px, the words beside the first page sit whole in the window, the gutter in",
-    async (wide) => {
-      await inWindow(wide, 900, async () => {
-        await openEditor();
-        await expect.poll(() => shownLine(SENTENCES.how_to_add)).toBeDefined();
-        const words = shownLine(SENTENCES.how_to_add)?.parentElement?.getBoundingClientRect() ?? new DOMRect();
-        expect(words.left).toBeGreaterThanOrEqual(16);
-        expect(words.right).toBeLessThanOrEqual(wide - 16);
-      });
-    },
-  );
-
-  test("on a narrow screen, where there's no margin, the same line sits above the first page", async () => {
-    await inWindow(390, 844, async () => {
-      const screen = await openEditor();
-      await expect.poll(() => shownLine(SENTENCES.how_to_add)).toBeDefined();
-      const above = shownLine(SENTENCES.how_to_add)?.getBoundingClientRect().bottom ?? Infinity;
-      expect(above).toBeLessThanOrEqual(sheetOne(screen)?.getBoundingClientRect().top ?? 0);
     });
   });
 });

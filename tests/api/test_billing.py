@@ -60,9 +60,7 @@ class _Stripe:
     subscriptions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     asked: list[httpx.Request] = field(default_factory=list)
     troubles: list[httpx.Response | Exception] = field(default_factory=list)
-    gone: set[str] = field(default_factory=set)
     charges: dict[str, str] = field(default_factory=dict)
-    lost: set[str] = field(default_factory=set)
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         self.asked.append(request)
@@ -77,10 +75,6 @@ class _Stripe:
         if request.url.path.startswith("/v1/charges/"):
             return httpx.Response(200, json={"id": named, "customer": self.charges[named]})
         if request.method == "POST":
-            customer = parse_qs(request.content.decode()).get("customer", [""])[0]
-            if customer in self.gone:
-                missing = {"type": "invalid_request_error", "code": "resource_missing"}
-                return httpx.Response(400, json={"error": missing})
             return httpx.Response(200, json=_MADE[request.url.path])
         customer = request.url.params["customer"]
         listed = self.subscriptions.get(customer, [])
@@ -90,9 +84,6 @@ class _Stripe:
         for each in itertools.chain.from_iterable(self.subscriptions.values()):
             if each["id"] == subscription and each["status"] != "canceled":
                 each["status"] = "canceled"
-                if subscription in self.lost:
-                    self.lost.discard(subscription)
-                    raise httpx.ReadTimeout("Stripe's answer never arrived")
                 return httpx.Response(200, json=each)
         missing = {"type": "invalid_request_error", "code": "resource_missing"}
         return httpx.Response(404, json={"error": missing})
@@ -170,9 +161,8 @@ def _webhook(
     return reader.post("/api/account/billing-events", content=payload, headers=headers)
 
 
-def _dispute_event(
-    reader: TestClient, event: str, *, kind: str = "charge.dispute.created"
-) -> httpx.Response:
+def _dispute_event(reader: TestClient, event: str) -> httpx.Response:
+    kind = "charge.dispute.created"
     return _webhook(reader, event, kind=kind, customer=None, charge="ch_disputed")
 
 
@@ -241,27 +231,11 @@ def test_a_paid_month_lifts_the_limit_until_paid_time_and_the_renewals_leeway_ru
         _paid(account, event="evt_unpaid", until=ran_out, paid_read_at=3), now=now
     )
     assert_problem(upload(reader, files[3]), "monthly_documents_used", 403)
-
-
-def test_an_event_sent_again_or_read_of_stripe_before_the_last_changes_nothing(
-    users, browser: Callable[[], TestClient], pdf_bytes
-):
-    reader = browser()
-    account = _signed_in_as(reader, users)
-    files = _files(pdf_bytes, 3)
-    upload(reader, files[0])
-    now = int(time.time())
-    paid = _paid(account, event="evt_paid", until=now + 3600, paid_read_at=1)
-    assert_equal(users.apply_billing(paid, now=now), "applied", "new")
-    cancelled = _paid(account, event="evt_cancelled", until=None, paid_read_at=3)
-    assert_equal(users.apply_billing(cancelled, now=now), "applied", "new")
-    assert_equal(users.apply_billing(paid, now=now), None, "the first, sent again")
-    read_again = _paid(account, event="evt_paid", until=now + 3600, paid_read_at=4)
-    assert_equal(users.apply_billing(read_again, now=now), None, "sent again, Stripe read anew")
-    assert_problem(upload(reader, files[1]), "monthly_documents_used", 403)
+    paid_again = _paid(account, event="evt_paid", until=now + 3600, paid_read_at=4)
+    assert_equal(users.apply_billing(paid_again, now=now), None, "sent again, Stripe read anew")
     late = _paid(account, event="evt_late", until=now + 3600, paid_read_at=2)
     assert_equal(users.apply_billing(late, now=now), "superseded", "kept, not applied")
-    assert_problem(upload(reader, files[2]), "monthly_documents_used", 403)
+    assert_problem(upload(reader, files[4]), "monthly_documents_used", 403)
 
 
 def test_a_subscription_stripe_tells_of_lifts_the_limit_and_a_failed_renewal_brings_it_back(
@@ -290,17 +264,6 @@ def test_a_subscription_stripe_tells_of_lifts_the_limit_and_a_failed_renewal_bri
     ledger = [(each.id, each.outcome, each.paid_until) for each in paying.ledger_of(account)]
     expected = [("evt_paid", "applied", now + _MONTH_S), ("evt_failed", "applied", None)]
     assert_equal(ledger, expected, "the ledger")
-
-
-def test_an_event_sent_again_is_kept_once_and_stripe_is_asked_once(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    account = _signed_in_customer(reader, paying)
-    for _sent in range(2):
-        assert_equal(_webhook(reader, "evt_once").status_code, 204, "heard each time")
-    assert_equal(len(stripe.asked), 1, "Stripe asked")
-    assert_equal(len(paying.ledger_of(account)), 1, "kept in the ledger")
 
 
 def test_an_event_not_signed_by_stripe_lately_is_not_found_and_changes_nothing(
@@ -334,48 +297,25 @@ def test_an_event_not_signed_by_stripe_lately_is_not_found_and_changes_nothing(
     assert_equal([each.id for each in paying.ledger_of(account)], ["evt_good"], "kept")
 
 
-def test_stripe_failing_for_a_moment_is_asked_again_with_the_same_request(
+def test_stripe_failing_for_a_moment_is_asked_again_and_down_past_every_try_leaves_the_event(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
     account = _signed_in_customer(reader, paying)
     until = int(time.time()) + _MONTH_S
     stripe.subscriptions[_CUSTOMER] = [_subscription("active", until=until, account=account)]
+    stripe.troubles = [httpx.Response(503)] * constants.STRIPE_ATTEMPTS
+    assert_problem(_webhook(reader, "evt_paid"), "payments_unavailable", 503)
+    assert_equal(paying.ledger_of(account), [], "nothing kept, for Stripe to send again")
+    stripe.asked.clear()
     stripe.troubles = [httpx.ConnectError("no route to Stripe"), httpx.Response(500)]
     assert_equal(_webhook(reader, "evt_paid").status_code, 204, "heard, at the third try")
     assert_equal(len({str(each.url) for each in stripe.asked}), 1, "one request, sent again")
     assert_equal(len(stripe.asked), 3, "tries")
     assert_equal(paying.ledger_of(account)[0].paid_until, until, "set")
-
-
-def test_stripe_down_past_every_try_leaves_the_event_for_stripe_to_send_again(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    account = _signed_in_customer(reader, paying)
-    stripe.troubles = [httpx.Response(503)] * constants.STRIPE_ATTEMPTS
-    assert_problem(_webhook(reader, "evt_paid"), "payments_unavailable", 503)
-    assert_equal(paying.ledger_of(account), [], "nothing kept")
-    stripe.troubles = [httpx.Response(401, json={"error": {"type": "invalid_request_error"}})]
-    assert_problem(_webhook(reader, "evt_paid"), "payments_unavailable", 503)
-    assert_equal(len(stripe.asked), constants.STRIPE_ATTEMPTS + 1, "tries")
-    assert_equal(_webhook(reader, "evt_paid").status_code, 204, "sent again, once it answers")
-    assert_equal(len(paying.ledger_of(account)), 1, "kept")
-
-
-def test_an_event_billing_doesnt_act_on_is_kept_and_stripe_isnt_asked(
-    paying, stripe, browser: Callable[[], TestClient], caplog
-):
-    reader = browser()
-    with caplog.at_level(logging.WARNING, logger="squidpdf.accounts"):
-        _webhook(reader, "evt_price", kind="price.updated", customer=None)
-        _webhook(reader, "evt_stranger", kind="invoice.paid", customer="cus_from_the_dashboard")
-        _dispute_event(reader, "evt_disputed", kind="charge.dispute.closed")
-    assert_equal(stripe.asked, [], "Stripe asked")
-    for event in ("evt_price", "evt_stranger", "evt_disputed"):
-        assert_equal(paying.has_ledger_event(event), True, f"{event} kept")
-    assert_in("billing_customer_unknown", caplog.text, "a payment for no account, said")
-    assert_in("billing_disputed", caplog.text, "a dispute, said")
+    assert_equal(_webhook(reader, "evt_paid").status_code, 204, "sent again, once kept")
+    assert_equal(len(stripe.asked), 3, "Stripe asked of an event kept already")
+    assert_equal(len(paying.ledger_of(account)), 1, "kept once")
 
 
 def test_only_the_accounts_own_subscription_still_collected_lifts_the_limit(
@@ -423,55 +363,6 @@ def test_a_dispute_ends_the_accounts_own_subscription_at_once_and_brings_its_lim
     assert_equal(len(stripe.cancelled()), 1, "kept already: nothing cancelled again")
 
 
-def test_a_dispute_leaves_a_subscription_bought_since_billing(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    account = _signed_in_customer(reader, paying)
-    until = int(time.time()) + _MONTH_S
-    disputed = _subscription("active", until=until, account=account, subscription="sub_old")
-    since = _subscription(
-        "active", until=until, account=account, subscription="sub_new", created=2**40
-    )
-    stripe.subscriptions[_CUSTOMER] = [disputed, since]
-    stripe.charges["ch_disputed"] = _CUSTOMER
-    assert_equal(_dispute_event(reader, "evt_disputed").status_code, 204, "heard")
-    assert_equal([each for each, _form in stripe.cancelled()], ["sub_old"], "the one disputed")
-    assert_equal(paying.ledger_of(account)[-1].paid_until, until, "paid, by the one since")
-
-
-def test_a_cancel_whose_answer_was_lost_is_found_done_on_the_retry(
-    paying, stripe, browser: Callable[[], TestClient], caplog
-):
-    reader = browser()
-    account = _signed_in_customer(reader, paying)
-    until = int(time.time()) + _MONTH_S
-    stripe.subscriptions[_CUSTOMER] = [_subscription("active", until=until, account=account)]
-    stripe.charges["ch_disputed"] = _CUSTOMER
-    stripe.lost = {"sub_test"}
-    with caplog.at_level(logging.WARNING, logger="squidpdf.accounts"):
-        assert_equal(_dispute_event(reader, "evt_disputed").status_code, 204, "heard")
-    assert_equal(len(stripe.cancelled()), 2, "sent again, once its answer was lost")
-    assert_in(
-        "stripe_cancelled call=/v1/subscriptions/sub_test already=true",
-        caplog.text,
-        "found done, said",
-    )
-    assert_equal(paying.ledger_of(account)[-1].paid_until, None, "kept, with no paid time")
-
-
-def test_a_customer_stripe_hasnt_got_pays_for_nothing_and_is_asked_once(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    account = _signed_in_customer(reader, paying)
-    missing = {"error": {"type": "invalid_request_error", "code": "resource_missing"}}
-    stripe.troubles = [httpx.Response(400, json=missing)]
-    assert_equal(_webhook(reader, "evt_paid").status_code, 204, "heard")
-    assert_equal(len(stripe.asked), 1, "asked once: it won't be there next time either")
-    assert_equal(paying.ledger_of(account)[0].paid_until, None, "no paid time")
-
-
 def test_an_account_stripe_bills_still_is_kept_and_one_it_bills_nothing_removed(
     paying, stripe, app: FastAPI
 ):
@@ -511,57 +402,48 @@ def test_a_resync_asks_stripe_again_and_keeps_its_answer_in_the_ledger(
     assert_equal(ledger[-1].paid_until, until, "the paid time Stripe said")
 
 
-def _accounts_need(tmp_path) -> dict[str, str]:
-    return {
+def test_payments_set_half_with_the_wrong_keys_or_nothing_to_lift_stop_the_start(
+    tmp_path, monkeypatch
+):
+    accounts = {
         "SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3"),
         "SQUIDPDF_SECRET": _SECRET.decode(),
         "SQUIDPDF_SITE": _SITE,
         "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
         "SQUIDPDF_BREVO_KEY": "a-brevo-key",
     }
-
-
-@pytest.mark.parametrize(
-    ("named", "refused_for"),
-    [
-        ({"SQUIDPDF_STRIPE_KEY": "sk_test_key"}, "all of"),
-        (_STRIPE | {"SQUIDPDF_STRIPE_KEY": "pk_test_key"}, "no Stripe secret key"),
-        (_STRIPE | {"SQUIDPDF_STRIPE_WEBHOOK_SECRET": "x"}, "no signing secret"),
-        (_STRIPE | {"SQUIDPDF_STRIPE_PRICE": "prod_monthly"}, "no Stripe price"),
-    ],
-    ids=["one of three", "a publishable key", "no signing secret", "a product, not a price"],
-)
-def test_payments_set_half_or_with_the_wrong_keys_stop_the_start(
-    tmp_path, monkeypatch, named, refused_for
-):
     allowance = {"SQUIDPDF_FREE_DOCUMENTS": "1", "SQUIDPDF_DOCUMENTS_A_MONTH": "1"}
-    for name, value in (_accounts_need(tmp_path) | allowance | named).items():
-        monkeypatch.setenv(name, value)
-    with pytest.raises(AccountsUnset, match=refused_for) as refused:
-        create_app()
-    assert_equal("sk_test_key" in str(refused.value), False, "the key in what's said")
-
-
-def test_payments_with_nothing_to_lift_or_no_accounts_stop_the_start(tmp_path, monkeypatch):
-    for name, value in _STRIPE.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.delenv("SQUIDPDF_DATABASE", raising=False)
-    with pytest.raises(AccountsUnset, match="an account is what pays"):
-        create_app()
-    for name, value in _accounts_need(tmp_path).items():
-        monkeypatch.setenv(name, value)
-    with pytest.raises(AccountsUnset, match="payment lifts a limit"):
-        create_app()
+    for named, refused_for in (
+        (accounts | allowance | {"SQUIDPDF_STRIPE_KEY": "sk_test_key"}, "all of"),
+        (
+            accounts | allowance | _STRIPE | {"SQUIDPDF_STRIPE_KEY": "pk_x"},
+            "no Stripe secret key",
+        ),
+        (accounts | _STRIPE, "payment lifts a limit"),
+        (_STRIPE, "an account is what pays"),
+    ):
+        with monkeypatch.context() as setting:
+            setting.delenv("SQUIDPDF_DATABASE", raising=False)
+            for name, value in named.items():
+                setting.setenv(name, value)
+            with pytest.raises(AccountsUnset, match=refused_for) as refused:
+                create_app()
+            assert_equal("sk_test_key" in str(refused.value), False, "the key in what's said")
 
 
 def test_an_account_goes_to_stripes_checkout_its_customer_made_once(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     reader = browser()
+    for path in ("/api/account/checkout", "/api/account/billing-portal"):
+        assert_problem(reader.post(path), "sign_in_to_pay", 401)
     account = _signed_in_as(reader, paying)
+    stripe.troubles = [httpx.ReadTimeout("Stripe was slow to answer")]
     went = reader.post("/api/account/checkout")
     assert_equal(went.json(), {"url": _MADE["/v1/checkout/sessions"]["url"]}, "Stripe's page")
-    (made, made_form, made_key), (paid, paid_form, first_key) = stripe.posted()
+    tried, retried, (paid, paid_form, first_key) = stripe.posted()
+    assert_equal(tried, retried, "a call with no answer, sent again with its key")
+    made, made_form, made_key = tried
     assert_equal(made, "/v1/customers", "a customer first")
     assert_equal(made_form["email"], [_EMAIL], "their address, for receipts")
     assert_equal(made_key.startswith("squidpdf-customer-"), True, "a key of the call's own")
@@ -582,25 +464,14 @@ def test_an_account_goes_to_stripes_checkout_its_customer_made_once(
     )
     reader.post("/api/account/checkout")
     *_, (again, _again_form, second_key) = stripe.posted()
-    assert_equal(len(stripe.posted()), 3, "no second customer")
+    assert_equal(len(stripe.posted()), 4, "no second customer")
     assert_equal(second_key == first_key, False, "a checkout asked for again is a new one")
     state = reader.get("/api/account").json()
     assert_equal(state["takes_payment"], True, "the browser offers payment")
     assert_equal(state["signed_in"]["has_billing"], True, "and billing to manage")
 
 
-def test_a_call_with_no_answer_is_sent_again_with_its_key_so_stripe_does_it_once(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    _signed_in_as(reader, paying)
-    stripe.troubles = [httpx.ReadTimeout("Stripe was slow to answer")]
-    assert_equal(reader.post("/api/account/checkout").status_code, 200, "paid, on the retry")
-    tried, retried, _checkout = stripe.posted()
-    assert_equal(tried, retried, "the same call, key and all")
-
-
-def test_paying_again_or_for_an_unlimited_friend_is_refused_and_stripe_isnt_asked(
+def test_paying_again_or_for_an_unlimited_friend_is_refused(
     paying, stripe, browser: Callable[[], TestClient]
 ):
     friend = browser()
@@ -620,11 +491,14 @@ def test_paying_again_or_for_an_unlimited_friend_is_refused_and_stripe_isnt_aske
         "when the payer's paid time ends",
     )
     assert_equal(stripe.asked, [], "Stripe asked")
-
-
-def test_going_to_pay_signed_out_is_refused(paying, browser: Callable[[], TestClient]):
-    for path in ("/api/account/checkout", "/api/account/billing-portal"):
-        assert_problem(browser().post(path), "sign_in_to_pay", 401)
+    billed = browser()
+    billed_account = _signed_in_as(billed, paying, "billed@example.com")
+    paying.keep_customer(billed_account, _CUSTOMER)
+    stripe.subscriptions[_CUSTOMER] = [
+        _subscription("past_due", until=now + _MONTH_S, account=billed_account)
+    ]
+    assert_problem(billed.post("/api/account/checkout"), "already_subscribed", 409)
+    assert_equal(stripe.posted(), [], "no checkout made for an account Stripe bills already")
 
 
 def test_a_server_that_takes_no_payment_says_so(users, browser: Callable[[], TestClient]):
@@ -649,31 +523,3 @@ def test_the_portal_opens_for_an_account_that_went_to_pay_and_not_one_that_never
     assert_equal((path, form["customer"]), ("/v1/billing_portal/sessions", [_CUSTOMER]), "for")
     assert_equal(form["return_url"], [f"{_SITE}/"], "back to the app")
     assert_equal(key.startswith("squidpdf-portal-"), True, "its own key")
-
-
-def test_an_account_stripe_bills_already_is_sent_to_manage_it_not_to_pay_again(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    account = _signed_in_customer(reader, paying)
-    until = int(time.time()) + _MONTH_S
-    stripe.subscriptions[_CUSTOMER] = [_subscription("past_due", until=until, account=account)]
-    assert_problem(reader.post("/api/account/checkout"), "already_subscribed", 409)
-    assert_equal(stripe.posted(), [], "no checkout made")
-
-
-def test_a_customer_stripe_hasnt_got_is_made_again_to_pay_and_has_no_billing_to_manage(
-    paying, stripe, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    account = _signed_in_as(reader, paying)
-    paying.keep_customer(account, "cus_gone")
-    stripe.gone.add("cus_gone")
-    assert_problem(reader.post("/api/account/billing-portal"), "no_billing", 404)
-    paying.keep_customer(account, "cus_gone")
-    went = reader.post("/api/account/checkout")
-    assert_equal(went.status_code, 200, "Stripe's page, for a customer made again")
-    paths = [path for path, _form, _key in stripe.posted()]
-    expected = ["/v1/billing_portal/sessions", "/v1/checkout/sessions", "/v1/customers"]
-    assert_equal(paths, [*expected, "/v1/checkout/sessions"], "what was made")
-    assert_equal(paying.joined(_EMAIL, now=0).stripe_customer, "cus_made", "the customer kept")

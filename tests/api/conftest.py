@@ -137,11 +137,10 @@ class _MovingDriver:
 
     driver: PdfDriver
     moves: Callable[[Place], Place]
-    when: Callable[[Rect], bool]
     erased: bool
 
     def erase_text(self, page: int, boxes: list[Rect]) -> list[str]:
-        self.erased = self.erased or any(self.when(box) for box in boxes)
+        self.erased = self.erased or bool(boxes)
         return self.driver.erase_text(page, boxes)
 
     def drawn_glyphs(self, page: int) -> list[DrawnGlyph]:
@@ -179,21 +178,16 @@ def _set_off(box: Rect, was: Place, now: Place) -> Rect:
     return Rect(box.x0 + across, box.y0 + down, box.x1 + across, box.y1 + down)
 
 
-def _any_box(_box: Rect) -> bool:
-    return True
-
-
 @dataclass(frozen=True, slots=True)
 class MovingAfterAnErase:
     """A worker opens the file, so the factory is sent there: no closure."""
 
     moves: Callable[[Place], Place]
-    when: Callable[[Rect], bool] = _any_box
 
     def __call__(self, path: str) -> PdfDriver:
         erased = Path(path).name != "original.pdf"
         # A PdfDriver through __getattr__, which mypy reads and ty doesn't yet.
-        moving = _MovingDriver(open_driver(path), self.moves, self.when, erased)
+        moving = _MovingDriver(open_driver(path), self.moves, erased)
         return cast(PdfDriver, moving)
 
 

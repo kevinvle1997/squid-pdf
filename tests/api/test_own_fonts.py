@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -9,14 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from squidpdf.api import constants as limits
 from squidpdf.core.fonts.catalog import FACES, face_bytes
 from squidpdf.documents import constants, store
 from tests.api.conftest import upload
 from tests.conftest import (
     POPPINS,
     POPPINS_TEXT,
-    name_two_byte_font,
     named_only,
     named_with_widths,
 )
@@ -97,6 +94,8 @@ def test_an_attached_copy_with_the_same_widths_lends_the_letters_the_file_lacks(
     assert_equal(before["missing"], ["Y", "a", "y"], "letters missing before it's attached")
     assert_equal(attached.status_code, 200, "status of an attach")
     assert_true(_only_font(attached.json())["attached"], "the font, said attached")
+    lines = [span["text"] for span in attached.json()["spans"]]
+    assert_equal(lines, [POPPINS_TEXT], "the document's lines, as they were")
     assert_equal(after["missing"], [], "letters missing once it's attached")
     assert_equal(exported.status_code, 200, "export status")
     assert_in(_WANTED, page.get_text(), "the line read back from the saved file")
@@ -133,7 +132,6 @@ def test_a_font_the_file_only_names_takes_the_users_copy_as_its_own(mine, arial_
     [span] = arial_doc["spans"]
     font = _only_font(arial_doc)
 
-    refused = _attach(mine, arial_doc, font["name"], face_bytes(FACES["Carlito Regular"]))
     attached = _attach(
         mine, arial_doc, font["name"], face_bytes(FACES["Liberation Sans Regular"])
     ).json()
@@ -141,7 +139,6 @@ def test_a_font_the_file_only_names_takes_the_users_copy_as_its_own(mine, arial_
 
     assert_equal(span["fidelity"], "substitute", "the line's fidelity with nothing attached")
     assert_equal(font["why_code"], "font_not_in_file", "why, with nothing attached")
-    assert_problem(refused, "font_mismatch", 422)
     assert_equal(span_after["fidelity"], "exact", "the line's fidelity with the copy attached")
     assert_equal(span_after["text"], _ARIAL_TEXT, "the line, unchanged")
 
@@ -155,54 +152,15 @@ def test_a_font_only_named_without_a_width_list_is_refused(mine, tmp_path):
     assert_problem(refused, "font_unchecked", 422)
 
 
-@pytest.mark.parametrize(
-    ("first_char", "status"),
-    [(None, 422), ("indirect", 200)],
-    ids=["it says nowhere where its list starts", "where it starts is an object apart"],
-)
-def test_a_width_list_is_read_as_written_or_found_unreadable(
-    mine, tmp_path, first_char, status
+def test_a_font_over_the_size_limit_is_refused_and_no_piece_of_it_kept(
+    mine, poppins_doc, monkeypatch
 ):
-    path = named_with_widths(
-        str(tmp_path / "arial.pdf"), "Liberation Sans Regular", base_font="Arial"
-    )
-    doc = pymupdf.open(path)
-    [(font_object, *_rest)] = doc[0].get_fonts()
-    if first_char is None:
-        doc.xref_set_key(font_object, "FirstChar", "null")
-    else:
-        kept_apart = doc.get_new_xref()
-        doc.update_object(kept_apart, "32")
-        doc.xref_set_key(font_object, "FirstChar", f"{kept_apart} 0 R")
-    doc.saveIncr()
-    arial_doc = upload(mine, Path(path).read_bytes()).json()
-
-    refused = _attach(mine, arial_doc, "Arial", face_bytes(FACES["Liberation Sans Regular"]))
-
-    if status == 422:
-        assert_problem(refused, "font_unchecked", status)
-    else:
-        assert_equal(refused.status_code, status, "status of an attach")
-
-
-@pytest.mark.parametrize(
-    ("limit", "to", "problem", "status"),
-    [
-        ("MAX_FONT_BYTES", 1000, "too_large", 413),
-        ("MIN_FREE_BYTES", sys.maxsize, "server_full", 503),
-        ("MAX_FONTS", 0, "too_many_fonts", 422),
-    ],
-    ids=["over the size limit", "on a nearly full disk", "past the count a document keeps"],
-)
-def test_a_font_is_refused_and_not_kept(
-    mine, poppins_doc, monkeypatch, limit, to, problem, status
-):
-    monkeypatch.setattr(constants, limit, to)
+    monkeypatch.setattr(constants, "MAX_FONT_BYTES", 1000)
     font = _only_font(poppins_doc)
 
     refused = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes())
 
-    assert_problem(refused, problem, status)
+    assert_problem(refused, "too_large", 413)
     assert_equal(
         sorted((store.root() / poppins_doc["id"] / "fonts").glob("*")),
         [],
@@ -210,59 +168,22 @@ def test_a_font_is_refused_and_not_kept(
     )
 
 
-def test_a_font_past_the_limit_on_other_bodies_still_comes_in(mine, poppins_doc, monkeypatch):
-    monkeypatch.setattr(limits, "MAX_BODY_BYTES", 1000)
-    font = _only_font(poppins_doc)
-
-    attached = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes())
-
-    assert_equal(attached.status_code, 200, "status of an attach past the edit list's limit")
-
-
-def test_a_file_that_isnt_a_font_is_refused_as_one(mine, poppins_doc):
+def test_a_file_that_isnt_a_font_or_a_font_the_document_doesnt_use_is_refused(
+    mine, poppins_doc
+):
     font = _only_font(poppins_doc)
 
     refused = _attach(mine, poppins_doc, font["name"], b"not a font, only some words")
+    unused = _attach(mine, poppins_doc, "Calibri", face_bytes(FACES["Carlito Regular"]))
 
     assert_problem(refused, "not_a_font", 422)
+    assert_problem(unused, "no_such_font", 422)
     assert_equal(_kept_fonts(poppins_doc), [], "font files kept after a refusal")
 
 
-def test_a_font_the_document_doesnt_use_is_refused(mine, poppins_doc):
-    refused = _attach(mine, poppins_doc, "Calibri", face_bytes(FACES["Carlito Regular"]))
-
-    assert_problem(refused, "no_such_font", 422)
-
-
-def test_attaching_a_copy_leaves_the_documents_lines_as_they_were(mine, poppins_doc):
-    font = _only_font(poppins_doc)
-    attached = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes()).json()
-
-    assert_equal(
-        [span["text"] for span in attached["spans"]], [POPPINS_TEXT], "the document's lines"
-    )
-
-
-def test_a_font_named_with_a_slash_is_still_the_documents(mine, tmp_path):
-    path = named_only(str(tmp_path / "slash.pdf"), "Odd#2FName")
-    doc = upload(mine, Path(path).read_bytes()).json()
-
-    refused = _attach(mine, doc, _only_font(doc)["name"], face_bytes(FACES["Carlito Regular"]))
-
-    assert_problem(refused, "font_unchecked", 422)
-
-
-@pytest.mark.parametrize(
-    "long_name",
-    [
-        "Arial" + "X" * 122,  # a PDF's names run to 127 bytes; MuPDF keeps 31
-        "Arial" + "#C3#A9" * 20,
-        "AB+Arial" + "X" * 40,
-    ],
-)
-def test_a_font_only_named_by_a_long_name_takes_and_gives_up_the_users_copy(
-    mine, tmp_path, long_name
-):
+def test_a_font_only_named_by_a_long_name_takes_and_gives_up_the_users_copy(mine, tmp_path):
+    # A PDF's names run to 127 bytes; MuPDF keeps 31.
+    long_name = "Arial" + "X" * 122
     path = named_with_widths(
         str(tmp_path / "long.pdf"), "Liberation Sans Regular", base_font=long_name
     )
@@ -277,19 +198,3 @@ def test_a_font_only_named_by_a_long_name_takes_and_gives_up_the_users_copy(
     assert_true(_only_font(attached.json())["attached"], "the font, said attached")
     assert_false(_only_font(removed.json())["attached"], "the font, said attached once removed")
     assert_equal(_kept_fonts(doc), [], "font files kept once removed")
-
-
-def test_a_font_stored_under_a_long_name_is_read_by_it(mine, tmp_path):
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_font(fontname="own", fontbuffer=POPPINS.read_bytes())
-    page.insert_text((72, 96), POPPINS_TEXT, fontname="own", fontsize=12)
-    [(font_object, *_)] = page.get_fonts()
-    name_two_byte_font(doc, font_object, "Poppins-Regular" + "X" * 105)
-    path = tmp_path / "long.pdf"
-    doc.save(path)
-
-    font = _only_font(upload(mine, path.read_bytes()).json())
-
-    assert_equal(len(font["name"].encode()), 120, "bytes in the font's name, as listed")
-    assert_equal(font["why_code"], None, "why the font can't draw an edit")

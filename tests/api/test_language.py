@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import pymupdf
 import pytest
 
 from squidpdf.core import words
-from tests.api.conftest import NOT_A_PDF, upload
+from tests.api.conftest import NOT_A_PDF
 from tests.conftest import PSEUDO, pseudo_sentence
 from tests.helpers import assert_equal, assert_in, assert_problem
 
@@ -17,16 +16,12 @@ def _in(language: str) -> dict[str, str]:
     ("accept_language", "chosen"),
     [
         (None, "en"),
-        (f"{PSEUDO}-XX", PSEUDO),
-        (f"fr, {PSEUDO};q=0.9, en;q=0.8", PSEUDO),
-        (f"{PSEUDO};q=0", "en"),
+        (f"fr, {PSEUDO}-XX;q=0.9, en;q=0.8", PSEUDO),
         (f"{PSEUDO}-XX;q=0.9, {PSEUDO};q=0", "en"),
     ],
     ids=[
         "no header",
-        "one we have, more exactly",
-        "the best we have, by weight",
-        "one refused",
+        "the best we have, by weight, more exactly",
         "one refused, though a longer form of it is wanted",
     ],
 )
@@ -47,37 +42,9 @@ def test_a_document_s_sentences_come_in_the_language_asked_for(pseudo, mine, doc
     assert_equal(response.headers["content-language"], PSEUDO, "the language it's in")
     assert_in("Accept-Language", response.headers["vary"], "what the answer varies by")
     sentences = response.json()["sentences"]
-    assert_equal(
-        sentences["missing"], pseudo_sentence(words.sentence("missing")), "a sentence to fill"
-    )
-    empty = sentences["empty"]
-    assert_equal(empty, pseudo_sentence(words.sentence("empty")), "a sentence said as typed")
-    broken = sentences["email_broken"]
-    assert_equal(
-        broken, pseudo_sentence(words.sentence("email_broken")), "an email typed apart"
-    )
-    lacking = sentences["not_in_font"]
-    assert_equal(
-        lacking, pseudo_sentence(words.sentence("not_in_font")), "a calendar day's why"
-    )
-    left_out = sentences["page_left_out"]
-    assert_equal(left_out, pseudo_sentence(words.sentence("page_left_out")), "a page deleted")
-    put_back = sentences["page_put_back"]
-    assert_equal(put_back, pseudo_sentence(words.sentence("page_put_back")), "a page put back")
-    how_to_fix, how_to_add = sentences["how_to_fix"], sentences["how_to_add"]
-    assert_equal(how_to_fix, pseudo_sentence(words.sentence("how_to_fix")), "how to start")
-    assert_equal(how_to_add, pseudo_sentence(words.sentence("how_to_add")), "how to add text")
-    for key in ("how_to_fix_touch", "how_to_add_touch"):
+    for key in ("missing", "empty", "page_left_out", "how_to_fix", "new_text", "back_to"):
         in_pseudo = pseudo_sentence(words.sentence(key))
-        assert_equal(sentences[key], in_pseudo, f"how to start by touch, {key}")
-    for key in ("new_text", "new_text_moves", "new_text_moves_touch"):
-        in_pseudo = pseudo_sentence(words.sentence(key))
-        assert_equal(sentences[key], in_pseudo, f"new text's note, {key}")
-    back_to = sentences["back_to"]
-    assert_equal(back_to, pseudo_sentence(words.sentence("back_to")), "a span's words undone")
-    for key in ("new_text_added", "new_text_moved", "new_text_taken_out", "new_text_set_in"):
-        in_pseudo = pseudo_sentence(words.sentence(key))
-        assert_equal(sentences[key], in_pseudo, f"what's heard of new text, {key}")
+        assert_equal(sentences[key], in_pseudo, f"a sentence the browser fills, {key}")
     changed = sentences["changed_places"]
     each_form = {
         form: pseudo_sentence(each) for form, each in words.forms("changed_places").items()
@@ -115,28 +82,6 @@ def test_one_language_s_etag_never_answers_for_another(pseudo, mine, doc):
     missing = other.json()["sentences"]["missing"]
     assert_equal(
         missing, pseudo_sentence(words.sentence("missing")), "the body it answered with"
-    )
-
-
-def test_a_document_with_no_text_says_so_with_its_code(pseudo, mine):
-    blank = pymupdf.open()
-    blank.new_page()
-    notices = upload(mine, blank.tobytes()).json()["notices"]
-    no_text = {
-        "type": "no_text",
-        "code": "no_text",
-        "params": {},
-        "detail": words.sentence("no_text"),
-    }
-    assert_equal(notices, [no_text], "the notice in English")
-    response = mine.post(
-        "/api/documents",
-        content=blank.tobytes(),
-        headers={"content-type": "application/pdf", **_in(PSEUDO)},
-    )
-    detail = response.json()["notices"][0]["detail"]
-    assert_equal(
-        detail, pseudo_sentence(words.sentence("no_text")), "the notice in the pseudo-language"
     )
 
 

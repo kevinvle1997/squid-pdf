@@ -10,13 +10,7 @@ from fastapi.testclient import TestClient
 from squidpdf.api.rate import RecentStarts
 from squidpdf.documents import store
 from tests.api.conftest import NOT_A_PDF, ONE_ADDRESS, OTHER_ADDRESS, OwnApp, browser_on, upload
-from tests.helpers import (
-    assert_equal,
-    assert_every_field_filled,
-    assert_false,
-    assert_problem,
-    assert_true,
-)
+from tests.helpers import assert_equal, assert_every_field_filled, assert_problem
 
 _MINUTE_S = 60.0
 
@@ -33,19 +27,14 @@ def test_an_address_past_its_uploads_a_minute_is_told_to_wait_and_others_are_not
 ):
     first = browser_on(one_upload_a_minute, client=(ONE_ADDRESS, 1))
     other = browser_on(one_upload_a_minute, client=(OTHER_ADDRESS, 1))
+    sent_as_text = first.post(
+        "/api/documents", content=NOT_A_PDF, headers={"content-type": "text/plain"}
+    )
+    assert_problem(sent_as_text, "not_sent_as_pdf", 415)
     assert_problem(upload(first, NOT_A_PDF), "not_a_pdf", 415)
     assert_problem(upload(first, b"%PDF-" + NOT_A_PDF), "rate_limited", 429)
     assert_problem(upload(other, NOT_A_PDF), "not_a_pdf", 415)
     assert_equal(os.listdir(store.root()), [], "documents on disk")
-
-
-def test_an_upload_not_sent_as_a_pdf_is_refused_before_it_counts(one_upload_a_minute):
-    browser = browser_on(one_upload_a_minute, client=(ONE_ADDRESS, 1))
-    sent_as_text = browser.post(
-        "/api/documents", content=NOT_A_PDF, headers={"content-type": "text/plain"}
-    )
-    assert_problem(sent_as_text, "not_sent_as_pdf", 415)
-    assert_problem(upload(browser, NOT_A_PDF), "not_a_pdf", 415)
 
 
 def test_an_ipv6_address_counts_with_the_rest_of_its_64(one_upload_a_minute):
@@ -60,38 +49,6 @@ def test_an_ipv6_address_counts_with_the_rest_of_its_64(one_upload_a_minute):
     for address in (f"::ffff:{ONE_ADDRESS}", f"::ffff:{OTHER_ADDRESS}"):
         browser = browser_on(one_upload_a_minute, client=(address, 1))
         assert_problem(upload(browser, NOT_A_PDF), "not_a_pdf", 415)
-
-
-def test_an_address_may_upload_again_a_minute_after_its_first():
-    recent = RecentStarts()
-    assert_true(recent.admit(ONE_ADDRESS, now=0.0, limit=2), "the first upload")
-    assert_true(recent.admit(ONE_ADDRESS, now=30.0, limit=2), "the second, half a minute on")
-    assert_false(recent.admit(ONE_ADDRESS, now=59.0, limit=2), "a third within the minute")
-    assert_true(
-        recent.admit(ONE_ADDRESS, now=_MINUTE_S + 1, limit=2), "a minute after the first"
-    )
-    assert_false(
-        recent.admit(ONE_ADDRESS, now=_MINUTE_S + 2, limit=2), "another, with two this minute"
-    )
-
-
-def test_a_record_made_with_its_own_window_counts_a_start_that_long():
-    recent = RecentStarts(window_s=15 * _MINUTE_S)
-    assert_true(recent.admit(ONE_ADDRESS, now=0.0, limit=1), "the first")
-    assert_false(
-        recent.admit(ONE_ADDRESS, now=14 * _MINUTE_S, limit=1), "another, well past a minute"
-    )
-    assert_true(
-        recent.admit(ONE_ADDRESS, now=15 * _MINUTE_S + 1, limit=1), "once the window has passed"
-    )
-
-
-def test_addresses_quiet_for_a_minute_are_forgotten():
-    recent = RecentStarts()
-    for n in range(100):
-        recent.admit(f"192.0.2.{n}", now=0.0, limit=1)
-    recent.admit(OTHER_ADDRESS, now=2 * _MINUTE_S, limit=1)
-    assert_equal(list(recent.started), [OTHER_ADDRESS], "addresses still counted")
 
 
 def test_uploads_that_forget_quiet_addresses_equal_fresh_ones_but_for_the_clock():

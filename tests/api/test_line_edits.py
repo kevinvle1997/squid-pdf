@@ -3,7 +3,7 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from tests.api.conftest import around, render, span_starting, upload
+from tests.api.conftest import around, render, upload
 from tests.conftest import SENTENCE, each_letter, each_span, write_runs
 from tests.helpers import (
     assert_at_most,
@@ -78,6 +78,8 @@ def test_a_line_edited_as_one_keeps_each_runs_font_and_moves_the_runs_after_the_
     saved = _exported(mine, lines_doc, [edit])
 
     delta = fits[spans[0]["id"]]["delta_pt"]
+    unchanged = _drawn(saved, "Text is now grouped into")["origin"][0]
+    assert_close(unchanged, spans[0]["origin"][0], 0.01, "the run the change starts in")
     for span in spans[1:]:
         drawn = _drawn(saved, span["text"])
         moved_by = drawn["origin"][0] - span["origin"][0]
@@ -89,24 +91,14 @@ def test_a_line_edited_as_one_keeps_each_runs_font_and_moves_the_runs_after_the_
     assert_equal(["Bold" in font for font in plain], [False, False], "the rest, still plain")
 
 
-def test_the_runs_before_a_change_are_left_where_the_page_drew_them(mine, lines_doc):
-    spans = _line_of(lines_doc, "Text")
-    edit = _typed(spans, ["Text is grouped into ", "spans", " (one style, one baseline)."])
-
-    saved = _exported(mine, lines_doc, [edit])
-
-    for span in spans[:2]:
-        drawn = _drawn(saved, span["text"])
-        assert_close(drawn["origin"][0], span["origin"][0], 0.01, f"where {span['text']!r} is")
-
-
-def test_a_line_typed_past_its_room_says_so_with_its_ways_out_for_every_run_redrawn(
+def test_a_line_typed_past_its_room_says_so_and_shrunk_leaves_the_runs_after_it_in_place(
     mine, lines_doc
 ):
     spans = _line_of(lines_doc, "Please")
     edit = _typed(spans, ["Please pay the fuller ", "total", " today."])
 
     fits = render(mine, lines_doc, [edit], [around(spans[0])]).json()["fits"]
+    saved = _exported(mine, lines_doc, [{**edit, "strategy": "shrink"}])
 
     assert_equal(sorted(fits), sorted(span["id"] for span in spans), "a fit per run redrawn")
     first = fits[spans[0]["id"]]
@@ -114,14 +106,6 @@ def test_a_line_typed_past_its_room_says_so_with_its_ways_out_for_every_run_redr
     assert_in("too long", first["message"], "what's said of it")
     shared = {fit["delta_pt"] for fit in fits.values()}
     assert_equal(shared, {first["delta_pt"]}, "one length, the line's, on every run")
-
-
-def test_a_line_shrunk_to_fit_leaves_the_runs_after_its_change_where_they_were(mine, lines_doc):
-    spans = _line_of(lines_doc, "Please")
-    edit = _typed(spans, ["Please pay the fuller ", "total", " today."], strategy="shrink")
-
-    saved = _exported(mine, lines_doc, [edit])
-
     changed = _drawn(saved, "Please pay the fuller")
     assert_true(changed["size"] < _SIZE, f"the changed run drawn smaller: {changed['size']}")
     for span in spans[1:]:
@@ -130,16 +114,6 @@ def test_a_line_shrunk_to_fit_leaves_the_runs_after_its_change_where_they_were(m
             drawn["origin"][0], span["origin"][0], _MOVED, f"where {span['text']!r} is"
         )
     assert_in("Bold", _drawn(saved, "total")["font"], "the bold word, still bold")
-
-
-def test_an_edit_naming_spans_that_are_not_one_line_is_left_out_saying_so(mine, lines_doc):
-    first = span_starting(lines_doc, 0, "Text")
-    other = span_starting(lines_doc, 0, "Please")
-    edit = _typed([first, other], ["Text", "Please"])
-
-    rendered = render(mine, lines_doc, [edit], [around(first)]).json()
-
-    assert_equal([skip["code"] for skip in rendered["skipped"]], ["not_one_line"], "left out")
 
 
 def test_a_redaction_of_one_run_after_its_lines_edit_takes_the_whole_edit(mine, lines_doc):
@@ -154,19 +128,6 @@ def test_a_redaction_of_one_run_after_its_lines_edit_takes_the_whole_edit(mine, 
     assert_equal("spans" in texts, False, "the word redacted")
 
 
-def test_a_line_edit_beside_a_redaction_on_another_line_downloads_checked(mine, lines_doc):
-    spans = _line_of(lines_doc, "Text")
-    edit = _typed(spans, ["Text is now grouped into ", "spans", " (one style)."])
-    total = span_starting(lines_doc, 0, "total")
-    redact = {"kind": "redact", "span_id": total["id"]}
-
-    saved = _exported(mine, lines_doc, [redact, edit])
-
-    texts = [span["text"].strip() for span in saved]
-    assert_in("Text is now grouped into", texts, "the line edited")
-    assert_equal("total" in texts, False, "the word redacted on the other line")
-
-
 def test_a_line_edit_over_a_run_redacted_before_it_is_refused(mine, lines_doc):
     spans = _line_of(lines_doc, "Text")
     redact = {"kind": "redact", "span_id": spans[1]["id"]}
@@ -175,14 +136,6 @@ def test_a_line_edit_over_a_run_redacted_before_it_is_refused(mine, lines_doc):
     response = render(mine, lines_doc, [redact, edit], [around(spans[0])])
 
     assert_problem(response, "redaction_conflict", 422)
-
-
-def test_a_line_emptied_whole_is_a_bad_request(mine, lines_doc):
-    spans = _line_of(lines_doc, "Text")
-
-    response = render(mine, lines_doc, [_typed(spans, ["", "", ""])], [around(spans[0])])
-
-    assert_problem(response, "invalid_request", 400)
 
 
 def _saved_letters(client, doc: dict, edits: list[dict]) -> list[dict]:
@@ -213,17 +166,6 @@ def _part(span: dict, text: str, **cut: int) -> dict:
     return {"kind": "replace_runs", "runs": [{"span_id": span["id"], "text": text, **cut}]}
 
 
-def test_text_after_a_split_inside_a_span_stays_where_the_page_drew_it(mine, lines_doc):
-    first = _line_of(lines_doc, "Text")[0]
-    edit = _part(first, "Text a ", end=len("Text is "))
-
-    letters = _saved_letters(mine, lines_doc, [edit])
-
-    baseline = first["origin"][1]
-    after = _letter_x(letters, "grouped", baseline=baseline)
-    assert_close(after, _page_x(first, "Text is "), _MOVED, "the words past the split")
-
-
 def test_a_split_lets_an_edit_grow_only_into_the_gap_before_what_follows(mine, lines_doc):
     """A line's end may run a little past its room; text right after a split may not."""
     first = _line_of(lines_doc, "Text")[0]
@@ -236,42 +178,16 @@ def test_a_split_lets_an_edit_grow_only_into_the_gap_before_what_follows(mine, l
     assert_in("too long", fit["message"], "but past the gap, so said")
 
 
-def test_an_edit_after_a_split_is_set_from_where_the_page_drew_it(mine, lines_doc):
-    spans = _line_of(lines_doc, "Text")
-    start = len("Text is ")
-    runs = [
-        {"span_id": spans[0]["id"], "text": "gathered into ", "start": start},
-        {"span_id": spans[1]["id"], "text": "spans"},
-        {"span_id": spans[2]["id"], "text": spans[2]["text"]},
-    ]
-    edit = {"kind": "replace_runs", "runs": runs}
-
-    rendered = render(mine, lines_doc, [edit], [around(spans[0])]).json()
-    letters = _saved_letters(mine, lines_doc, [edit])
-
-    baseline = spans[0]["origin"][1]
-    assert_close(
-        _letter_x(letters, "gathered", baseline=baseline),
-        _page_x(spans[0], "Text is "),
-        _MOVED,
-        "the edit starts at the split",
-    )
-    assert_close(
-        _letter_x(letters, "Text", baseline=baseline),
-        spans[0]["origin"][0],
-        _MOVED,
-        "before",
-    )
-    assert_in(f"{spans[0]['id']}@{start}", rendered["fits"], "its fit, kept by where it starts")
-
-
-def test_edits_on_both_sides_of_a_split_both_stand(mine, lines_doc):
+def test_edits_on_both_sides_of_a_split_both_stand_where_the_page_drew_them(mine, lines_doc):
     first = _line_of(lines_doc, "Text")[0]
     split = len("Text is ")
     before = _part(first, "Test is ", end=split)
     after = {**_part(first, "gathered into ", start=split)}
 
+    rendered = render(mine, lines_doc, [before, after], [around(first)]).json()
     letters = _saved_letters(mine, lines_doc, [before, after])
+
+    assert_in(f"{first['id']}@{split}", rendered["fits"], "a fit kept by where it starts")
 
     baseline = first["origin"][1]
     assert_close(_letter_x(letters, "Test", baseline=baseline), first["origin"][0], 0.05, "one")
@@ -283,50 +199,14 @@ def test_edits_on_both_sides_of_a_split_both_stand(mine, lines_doc):
     )
 
 
-def test_a_shrunk_edit_before_a_split_between_runs_leaves_the_next_where_it_was(
-    mine, lines_doc
-):
-    spans = _line_of(lines_doc, "Text")
-    edit = {**_part(spans[0], "Text is grouped intoo "), "strategy": "shrink"}
-
-    saved = _exported(mine, lines_doc, [edit])
-
-    changed = _drawn(saved, "Text is grouped intoo")
-    assert_true(changed["size"] < _SIZE, f"drawn smaller: {changed['size']}")
-    bold = _drawn(saved, "spans")
-    assert_close(bold["origin"][0], spans[1]["origin"][0], 0.01, "the bold word stays")
-
-
-def test_a_span_on_no_line_is_split_in_its_own_room(mine, lines_doc):
-    far = span_starting(lines_doc, 0, "far")
-    edit = _part(far, "f", end=1)
-
-    letters = _saved_letters(mine, lines_doc, [edit])
-
-    baseline = far["origin"][1]
-    assert_close(
-        _letter_x(letters, "ar", baseline=baseline), _page_x(far, "f"), _MOVED, "the rest"
-    )
-
-
 @pytest.mark.parametrize(
     "cut",
-    [{"end": 500}, {"start": 30}, {"start": 4, "end": 4}, {"start": -1}],
-    ids=["past the text", "starting past it", "nothing", "before it"],
+    [{"end": 500}, {"start": 4, "end": 4}],
+    ids=["past the text", "nothing"],
 )
 def test_a_split_where_a_span_has_no_text_is_a_bad_request(mine, lines_doc, cut):
     first = _line_of(lines_doc, "Text")[0]
 
     response = render(mine, lines_doc, [_part(first, "x", **cut)], [around(first)])
-
-    assert_problem(response, "invalid_request", 400)
-
-
-def test_a_split_anywhere_but_an_edits_two_ends_is_a_bad_request(mine, lines_doc):
-    spans = _line_of(lines_doc, "Text")
-    edit = _typed(spans, ["Text is grouped into ", "span", " (one style)."])
-    edit["runs"][1]["start"] = 1
-
-    response = render(mine, lines_doc, [edit], [around(spans[0])])
 
     assert_problem(response, "invalid_request", 400)

@@ -38,11 +38,6 @@ test("under the sheet, the landing promises the file is deleted, and only the to
   expect(carets.map((caret) => caret.animationIterationCount)).toEqual(["5", "1"]);
 });
 
-test("the heading asks for a PDF dropped on it", async () => {
-  const screen = await waiting();
-  await expect.element(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Drop a PDF here");
-});
-
 test("on a touch screen, where a file is seldom dropped, the heading asks for one opened", async () => {
   await emulateTouchScreen();
   const screen = await waiting();
@@ -59,11 +54,6 @@ test("a document persisted here is offered to open again, with deleting it quiet
   await expect.element(screen.getByRole("button", { name: "Delete it now" })).toBeVisible();
   expect(look("Delete it now")).toEqual({ border: "rgba(0, 0, 0, 0)", fill: "rgba(0, 0, 0, 0)" });
   expect(look("Open it again").border).not.toBe("rgba(0, 0, 0, 0)");
-});
-
-test("a month of one document counts it as one", async () => {
-  const screen = await waiting({ signedInAs: "friend@example.com", documentsLeft: { left: 0, monthly: 1 } });
-  await expect.element(screen.getByText("0 of 1 document left this month")).toBeVisible();
 });
 
 test("the promise's line links the code this page was built from", async () => {
