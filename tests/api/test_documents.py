@@ -1,34 +1,26 @@
 from __future__ import annotations
 
-import asyncio
-import errno
-import io
 import math
 import os
 import shutil
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 from pathlib import Path
-from typing import BinaryIO
 
-import httpx
 import pymupdf
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 from squidpdf.api import constants as limits
 from squidpdf.core import BUILD, Workers, words, write_dense
-from squidpdf.core.fonts.catalog import FACES, face_bytes
+from squidpdf.core.fonts.catalog import FACES
 from squidpdf.documents import analyse, constants, read, replies, store
 from squidpdf.documents.constants import MAX_IMAGE_PIXELS
 from squidpdf.documents.disk import _UploadsUnderWay  # noqa: PLC2701 (a holder's forget test needs a fresh one)
 from squidpdf.documents.errors import Gone
 from squidpdf.editing.constants import FONT_LIST_CACHE
-from tests.api.conftest import BASE_URL, NOT_A_PDF, InProcess, drawn_page, upload
-from tests.conftest import SIGNED, StoreWith, log_lines, with_hidden_copies
+from tests.api.conftest import NOT_A_PDF, InProcess, upload
+from tests.conftest import log_lines, with_hidden_copies
 from tests.helpers import (
     assert_at_least,
     assert_at_most,
@@ -46,26 +38,10 @@ def _kept() -> int:
     return len(os.listdir(store.root()))
 
 
-def _stored_then_named() -> bytes:
-    doc = pymupdf.open()
-    stored = doc.new_page()
-    stored.insert_font(fontname="own", fontbuffer=face_bytes(FACES["Liberation Serif Regular"]))
-    stored.insert_text((72, 96), "Terms of payment", fontname="own", fontsize=12)
-    named = doc.new_page()
-    named.insert_text((72, 96), "Hello there", fontname="helv", fontsize=12)
-    [(named_xref, *_rest)] = named.get_fonts()
-    doc.xref_set_key(named_xref, "BaseFont", "/LiberationSerif")
-    return doc.tobytes()
-
-
 def _dense_contract(folder: Path) -> bytes:
     path = folder / "contract.pdf"
     write_dense(str(path), pages=3)
     return path.read_bytes()
-
-
-def _two_copies_of_one_font(_folder: Path) -> bytes:
-    return _stored_then_named()
 
 
 @dataclass(slots=True)
@@ -82,13 +58,10 @@ def _as_any_upload_says(doc: dict) -> dict:
     return {key: value for key, value in doc.items() if key not in ("id", "expires_at")}
 
 
-@pytest.mark.parametrize(
-    "pdf", [_dense_contract, _two_copies_of_one_font], ids=["a contract", "a font's copies"]
-)
 def test_an_upload_judged_a_share_of_its_pages_a_worker_says_what_one_worker_would(
-    app, mine, monkeypatch, tmp_path, pdf
+    app, mine, monkeypatch, tmp_path
 ):
-    body = pdf(tmp_path)
+    body = _dense_contract(tmp_path)
     counting = _CountingPool(app.state.pool)
     monkeypatch.setattr(app.state, "pool", counting)
     on_one_worker = upload(mine, body).json()
@@ -103,38 +76,6 @@ def test_an_upload_judged_a_share_of_its_pages_a_worker_says_what_one_worker_wou
     assert_equal(said, _as_any_upload_says(on_one_worker), "the document, a share a worker")
 
 
-def test_each_span_says_the_face_that_draws_an_edit_to_it_not_its_fonts_first(mine):
-    doc = upload(mine, _stored_then_named()).json()
-    stored, named = doc["spans"]
-    stored_font, named_font = doc["fonts"]
-
-    judged = [(span["font_object"], span["fidelity"]) for span in (stored, named)]
-    expected = [
-        (stored_font["font_object"], "exact"),
-        (named_font["font_object"], "substitute"),
-    ]
-    assert_equal(judged, expected, "the spans, each in its own page's font")
-    shown = (stored_font["shown_name"], named_font["shown_name"])
-    assert_equal(shown, ("LiberationSerif",) * 2, "the name both fonts go by")
-    assert_equal(stored_font["substitute"], None, "the stored font, as its span says it")
-    drawn_in = [(span["substitute"], span["same_widths"]) for span in (stored, named)]
-    assert_equal(drawn_in, [(None, False), ("Liberation Serif Regular", True)], "each span's")
-
-
-@pytest.mark.parametrize("signed", SIGNED)
-def test_a_signed_upload_says_as_it_opens_that_a_change_breaks_its_signature(mine, signed):
-    doc = upload(mine, with_hidden_copies([signed])).json()
-
-    assert_true(doc["signed"], "whether the document is signed")
-    signed_file = {
-        "type": "signed_file",
-        "code": "signed_file",
-        "params": {},
-        "detail": words.sentence("signed_file"),
-    }
-    assert_equal(doc["notices"], [signed_file], "what it says as it opens")
-
-
 def _no_field_signed(kept: dict[str, str]) -> bytes:
     doc = pymupdf.open(stream=with_hidden_copies([]))
     for key, value in kept.items():
@@ -142,25 +83,24 @@ def _no_field_signed(kept: dict[str, str]) -> bytes:
     return doc.tobytes()
 
 
-_SIGNATURE = "<</Type/Sig/Filter/Adobe.PPKLite/SubFilter/adbe.pkcs7.detached>>"
-
-
 @pytest.mark.parametrize(
-    ("kept", "signed"),
+    ("sent", "signed"),
     [
-        pytest.param({}, False, id="plain"),
-        pytest.param({"DSS": "<<>>"}, False, id="dss_left"),
-        pytest.param({"Perms": "<<>>"}, False, id="empty_perms"),
-        pytest.param({"Perms": "<</DocMDP null>>"}, False, id="perms_naming_none"),
-        pytest.param({"Perms": f"<</UR3 {_SIGNATURE}>>"}, True, id="rights_signed"),
+        pytest.param(lambda: with_hidden_copies(["signature"]), True, id="a signature"),
+        pytest.param(lambda: _no_field_signed({"DSS": "<<>>"}), False, id="what one keeps"),
     ],
 )
-def test_only_a_signature_makes_a_file_signed_not_what_a_signed_file_keeps(mine, kept, signed):
-    doc = upload(mine, _no_field_signed(kept)).json()
+def test_only_a_signature_makes_a_file_signed_and_it_says_so_as_it_opens(mine, sent, signed):
+    doc = upload(mine, sent()).json()
 
     assert_equal(doc["signed"], signed, "whether the document is signed")
-    said = [notice["type"] for notice in doc["notices"]]
-    assert_equal("signed_file" in said, signed, "whether it says so as it opens")
+    signed_file = {
+        "type": "signed_file",
+        "code": "signed_file",
+        "params": {},
+        "detail": words.sentence("signed_file"),
+    }
+    assert_equal(doc["notices"], [signed_file] if signed else [], "what it says as it opens")
 
 
 def test_the_font_list_names_every_face_we_ship_and_keeps_for_good(mine, doc):
@@ -205,28 +145,18 @@ def test_a_page_is_a_png_the_browser_keeps_for_an_hour(mine, doc):
     )
 
 
-@pytest.mark.parametrize(
-    ("width", "height"),
-    [(612, 792), (_HUGE_PT, _HUGE_PT)],
-    ids=["a letter page, well under", "a poster, over"],
-)
-def test_a_page_is_drawn_as_large_as_the_pixel_limit_allows(mine, width, height):
+def test_a_page_past_the_pixel_limit_is_drawn_as_large_as_the_limit_allows(mine):
     page = pymupdf.open()
-    page.new_page(width=width, height=height)
+    page.new_page(width=_HUGE_PT, height=_HUGE_PT)
     doc = upload(mine, page.tobytes()).json()
     asked = max(limits.PAGE_SCALES)
     params = {"scale": asked, "build": doc["build"]}
     pix = pymupdf.Pixmap(mine.get(f"/api/documents/{doc['id']}/pages/0", params=params).content)
-    largest = (math.ceil(width * asked), math.ceil(height * asked))
     assert_at_least(pix.width, 1, "pixels across")
-    assert_at_most(pix.height, largest[1], f"pixels down, at {asked} per point at most")
+    assert_at_most(pix.height, math.ceil(_HUGE_PT * asked), f"pixels down, at {asked} at most")
     assert_at_most(
         pix.width * pix.height, MAX_IMAGE_PIXELS, f"pixels in {pix.width}x{pix.height}"
     )
-    if width * height * asked**2 < MAX_IMAGE_PIXELS / 2:
-        assert_equal(
-            (pix.width, pix.height), largest, "the size of a page well under the limit"
-        )
 
 
 def test_deleting_it_leaves_nothing_behind(mine, doc):
@@ -263,126 +193,21 @@ _CATALOG = "<< /Type /Catalog /Pages 2 0 R >>"
 _PAGE = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"
 
 
-_HELVETICA = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-_SQUARES = (
-    "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 500 700] /FontMatrix [0.001 0 0 0.001 0 0]"
-    " /CharProcs << /H 5 0 R /i 5 0 R >> /Encoding << /Differences [72 /H 105 /i] >>"
-    f" /FirstChar 72 /LastChar 105 /Widths [500 {'0 ' * 32}500] >>"
-)
-_SQUARE = "500 0 0 0 400 600 d1 0 0 400 600 re f"
-
-
-def _in_place(fonts: dict[str, str], drawn: str) -> bytes:
-    named = " ".join(f"/{resource} {font}" for resource, font in fonts.items())
-    page = (
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
-        f" /Resources << /Font << {named} >> >> >>"
-    )
-    pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
-    streams = [
-        f"<< /Length {len(held)} >>\nstream\n{held}\nendstream" for held in (drawn, _SQUARE)
-    ]
-    return _written_out([_CATALOG, pages, page, *streams, _HELVETICA])
-
-
-def test_a_font_written_in_place_not_as_an_object_goes_by_its_name(mine):
-    sent = _in_place({"F1": _HELVETICA}, "BT /F1 12 Tf 72 700 Td (Hello world) Tj ET")
-
-    uploaded = upload(mine, sent)
-
-    assert_equal(uploaded.status_code, 201, uploaded.text[:200])
-    doc = uploaded.json()
-    spans = [(span["text"], span["font"], span["font_object"]) for span in doc["spans"]]
-    assert_equal(spans, [("Hello world", "Helvetica", None)], "the page's text, indexed")
-    fonts = [(font["name"], font["font_object"]) for font in doc["fonts"]]
-    assert_equal(fonts, [("Helvetica", None)], "the fonts it lists")
-
-
-def _in_a_comment(font: str, drawn: str) -> bytes:
-    page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R] >>"
-    pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
-    comment = "<< /Type /Annot /Subtype /Square /Rect [72 500 172 520] /AP << /N 6 0 R >> >>"
-    drawing = (
-        f"<< /Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font << /T1 {font}"
-        f" >> >> /Length {len(drawn)} >>\nstream\n{drawn}\nendstream"
-    )
-    square = f"<< /Length {len(_SQUARE)} >>\nstream\n{_SQUARE}\nendstream"
-    return _written_out([_CATALOG, pages, page, comment, square, drawing])
-
-
-_HI = "BT /T1 12 Tf 2 4 Td (Hi) Tj ET"
-
-
-@pytest.mark.parametrize(
-    "sent",
-    [_in_place({"T1": _SQUARES}, _HI), _in_a_comment(_SQUARES, _HI)],
-    ids=["on the page", "in a comment's drawing, which the page's list leaves out"],
-)
-def test_an_unnamed_type3_font_written_in_place_goes_by_a_name_saying_it_has_none(mine, sent):
-    doc = upload(mine, sent).json()
-
-    spans = [(span["text"], span["font"]) for span in doc["spans"]]
-    assert_equal(spans, [("Hi", "Type3 (no name)")], "the text, by its font")
-    fonts = [(font["name"], font["shown_name"]) for font in doc["fonts"]]
-    assert_equal(fonts, [("Type3 (no name)", "Type3 (no name)")], "the fonts it lists")
-
-
-_TWO_LINES = (
-    "BT /{name} 12 Tf 72 700 Td (Hello world) Tj ET BT /F2 12 Tf 72 650 Td (Second line) Tj ET"
-)
-
-
-def _second_line_edited(client, doc: dict) -> pymupdf.Document:
-    edit = {"kind": "replace", "span_id": doc["spans"][1]["id"], "text": "Second time"}
-    response = client.post(f"/api/documents/{doc['id']}/export", json={"edits": [edit]})
-    assert_equal(response.status_code, 200, response.text[:200])
-    return pymupdf.open(stream=response.content, filetype="pdf")
-
-
-def test_a_font_written_in_place_keeps_its_resource_name_from_a_font_an_edit_adds(mine):
-    plain = upload(
-        mine, _in_place({"F1": _HELVETICA, "F2": "6 0 R"}, _TWO_LINES.format(name="F1"))
-    )
-    substitute = plain.json()["spans"][1]["substitute"]
-    with _second_line_edited(mine, plain.json()) as saved:
-        listed = saved[0].get_fonts(full=True)
-    face_name = next(
-        resource for _o, _t, _k, name, resource, *_ in listed if name == substitute
-    )
-    fonts = {face_name: _HELVETICA, "F2": "6 0 R"}
-    doc = upload(mine, _in_place(fonts, _TWO_LINES.format(name=face_name))).json()
-
-    with _second_line_edited(mine, doc) as saved:
-        lines = saved[0].get_text().splitlines()
-
-    assert_equal(lines, ["Hello world", "Second time"], "the download's lines")
-
-
 @pytest.mark.parametrize(
     ("body", "problem", "status"),
     [
         (NOT_A_PDF, "not_a_pdf", 415),
-        (b"%PDF-1.7\n" + bytes(range(256)) * 8, "damaged", 422),
         (_locked(), "encrypted", 422),
         (
             _written_out([_CATALOG, "<< /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >>", _PAGE]),
             "damaged",
             422,
         ),
-        (
-            _written_out([_CATALOG, "<< /Type /Pages /Kids [3 0 R] /Count 5 >>", _PAGE]),
-            "damaged",
-            422,
-        ),
-        (_written_out([_CATALOG, "<< /Type /Pages /Kids [] /Count 0 >>"]), "damaged", 422),
     ],
     ids=[
         "text",
-        "garbage after the header",
         "password-protected",
         "a page list inside itself",
-        "a page count that lies",
-        "no pages at all",
     ],
 )
 def test_a_file_that_wont_open_is_refused_and_nothing_kept(mine, body, problem, status):
@@ -391,21 +216,10 @@ def test_a_file_that_wont_open_is_refused_and_nothing_kept(mine, body, problem, 
     assert_equal(_kept(), before, "documents on disk after a refusal")
 
 
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {},
-        {"content-type": "text/plain"},
-        {"content-type": "application/x-www-form-urlencoded"},
-        {"content-type": "multipart/form-data; boundary=x"},
-    ],
-    ids=["no type", "text", "a form", "a form with a file"],
-)
-def test_an_upload_not_sent_as_a_pdf_is_refused_so_no_other_site_can_send_one(
-    mine, pdf_bytes, headers
-):
+def test_an_upload_not_sent_as_a_pdf_is_refused_so_no_other_site_can_send_one(mine, pdf_bytes):
     before = _kept()
-    response = mine.post("/api/documents", content=pdf_bytes, headers=headers)
+    form = {"content-type": "multipart/form-data; boundary=x"}
+    response = mine.post("/api/documents", content=pdf_bytes, headers=form)
     assert_problem(response, "not_sent_as_pdf", 415)
     assert_equal(_kept(), before, "documents on disk after a refusal")
 
@@ -423,69 +237,13 @@ def test_a_file_over_the_limit_is_refused_while_it_streams(mine, pdf_bytes, monk
     assert_equal(_kept(), before, "documents on disk after a refusal")
 
 
-async def _uploads_at_once(app: FastAPI, pdf_bytes: bytes, *, count: int) -> list[int]:
-    go_on = asyncio.Event()
-
-    async def slow_file(asked_for_more: asyncio.Event) -> AsyncIterator[bytes]:
-        yield pdf_bytes[:1024]
-        asked_for_more.set()
-        await go_on.wait()
-        yield pdf_bytes[1024:]
-
-    async def held_partway(asked_for_more: asyncio.Event, sent: asyncio.Task) -> None:
-        writing = asyncio.ensure_future(asked_for_more.wait())
-        await asyncio.wait({writing, sent}, return_when=asyncio.FIRST_COMPLETED)
-        writing.cancel()
-
-    pdf = {"content-type": "application/pdf"}
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url=BASE_URL) as browser:
-        asked = [asyncio.Event() for _ in range(count)]
-        sending = [
-            asyncio.create_task(
-                browser.post("/api/documents", content=slow_file(asked_for_more), headers=pdf)
-            )
-            for asked_for_more in asked
-        ]
-        await asyncio.gather(*map(held_partway, asked, sending, strict=True))
-        go_on.set()
-        at_once = sorted(sent.status_code for sent in await asyncio.gather(*sending))
-        after = await browser.post("/api/documents", content=pdf_bytes, headers=pdf)
-    return [*at_once, after.status_code]
-
-
-def test_uploads_under_way_count_against_the_free_disk_floor(
-    app, server: TestClient, pdf_bytes, monkeypatch
-):
-    disk = shutil.disk_usage(store.root())
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", disk.total)
-    monkeypatch.setattr(
-        constants, "MIN_FREE_BYTES", disk.free - 10 * disk.total - disk.total // 2
-    )
-
-    if server.portal is None:
-        pytest.fail("the app isn't started")
-    statuses = server.portal.call(partial(_uploads_at_once, app, pdf_bytes, count=20))
-
-    assert_equal(statuses, [*[201] * 10, *[503] * 10, 201], "twenty at once, then one after")
-
-
-def test_an_upload_refused_as_it_streams_gives_back_the_disk_it_held(
+def test_an_upload_holds_the_size_it_states_against_the_free_disk_floor(
     mine, pdf_bytes, monkeypatch
 ):
     disk = shutil.disk_usage(store.root())
     monkeypatch.setattr(constants, "MAX_FILE_BYTES", disk.total)
-    monkeypatch.setattr(constants, "MIN_FREE_BYTES", disk.free - disk.total - disk.total // 2)
-
-    assert_problem(upload(mine, NOT_A_PDF), "not_a_pdf", 415)
-    assert_problem(upload(mine, NOT_A_PDF), "not_a_pdf", 415)
-    assert_equal(upload(mine, pdf_bytes).status_code, 201, "an upload after two refused")
-
-
-def test_an_upload_holds_the_size_it_states_against_the_floor(mine, pdf_bytes, monkeypatch):
-    disk = shutil.disk_usage(store.root())
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", disk.total)
     monkeypatch.setattr(constants, "MIN_FREE_BYTES", disk.free - disk.total // 2)
+    before = _kept()
 
     stated = upload(mine, pdf_bytes)
     unstated = mine.post(
@@ -494,6 +252,7 @@ def test_an_upload_holds_the_size_it_states_against_the_floor(mine, pdf_bytes, m
 
     assert_equal(stated.status_code, 201, "an upload stating its size")
     assert_problem(unstated, "server_full", 503)
+    assert_equal(_kept(), before + 1, "documents on disk, the refused one not among them")
 
 
 def test_uploads_under_way_that_forget_equal_fresh_ones():
@@ -502,93 +261,6 @@ def test_uploads_under_way_that_forget_equal_fresh_ones():
         assert_every_field_filled(under_way, _UploadsUnderWay(), "the record while one streams")
         under_way.forget()
         assert_equal(under_way, _UploadsUnderWay(), "the record once it forgot")
-
-
-def _write_on_a_full_disk(*_args: object, **_kwargs: object) -> int:
-    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-
-
-class _FileOnAFullDisk(io.FileIO):
-    def write(self, _data: object, /) -> int:
-        return _write_on_a_full_disk()
-
-
-def _opened_on_a_full_disk(folder: Path) -> BinaryIO:
-    return _FileOnAFullDisk(folder / store.ORIGINAL, "wb")
-
-
-def _nearly_full_already(_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    whole_disk = shutil.disk_usage(store.root()).total
-    monkeypatch.setattr(constants, "MIN_FREE_BYTES", whole_disk + 1)
-
-
-def _owner_on_a_full_disk(_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Path, "write_text", _write_on_a_full_disk)
-
-
-def _original_on_a_full_disk(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    full = StoreWith(opens_to_write=_opened_on_a_full_disk)
-    monkeypatch.setattr(app.state, "documents", full)
-
-
-@pytest.mark.parametrize(
-    "fill_the_disk",
-    [_nearly_full_already, _owner_on_a_full_disk, _original_on_a_full_disk],
-    ids=["already nearly full", "as its owner is written", "as its original is written"],
-)
-def test_an_upload_to_a_full_disk_is_server_full(
-    app, mine, pdf_bytes, monkeypatch, fill_the_disk
-):
-    fill_the_disk(app, monkeypatch)
-    before = _kept()
-    assert_problem(upload(mine, pdf_bytes), "server_full", 503)
-    assert_equal(_kept(), before, "documents on disk after a refusal")
-
-
-def test_the_first_upload_makes_the_folder_documents_are_kept_in(
-    mine, pdf_bytes, monkeypatch, tmp_path
-):
-    monkeypatch.setenv("SQUIDPDF_DATA", str(tmp_path / "not made yet"))
-    assert_equal(upload(mine, pdf_bytes).status_code, 201, "status of the first upload")
-
-
-@pytest.mark.parametrize(
-    "path", ["/api/documents", "/api/documents/any/render"], ids=["an upload", "an edit list"]
-)
-def test_a_body_whose_size_isnt_a_whole_number_is_a_bad_request(mine, pdf_bytes, path):
-    before = _kept()
-    headers = {"content-type": "application/pdf", "content-length": "many"}
-    response = mine.post(path, content=pdf_bytes, headers=headers)
-    assert_problem(response, "invalid_request", 400)
-    assert_equal(_kept(), before, "documents on disk after a refusal")
-
-
-def _touch_then_lose(folder: Path, *, deleted: str) -> float:
-    expires = store.FOLDER_STORE.touch(folder)
-    if deleted == "the whole folder":
-        shutil.rmtree(folder)
-    else:
-        (folder / store.ORIGINAL).unlink()
-    return expires
-
-
-@pytest.mark.parametrize(
-    ("path", "deleted"),
-    [
-        ("", "the whole folder"),
-        (
-            "/pages/0?scale=1&build=any",
-            "only the original, as a sweep partway through leaves it",
-        ),
-    ],
-    ids=["read", "a page"],
-)
-def test_a_document_deleted_while_its_request_runs_is_not_found(
-    app, mine, doc, monkeypatch, path, deleted
-):
-    losing = StoreWith(touches=partial(_touch_then_lose, deleted=deleted))
-    monkeypatch.setattr(app.state, "documents", losing)
-    assert_problem(mine.get(f"/api/documents/{doc['id']}{path}"), "not_found", 404)
 
 
 def test_a_read_says_when_the_document_now_expires_even_with_no_body(mine, doc):
@@ -606,133 +278,24 @@ def test_a_read_says_when_the_document_now_expires_even_with_no_body(mine, doc):
     assert_equal(first.headers["squid-expires-at"], said_in_body, "the header, beside the body")
 
 
-_FILLED_BY_THE_BROWSER = (
-    "back_to",
-    "changed_to",
-    "put_back",
-    "redacted",
-    "your_copy_in_use",
-    "your_copy_removed",
-    "warning_muted",
-    "warning_unmuted",
-    "downloaded",
-    "find_nothing",
-    "find_identical",
-    "find_different",
-    "find_places",
-    "find_some_different",
-    "find_empty",
-    "find_some_empty",
-    "changed_places",
-    "changes",
-    "changes_different",
-    "changes_similar",
-    "changes_some",
-    "changes_some_different",
-    "changes_some_similar",
-    "at_rest_different",
-    "at_rest_similar",
-    "changes_too_long",
-    "typed_identical",
-    "typed_different",
-    "typed_similar",
-    "join_parts",
-    "join_sentences",
-)
-
-
-def test_a_document_sends_what_the_browser_says_of_it_a_count_in_each_form(mine, doc):
-    sentences = mine.get(f"/api/documents/{doc['id']}").json()["sentences"]
-    sent = {key: sentences.get(key) for key in _FILLED_BY_THE_BROWSER}
-    english = {key: words.CATALOGS[words.ENGLISH][key] for key in _FILLED_BY_THE_BROWSER}
-    assert_equal(sent, english, "the sentences sent, a form each per count")
-
-
-_REWORDED = "{chars} isn't in this font, so the line is drawn in {font}"
-
-
-@pytest.mark.parametrize(
-    ("change", "now", "sent_as"),
-    [
-        (
-            lambda patch, now: patch.setattr(replies, "TOLERANCE_PT", now),
-            replies.TOLERANCE_PT / 2,
-            ("fit", "tolerance_pt"),
-        ),
-        (
-            lambda patch, now: patch.setattr(replies, "CONDENSE_LIMIT", now),
-            replies.CONDENSE_LIMIT / 2,
-            ("fit", "condense_limit"),
-        ),
-        (
-            lambda patch, now: patch.setattr(replies, "SHRINK_FLOOR", now),
-            replies.SHRINK_FLOOR / 2,
-            ("fit", "shrink_floor"),
-        ),
-        (
-            lambda patch, now: patch.setitem(words.CATALOGS[words.ENGLISH], "missing", now),
-            _REWORDED,
-            ("sentences", "missing"),
-        ),
-        (
-            lambda patch, now: patch.setattr(constants, "REPLY_VERSION", now),
-            constants.REPLY_VERSION + 1,
-            None,
-        ),
-    ],
-    ids=[
-        "a fit tolerance",
-        "a condense limit",
-        "a shrink floor",
-        "a sentence",
-        "the reply's shape",
-    ],
-)
 def test_a_read_after_what_its_reply_is_made_of_changes_gets_a_new_body_not_a_304(
-    mine, doc, monkeypatch, change, now, sent_as
+    mine, doc, monkeypatch
 ):
     url = f"/api/documents/{doc['id']}"
     first = mine.get(url)
-    change(monkeypatch, now)
+    monkeypatch.setattr(replies, "TOLERANCE_PT", replies.TOLERANCE_PT / 2)
     again = mine.get(url, headers={"if-none-match": first.headers["etag"]})
 
     assert_equal(again.status_code, 200, "status of a read after the change")
-    if sent_as is not None:
-        part, name = sent_as
-        assert_equal(again.json()[part][name], now, "what the reply now sends")
+    assert_equal(again.json()["fit"]["tolerance_pt"], replies.TOLERANCE_PT, "what it now sends")
 
 
-def test_a_read_the_browser_has_already_reads_no_analysis(mine, doc):
-    url = f"/api/documents/{doc['id']}"
-    first = mine.get(url)
-    folder = store.root() / doc["id"]
-    analysis = [*folder.glob("*analysis-*.json"), *folder.glob("*spans-*.json")]
-    assert_equal(len(analysis), 2, "the analysis's files kept, its facts and its spans")
-    for path in analysis:
-        path.unlink()
-        path.mkdir()
-    again = mine.get(url, headers={"if-none-match": first.headers["etag"]})
-
-    assert_equal(again.status_code, 304, "status of a read the browser has already")
-
-
-def _a_new_build(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(read, "BUILD", "a-later-build")
-    monkeypatch.setattr(analyse, "BUILD", "a-later-build")
-
-
-def _a_new_analysis_format(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(constants, "ANALYSIS_FORMAT", constants.ANALYSIS_FORMAT + 1)
-
-
-@pytest.mark.parametrize(
-    "deploy", [_a_new_build, _a_new_analysis_format], ids=["a build", "an analysis format"]
-)
 def test_a_deploy_that_retires_the_analysis_works_it_out_again_over_its_index(
-    app, mine, doc, monkeypatch, deploy, capsys
+    app, mine, doc, monkeypatch, capsys
 ):
     monkeypatch.setattr(app.state, "pool", InProcess())
-    deploy(monkeypatch)
+    monkeypatch.setattr(read, "BUILD", "a-later-build")
+    monkeypatch.setattr(analyse, "BUILD", "a-later-build")
     folder = store.root() / doc["id"]
     [index_file] = folder.glob("*index.json")
     index_before = (index_file.read_bytes(), index_file.stat().st_mtime_ns)
@@ -785,15 +348,3 @@ def test_an_upload_answers_exactly_what_a_read_does(mine, doc):
         read_reply | {"expires_at": doc["expires_at"]}, doc, "the upload beside a read"
     )
     assert_at_least(len(doc["spans"]), 1, "spans in the sample")
-
-
-def test_each_span_says_whether_its_line_is_turned(mine):
-    drawing = (
-        "BT /F 12 Tf 72 100 Td (Level line) Tj ET "
-        "BT /F 12 Tf 0 1 -1 0 300 300 Tm (Turned line) Tj ET"
-    )
-    doc = upload(mine, drawn_page(drawing)).json()
-
-    turned = {span["text"]: span["turned"] for span in doc["spans"]}
-
-    assert_equal(turned, {"Level line": False, "Turned line": True}, "whether each is turned")

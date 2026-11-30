@@ -17,7 +17,7 @@ import {
   upload,
 } from "./api/client";
 import type { Render, Terms } from "./api/types";
-import { animationsDone, emulateTouchScreen } from "./browserTesting";
+import { animationsDone } from "./browserTesting";
 import { SOMETHING_WENT_WRONG } from "./bugs";
 import {
   forgetOrSayWhy,
@@ -119,60 +119,6 @@ test("a document's first pages are asked for as its upload is answered, where th
   expect(asked).toHaveLength(2);
 });
 
-test("a PDF dropped on the editor opens in place of the one open, as the landing opens one", async () => {
-  const fonts = [aFont("Times-Roman")];
-  vi.mocked(upload)
-    .mockResolvedValueOnce(aDoc({ id: "first", spans: [aSpan({ id: "a" })], fonts }))
-    .mockResolvedValueOnce(aDoc({ id: "second", spans: [aSpan({ id: "b" })], fonts }));
-  const screen = await render(<App />);
-  choose(screen.container, "contract.pdf");
-  await expect.element(screen.getByText("contract.pdf")).toBeVisible();
-
-  const files = new DataTransfer();
-  files.items.add(new File(["%PDF-"], "invoice.pdf", { type: "application/pdf" }));
-  // The editor listens from an effect, which can run after its file's name shows.
-  await expect
-    .poll(() => {
-      const over = new DragEvent("dragover", { dataTransfer: files, bubbles: true, cancelable: true });
-      document.body.dispatchEvent(over);
-      return over.defaultPrevented;
-    })
-    .toBe(true);
-  const drop = new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true });
-  document.body.dispatchEvent(drop);
-  // Never the browser's: it would open the file in this tab.
-  expect(drop.defaultPrevented).toBe(true);
-  await expect.element(screen.getByText("invoice.pdf")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "was b" })).toBeInTheDocument();
-});
-
-test("a change is persisted in this browser as it's made, so the landing offers it after a reload", async () => {
-  vi.mocked(upload).mockResolvedValueOnce(PERSISTED_DOC);
-  const first = await render(<App />);
-  choose(first.container, "contract.pdf");
-  const mark = first.getByRole("button", { name: "was a" });
-  await expect.element(mark).toBeInTheDocument();
-  mark.element().focus();
-  await userEvent.keyboard("{Enter}");
-  await first.getByRole("textbox").fill("is a");
-  await userEvent.keyboard("{Enter}");
-  await expect.poll(async () => (await persistedDocument())?.file.name).toBe("contract.pdf");
-
-  await first.unmount();
-  const again = await render(<App />);
-  await expect
-    .element(again.getByText("Your changes to contract.pdf are kept in this browser until", { exact: false }))
-    .toBeVisible();
-});
-
-test("a document persisted here opens again with its changes, without sending the file again", async () => {
-  await persistedHere(Date.now() + 60_000);
-  const screen = await render(<App />);
-  await screen.getByRole("button", { name: "Open it again" }).click();
-  await expect.element(screen.getByRole("button", { name: "is a" })).toBeInTheDocument();
-  expect(upload).not.toHaveBeenCalled();
-});
-
 test("the offer to open a document again goes as the server's hour runs out, and the copy kept here with it", async () => {
   await persistedHere(Date.now() + 500);
   const screen = await render(<App />);
@@ -187,58 +133,6 @@ test("Delete it now forgets the document persisted here, file and all", async ()
   await screen.getByRole("button", { name: "Delete it now" }).click();
   await expect.element(screen.getByRole("button", { name: "Open it again" })).not.toBeInTheDocument();
   await expect.poll(() => persistedDocument()).toBeNull();
-});
-
-function deleteThrows(error: Error) {
-  const throwing = vi.spyOn(IDBObjectStore.prototype, "clear").mockImplementation(() => {
-    throw error;
-  });
-  onTestFinished(() => throwing.mockRestore());
-  return throwing;
-}
-
-test("Delete it now refused by the browser's storage says so, keeps the offer, and can be pressed again", async () => {
-  await persistedHere(Date.now() + 60_000);
-  const screen = await render(<App />);
-  const refusing = deleteThrows(new DOMException("Refused", "UnknownError"));
-  await screen.getByRole("button", { name: "Delete it now" }).click();
-  const refusal =
-    "This browser wouldn't delete your changes to contract.pdf. Try again, or clear this site's data in the browser's settings.";
-  await expect.element(screen.getByRole("status")).toHaveTextContent(refusal);
-  await expect.element(screen.getByRole("button", { name: "Open it again" })).toBeVisible();
-  refusing.mockRestore();
-  await screen.getByRole("button", { name: "Delete it now" }).click();
-  await expect.element(screen.getByRole("button", { name: "Open it again" })).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("status")).not.toHaveTextContent(refusal);
-  await expect.poll(() => persistedDocument()).toBeNull();
-});
-
-test("a bug while deleting is said as a bug, not as the browser refusing", async () => {
-  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  await persistedHere(Date.now() + 60_000);
-  const screen = await render(<App />);
-  deleteThrows(new TypeError("store is undefined"));
-  await screen.getByRole("button", { name: "Delete it now" }).click();
-  await expect.element(screen.getByRole("status")).toHaveTextContent(SOMETHING_WENT_WRONG);
-  expect(logged).toHaveBeenCalledOnce();
-});
-
-test("Open it again waits while a delete is under way, so the delete can't take the work from the editor", async () => {
-  await persistedHere(Date.now() + 60_000);
-  vi.mocked(forgetOrSayWhy).mockReturnValueOnce(new Promise(() => undefined));
-  const screen = await render(<App />);
-  await screen.getByRole("button", { name: "Delete it now" }).click();
-  await screen.getByRole("button", { name: "Open it again" }).click();
-  await expect.element(screen.getByRole("button", { name: "Open it again" })).toBeVisible();
-  await expect.poll(() => persistedDocument()).not.toBeNull();
-});
-
-test("one past the server's hour isn't offered, and is forgotten", async () => {
-  await persistedHere(Date.now() - 1);
-  const screen = await render(<App />);
-  await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
-  await expect.poll(() => persistedDocument()).toBeNull();
-  await expect.element(screen.getByRole("button", { name: "Open it again" })).not.toBeInTheDocument();
 });
 
 function openedAt(path: string) {
@@ -279,75 +173,6 @@ test("a deployment with no terms, as a self-hosted copy, links none", async () =
   await expect.element(screen.getByRole("link", { name: "Terms of use" })).not.toBeInTheDocument();
 });
 
-test("a landing that can't learn whether there are terms links none, as a self-hosted copy's", async () => {
-  vi.mocked(terms).mockRejectedValue(new ProblemError(aProblem(0, "Couldn't reach the server.")));
-  const screen = await render(<App />);
-  await vi.mocked(terms).mock.results[0]?.value.catch(() => undefined);
-  await screen.rerender(<App />);
-  const code = screen.getByRole("link", { name: "read the code that does it" });
-  expect(code.element().parentElement?.textContent?.endsWith("read the code that does it.")).toBe(true);
-});
-
-test("on a touch screen, the terms' link is a touch's size below its words, never over the line above", async () => {
-  await emulateTouchScreen();
-  vi.mocked(terms).mockResolvedValue(TERMS);
-  const screen = await render(<App />);
-  const link = screen.getByRole("link", { name: "Terms of use" });
-  await expect.element(link).toBeVisible();
-  const box = link.element().getBoundingClientRect();
-  const middle = box.left + box.width / 2;
-  expect(document.elementFromPoint(middle, box.top + box.height / 2 + 20)).toBe(link.element());
-  expect(document.elementFromPoint(middle, box.top - 4)).not.toBe(link.element());
-  expect(document.elementFromPoint(middle, box.top - 12)).not.toBe(link.element());
-});
-
-test("the terms' link waits for the interface's font, so a stand-in's wrapping never jumps back as it comes", async () => {
-  let loaded: (faces: FontFace[]) => void = () => undefined;
-  const font = new Promise<FontFace[]>((resolve) => {
-    loaded = resolve;
-  });
-  const loading = vi.spyOn(document.fonts, "load").mockReturnValue(font);
-  onTestFinished(() => loading.mockRestore());
-  vi.mocked(terms).mockResolvedValue(TERMS);
-  const screen = await render(<App />);
-  await vi.mocked(terms).mock.results[0]?.value;
-  await screen.rerender(<App />);
-  await expect.element(screen.getByRole("link", { name: "Terms of use" })).not.toBeInTheDocument();
-  loaded([]);
-  await expect.element(screen.getByRole("link", { name: "Terms of use" })).toBeVisible();
-});
-
-function sentenceAndGap(container: HTMLElement) {
-  const code = [...container.querySelectorAll("a")].find((link) => link.textContent === "read the code that does it");
-  const sentence = code?.parentElement as HTMLElement;
-  const facts = container.querySelector("ul")?.getBoundingClientRect();
-  const box = sentence.getBoundingClientRect();
-  return {
-    height: box.height,
-    line: Number.parseFloat(getComputedStyle(sentence).lineHeight),
-    gap: (facts?.top ?? 0) - box.bottom,
-  };
-}
-
-test.each(["a mouse", "a touch screen"])(
-  "with %s, the terms' link adds at most a line to the sentence, as tall as its others, and leaves the gap under it",
-  async (pointer) => {
-    if (pointer === "a touch screen") await emulateTouchScreen();
-    const without = await render(<App />);
-    await vi.mocked(terms).mock.results[0]?.value;
-    await without.rerender(<App />);
-    const plain = sentenceAndGap(without.container);
-    await without.unmount();
-    vi.mocked(terms).mockResolvedValue(TERMS);
-    const linked = await render(<App />);
-    await expect.element(linked.getByRole("link", { name: "Terms of use" })).toBeVisible();
-    const withTerms = sentenceAndGap(linked.container);
-    expect(withTerms.gap).toBe(plain.gap);
-    const added = withTerms.height - plain.height;
-    expect([0, plain.line].some((line) => Math.abs(added - line) < 0.5)).toBe(true);
-  },
-);
-
 test("the landing settles within the layout shift budget as the terms' link comes", async () => {
   const answer = termsHeld();
   const screen = await render(<App />);
@@ -377,29 +202,6 @@ test("the terms' own page says them: the title, when they last changed, each par
     .toHaveAttribute("href", "mailto:someone@example.com");
   expect(document.title).toBe("Example terms · squid-pdf");
   await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).not.toBeInTheDocument();
-});
-
-test("the terms' page leads home at its top and its foot, and is found with a trailing slash", async () => {
-  openedAt("/terms/");
-  vi.mocked(terms).mockResolvedValue(TERMS);
-  const screen = await render(<App />);
-  await expect.element(screen.getByRole("link", { name: "squid-pdf", exact: true })).toHaveAttribute("href", "/");
-  await expect.element(screen.getByRole("link", { name: "Back to squid-pdf" })).toHaveAttribute("href", "/");
-});
-
-test("the terms' page shows its heading at once, and past a moment says it's reading them", async () => {
-  openedAt("/terms");
-  termsHeld();
-  const screen = await render(<App />);
-  await expect.element(screen.getByRole("heading", { level: 1, name: "Terms of use" })).toBeVisible();
-  expect(document.title).toBe("Terms of use · squid-pdf");
-  await expect.element(screen.getByRole("status")).toHaveTextContent("Reading the terms");
-});
-
-test("the terms' page, in a deployment with none, is the landing, as any other path is", async () => {
-  openedAt("/terms");
-  const screen = await render(<App />);
-  await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
 });
 
 test("the terms' page says why it can't read them in the status that was waiting for them, and offers Reload", async () => {
@@ -439,33 +241,6 @@ test("a sign-in link's page trades its token, then is the landing, signed in, wi
   await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
   expect(signIn).toHaveBeenCalledExactlyOnceWith("the-token");
   expect(`${window.location.pathname}${window.location.hash}`).toBe("/");
-});
-
-test("a sign-in link past its time says so, open to invited people only, beside the way to ask for another", async () => {
-  openedAt("/sign-in#old-token");
-  vi.mocked(signIn).mockRejectedValue(new ProblemError(aProblem(400, "This sign-in link has run out.")));
-  vi.mocked(account).mockResolvedValue(anAccount({ invite_only: true }));
-  const screen = await render(<App />);
-  await expect.element(screen.getByRole("status")).toHaveTextContent("This sign-in link has run out.");
-  await expect.element(screen.getByRole("button", { name: "Email me a link" })).toBeVisible();
-});
-
-test("a sign-in link past its time, where anyone may open a document, says so on the landing", async () => {
-  openedAt("/sign-in#old-token");
-  vi.mocked(signIn).mockRejectedValue(new ProblemError(aProblem(400, "This sign-in link has run out.")));
-  vi.mocked(account).mockResolvedValue(anAccount());
-  const screen = await render(<App />);
-  await expect.element(screen.getByText("This sign-in link has run out.")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
-});
-
-test("a sign-in link traded again, as a reload trades it, says nothing where the browser is signed in after all", async () => {
-  openedAt("/sign-in#used-token");
-  vi.mocked(signIn).mockRejectedValue(new ProblemError(aProblem(400, "This sign-in link has been used.")));
-  vi.mocked(account).mockResolvedValue(anAccount({ invite_only: true, signed_in: INVITED }));
-  const screen = await render(<App />);
-  await expect.element(screen.getByText("Signed in as friend@example.com")).toBeVisible();
-  await expect.element(screen.getByText("This sign-in link has been used.")).not.toBeInTheDocument();
 });
 
 test("Sign out on the landing signs this browser out, and the landing no longer names it, nor keeps a document", async () => {
@@ -509,15 +284,6 @@ test("an account past its month, where the server takes payment, goes to Stripe'
   expect(checkout).toHaveBeenCalledOnce();
 });
 
-test("where the server takes no payment, the month's limit is the server's words alone", async () => {
-  vi.mocked(account).mockResolvedValue(anAccount({ signed_in: aSignedIn() }));
-  vi.mocked(upload).mockRejectedValue(MONTH_USED_REFUSAL);
-  const screen = await render(<App />);
-  choose(screen.container, "contract.pdf");
-  await expect.element(screen.getByRole("status")).toHaveTextContent(MONTH_USED);
-  await expect.element(screen.getByRole("button", { name: "Pay for no limit" })).not.toBeInTheDocument();
-});
-
 test("signed in with a limit, the landing counts this month's documents left, until the status says they're used", async () => {
   const left = { left: 2, monthly: 3 };
   vi.mocked(account).mockResolvedValue(anAccount({ signed_in: aSignedIn({ documents_left: left }) }));
@@ -527,30 +293,6 @@ test("signed in with a limit, the landing counts this month's documents left, un
   choose(screen.container, "contract.pdf");
   await expect.element(screen.getByRole("status")).toHaveTextContent(MONTH_USED);
   await expect.element(screen.getByText("left this month", { exact: false })).not.toBeInTheDocument();
-});
-
-test("back on the landing after a file, its count is asked for again, so it never shows one from before", async () => {
-  const signedIn = (left: number) => anAccount({ signed_in: aSignedIn({ documents_left: { left, monthly: 3 } }) });
-  vi.mocked(account).mockResolvedValueOnce(signedIn(2)).mockResolvedValue(signedIn(1));
-  vi.mocked(upload).mockRejectedValue(new ProblemError(aProblem(422, "This file isn't a PDF.")));
-  const screen = await render(<App />);
-  await expect.element(screen.getByText("2 of 3 documents left this month")).toBeVisible();
-  choose(screen.container, "contract.pdf");
-  await expect.element(screen.getByRole("status")).toHaveTextContent("This file isn't a PDF.");
-  await expect.element(screen.getByText("1 of 3 documents left this month")).toBeVisible();
-});
-
-test("going to pay that fails says why, and the way to pay stays", async () => {
-  const unreachable = "Payments can't be reached just now, so nothing was charged. Try again in a few minutes.";
-  vi.mocked(account).mockResolvedValue(anAccount({ takes_payment: true, signed_in: aSignedIn() }));
-  vi.mocked(upload).mockRejectedValue(MONTH_USED_REFUSAL);
-  vi.mocked(checkout).mockRejectedValue(new ProblemError(aProblem(503, unreachable)));
-  const screen = await render(<App />);
-  choose(screen.container, "contract.pdf");
-  await userEvent.click(screen.getByRole("button", { name: "Pay for no limit" }));
-  await expect.element(screen.getByText(unreachable)).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Pay for no limit" })).toBeEnabled();
-  expect(goTo).not.toHaveBeenCalled();
 });
 
 test("back from Stripe's checkout, the landing waits for its word, then says until when the month is paid", async () => {

@@ -15,20 +15,13 @@ def _said(rendered: dict) -> list[tuple[str, str, str, str]]:
     return [(n["kind"], n["span_id"], n["code"], n["detail"]) for n in rendered["notices"]]
 
 
-def test_text_a_form_field_shows_is_marked_at_upload_before_any_edit(mine, form):
-    doc = upload(mine, form).json()
-
-    marked = {span["text"]: span["form_field"] for span in doc["spans"]}
-    expected = {FORM_LINE: False, FORM_FIELD_VALUE: True, FORM_HINT: False}
-    assert_equal(marked, expected, "spans a form field draws")
-    key = "form_field_not_edited"
-    assert_equal(doc["sentences"][key], words.sentence(key), "what the browser says of one")
-
-
-def test_a_replace_in_a_form_field_is_left_out_and_said_and_the_pages_own_text_is_not(
+def test_a_form_field_is_marked_before_any_edit_and_a_replace_in_it_is_left_out_and_said(
     mine, form
 ):
     doc = upload(mine, form).json()
+    marked = {span["text"]: span["form_field"] for span in doc["spans"]}
+    in_a_field = {FORM_LINE: False, FORM_FIELD_VALUE: True, FORM_HINT: False}
+    assert_equal(marked, in_a_field, "spans a form field draws, at upload")
     field, line = span_starting(doc, 0, "SSN"), span_starting(doc, 0, "Name")
     hint = span_starting(doc, 0, FORM_HINT)
     edits = [
@@ -43,6 +36,7 @@ def test_a_replace_in_a_form_field_is_left_out_and_said_and_the_pages_own_text_i
     exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
 
     key = "form_field_not_edited"
+    assert_equal(doc["sentences"][key], words.sentence(key), "what the browser says of one")
     expected = [("span", field["id"], key, words.sentence(key))]
     assert_equal(_said(rendered), expected, "what render tells the user")
     lines = pymupdf.open(stream=exported.content, filetype="pdf")[0].get_text().splitlines()

@@ -86,20 +86,15 @@ def _line_with(doc: dict, text: str) -> dict:
     return next(line for line in doc["lines"] if text in map(text_of.get, line["span_ids"]))
 
 
-def test_a_sentence_with_a_bold_word_is_one_line_of_its_three_spans(lines_doc):
+def test_spans_one_after_another_on_a_baseline_are_one_line_whatever_their_fonts(lines_doc):
     sentence = [text.strip() for text, _font in SENTENCE]
+    spaced_apart = "".join(text for text, _font in _SPACED_APART)
 
-    lines = [[text.strip() for text in line] for line in _texts_of(lines_doc)]
+    lines = _texts_of(lines_doc)
 
-    assert_equal(lines[0], sentence, "the sentence's spans, left to right")
-
-
-def test_a_line_whose_spaces_are_drawn_in_another_font_reads_with_them(lines_doc):
-    words = "".join(text for text, _font in _SPACED_APART)
-
-    texts = ["".join(line) for line in _texts_of(lines_doc)]
-
-    assert_equal(words in texts, True, f"{words!r} among the lines {texts}")
+    assert_equal([text.strip() for text in lines[0]], sentence, "a sentence with a bold word")
+    texts = ["".join(line) for line in lines]
+    assert_equal(spaced_apart in texts, True, f"spaces in another font, among {texts}")
 
 
 def test_a_line_is_cut_only_where_moving_a_span_would_leave_something_behind(lines_doc):

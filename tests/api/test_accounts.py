@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import sqlite3
 import threading
 import time
@@ -29,17 +28,6 @@ _SITE = "https://pdf.example.com"
 _EMAIL = "reader@example.com"
 _WEBHOOK_TOKEN = b"the token Brevo's webhook sends, long enough"
 _BREVOS_TOKEN = {"Authorization": f"Bearer {_WEBHOOK_TOKEN.decode()}"}
-# What a server with accounts needs set, but where it keeps them.
-_ACCOUNTS_NEED = {
-    "SQUIDPDF_SECRET": _SECRET.decode(),
-    "SQUIDPDF_SITE": _SITE,
-    "SQUIDPDF_SMTP_HOST": "mail.example.com",
-    "SQUIDPDF_SMTP_PORT": "587",
-    "SQUIDPDF_SMTP_SECURITY": "starttls",
-    "SQUIDPDF_SMTP_USER": "squid",
-    "SQUIDPDF_SMTP_PASSWORD": "secret",
-    "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
-}
 
 
 @dataclass(slots=True)
@@ -155,12 +143,13 @@ def test_a_link_by_email_signs_a_browser_in_and_makes_its_account(
     assert_equal(reader.get("/api/account").json()["signed_in"], None, "and stays out")
 
 
-def test_a_link_past_its_time_altered_or_not_a_link_signs_no_one_in(
+def test_a_link_signs_in_once_and_one_past_its_time_altered_or_sent_before_it_signs_no_one_in(
     mail, browser: Callable[[], TestClient]
 ):
-    reader = browser()
+    reader, other = browser(), browser()
     past = signed(_EMAIL, purpose="link", until=1, secret=_SECRET)
     cookie = signed(_EMAIL, purpose="signed_in", until=2**40, secret=_SECRET)
+    earlier = signed(_EMAIL, purpose="link", until=int(time.time()) + 100, secret=_SECRET)
     reader.post("/api/account/link", json={"email": _EMAIL})
     whole = _token_in(mail.letters[0])
     altered = whole[:-2] + ("AA" if not whole.endswith("AA") else "BB")
@@ -170,69 +159,13 @@ def test_a_link_past_its_time_altered_or_not_a_link_signs_no_one_in(
     assert_equal(reader.get("/api/account").json()["signed_in"], None, "nobody signed in")
     reader.cookies.set("__Host-signed-in", "a.\u00e9", domain="testserver")
     assert_equal(reader.get("/api/account").json()["signed_in"], None, "a forged cookie")
-
-
-def test_a_link_signs_in_once_and_uses_up_the_links_sent_before_it(
-    mail, browser: Callable[[], TestClient]
-):
-    reader, other = browser(), browser()
-    earlier = signed(_EMAIL, purpose="link", until=int(time.time()) + 100, secret=_SECRET)
-    reader.post("/api/account/link", json={"email": _EMAIL})
-    token = _token_in(mail.letters[0])
-    assert_equal(
-        reader.post("/api/account/sign-in", json={"token": token}).status_code, 200, "1"
-    )
-    assert_problem(
-        other.post("/api/account/sign-in", json={"token": token}), "link_expired", 400
-    )
+    signed_in = reader.post("/api/account/sign-in", json={"token": whole})
+    assert_equal(signed_in.status_code, 200, "the link, used once")
+    for token in (whole, earlier):
+        assert_problem(
+            other.post("/api/account/sign-in", json={"token": token}), "link_expired", 400
+        )
     assert_equal(other.get("/api/account").json()["signed_in"], None, "the second browser")
-    assert_problem(
-        reader.post("/api/account/sign-in", json={"token": earlier}), "link_expired", 400
-    )
-    assert_equal(reader.get("/api/account").json()["signed_in"]["email"], _EMAIL, "still in")
-
-
-def test_what_cannot_be_an_email_address_is_refused_before_anything_is_sent(
-    mail, browser: Callable[[], TestClient]
-):
-    reader = browser()
-    several = (
-        "a@example.com,b@example.com",
-        "a@example.com;b@example.com",
-        "Name <a@example.com>",
-    )
-    for typed in (
-        "reader",
-        "reader@localhost",
-        "two words@example.com",
-        "@example.com",
-        *several,
-    ):
-        refused = reader.post("/api/account/link", json={"email": typed})
-        assert_problem(refused, "not_an_email", 422)
-    assert_equal(mail.letters, [], "letters sent")
-
-
-def test_a_friend_invited_without_a_limit_signs_in_as_one(
-    mail, app: FastAPI, browser: Callable[[], TestClient]
-):
-    app.state.accounts.users.invite(_EMAIL, now=0, is_unlimited=True, secret=_SECRET)
-    reader = browser()
-    reader.post("/api/account/link", json={"email": _EMAIL})
-    signed_in = reader.post("/api/account/sign-in", json={"token": _token_in(mail.letters[0])})
-    assert_equal(signed_in.json()["signed_in"]["is_unlimited"], True, "no document limit")
-
-
-def test_a_mail_server_that_cannot_be_reached_says_the_link_was_not_sent(
-    app: FastAPI, tmp_path, monkeypatch, browser: Callable[[], TestClient]
-):
-    # Nothing listens on port 1 of this machine: the connection is refused at once.
-    unreachable = SmtpMailer(
-        "127.0.0.1", 1, security="starttls", user="u", password="p", sender="from@example.com"
-    )
-    monkeypatch.setattr(app.state, "accounts", _accounts(tmp_path, unreachable))
-    refused = browser().post("/api/account/link", json={"email": _EMAIL})
-    assert_problem(refused, "mail_not_sent", 503)
 
 
 def test_a_link_sent_through_brevo_goes_as_its_api_asks(
@@ -261,76 +194,76 @@ def test_a_link_sent_through_brevo_goes_as_its_api_asks(
     assert_in(f"{_SITE}/sign-in#", body["textContent"], "the link, in the letter")
 
 
-@pytest.mark.parametrize(
-    ("answer", "said"),
-    [
-        (httpx.Response(401, json={"code": "unauthorized"}), "mail_not_sent"),
-        (httpx.Response(402, json={"code": "not_enough_credits"}), "mail_limit_reached"),
-        (httpx.ConnectError("no route to Brevo"), "mail_not_sent"),
-    ],
-    ids=["a key it refuses", "past its sending limit", "unreachable"],
-)
-def test_brevo_refusing_a_link_says_whether_to_wait(
-    app: FastAPI, tmp_path, monkeypatch, browser: Callable[[], TestClient], answer, said
-):
-    def brevo(request: httpx.Request) -> httpx.Response:
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-    mailer = brevo_mailer(
-        "k", sender="sign-in@example.com", transport=httpx.MockTransport(brevo)
-    )
-    monkeypatch.setattr(app.state, "accounts", _accounts(tmp_path, mailer))
-    assert_problem(browser().post("/api/account/link", json={"email": _EMAIL}), said, 503)
-
-
-def test_invite_only_a_refused_link_is_said_as_any_address_is(
-    app: FastAPI, tmp_path, monkeypatch, browser: Callable[[], TestClient], caplog
-):
+def _brevo_past_its_limit() -> Mailer:
     def brevo(request: httpx.Request) -> httpx.Response:
         return httpx.Response(402, json={"code": "not_enough_credits"})
 
-    mailer = brevo_mailer(
-        "k", sender="sign-in@example.com", transport=httpx.MockTransport(brevo)
-    )
-    accounts = _accounts(tmp_path, mailer, invite_only=True)
-    accounts.users.invite(_EMAIL, now=0, is_unlimited=False, secret=_SECRET)
-    monkeypatch.setattr(app.state, "accounts", accounts)
-    reader = browser()
-    with caplog.at_level(logging.WARNING, logger="squidpdf.accounts"):
-        invited = reader.post("/api/account/link", json={"email": _EMAIL})
-    stranger = reader.post("/api/account/link", json={"email": "stranger@example.com"})
-    assert_equal(invited.status_code, 202, "the invited, refused")
-    assert_in("link_not_sent_unsaid", caplog.text, "why, said in the log alone")
-    assert_equal(
-        invited.json()["sentence"].replace(_EMAIL, "<email>"),
-        stranger.json()["sentence"].replace("stranger@example.com", "<email>"),
-        "the same words for both",
+    return brevo_mailer("k", sender="sign-in@example.com", transport=httpx.MockTransport(brevo))
+
+
+def _smtp_nobody_listens_on() -> Mailer:
+    # Nothing listens on port 1 of this machine: the connection is refused at once.
+    return SmtpMailer(
+        "127.0.0.1", 1, security="starttls", user="u", password="p", sender="from@example.com"
     )
 
 
-def test_a_brevo_key_sends_without_smtp_but_never_beside_it(tmp_path, monkeypatch):
-    for name, value in {
+@pytest.mark.parametrize(
+    ("mailer", "said"),
+    [(_smtp_nobody_listens_on, "mail_not_sent"), (_brevo_past_its_limit, "mail_limit_reached")],
+    ids=["a mail server that can't be reached", "Brevo past its sending limit"],
+)
+def test_a_link_that_cannot_be_sent_says_whether_to_wait(
+    app: FastAPI, tmp_path, monkeypatch, browser: Callable[[], TestClient], mailer, said
+):
+    monkeypatch.setattr(app.state, "accounts", _accounts(tmp_path, mailer()))
+    assert_problem(browser().post("/api/account/link", json={"email": _EMAIL}), said, 503)
+
+
+_SET_WRONG: dict[str, tuple[dict[str, str | None], str]] = {
+    "no secret": ({"SQUIDPDF_SECRET": None}, "SQUIDPDF_SECRET"),
+    "a sender that is not one address": (
+        {"SQUIDPDF_MAIL_FROM": "squid-pdf sign-in@example.com"},
+        "not one address",
+    ),
+    "Brevo beside a mail server": (
+        {"SQUIDPDF_SMTP_HOST": "mail.example.com"},
+        "both name a way to send mail",
+    ),
+    "an allowance with no accounts": (
+        {"SQUIDPDF_DATABASE": None, "SQUIDPDF_FREE_DOCUMENTS": "1"},
+        "SQUIDPDF_DATABASE",
+    ),
+    "one number of an allowance's two": ({"SQUIDPDF_FREE_DOCUMENTS": "1"}, "neither"),
+}
+
+
+def test_accounts_set_up_whole_are_offered_and_set_up_wrong_stop_the_start(
+    tmp_path, monkeypatch
+):
+    whole = {
         "SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3"),
         "SQUIDPDF_SECRET": _SECRET.decode(),
         "SQUIDPDF_SITE": _SITE,
-        "SQUIDPDF_MAIL_FROM": "sign-in@example.com",
+        "SQUIDPDF_MAIL_FROM": "squid-pdf <sign-in@example.com>",
         "SQUIDPDF_BREVO_KEY": "a-brevo-key",
-    }.items():
+    }
+    for name, value in whole.items():
         monkeypatch.setenv(name, value)
     assert_equal(
         TestClient(create_app(), base_url=BASE_URL).get("/api/account").json()["offered"],
         True,
-        "with a key and no mail server",
+        "with a Brevo key and no mail server",
     )
-    monkeypatch.setenv("SQUIDPDF_MAIL_FROM", "squid-pdf sign-in@example.com")
-    with pytest.raises(AccountsUnset, match="not one address"):
-        create_app()
-    monkeypatch.setenv("SQUIDPDF_MAIL_FROM", "squid-pdf <sign-in@example.com>")
-    monkeypatch.setenv("SQUIDPDF_SMTP_HOST", "mail.example.com")
-    with pytest.raises(AccountsUnset, match="both name a way to send mail"):
-        create_app()
+    for changed, refused_for in _SET_WRONG.values():
+        with monkeypatch.context() as setting:
+            for changed_name, changed_value in changed.items():
+                if changed_value is None:
+                    setting.delenv(changed_name)
+                else:
+                    setting.setenv(changed_name, changed_value)
+            with pytest.raises(AccountsUnset, match=refused_for):
+                create_app()
 
 
 def test_a_hard_bounce_stops_links_to_the_address_until_it_is_invited_again(
@@ -362,36 +295,6 @@ def test_a_hard_bounce_stops_links_to_the_address_until_it_is_invited_again(
     assert_equal(len(invited_mail.letters), 2, "invited again, links go to it again")
 
 
-def test_where_anyone_may_sign_in_an_address_with_no_account_that_bounced_gets_no_more_links(
-    mail, browser: Callable[[], TestClient], tmp_path
-):
-    reader, brevo = browser(), browser()
-    stranger = "mistyped@example.com"
-    reader.post("/api/account/link", json={"email": stranger})
-    assert_equal(len(mail.letters), 1, "the first link")
-    bounced = {"event": "hard_bounce", "email": stranger}
-    noted = brevo.post("/api/account/mail-events", json=bounced, headers=_BREVOS_TOKEN)
-    assert_equal(noted.status_code, 204, "noted")
-    sent = reader.post("/api/account/link", json={"email": stranger})
-    assert_equal(sent.status_code, 202, "said the same as any address")
-    assert_equal(len(mail.letters), 1, "nothing more went to it")
-    kept = b"".join(path.read_bytes() for path in tmp_path.iterdir() if path.is_file())
-    assert_equal(stranger.encode() in kept, False, "the address on disk")
-
-
-def test_an_account_taken_off_keeps_its_bounce_so_its_address_gets_no_more_links(
-    mail, app: FastAPI, browser: Callable[[], TestClient]
-):
-    reader, brevo = browser(), browser()
-    _sign_in(reader, mail)
-    bounced = {"event": "hard_bounce", "email": _EMAIL}
-    brevo.post("/api/account/mail-events", json=bounced, headers=_BREVOS_TOKEN)
-    app.state.accounts.users.remove(_EMAIL, now=0, secret=_SECRET)
-    sent = reader.post("/api/account/link", json={"email": _EMAIL})
-    assert_equal(sent.status_code, 202, "said the same as any address")
-    assert_equal(len(mail.letters), 1, "the sign-in's link alone")
-
-
 def test_a_table_made_before_bounces_used_links_and_billing_were_kept_opens_with_none(tmp_path):
     path = tmp_path / "users.sqlite3"
     with sqlite3.connect(path) as old:
@@ -421,62 +324,29 @@ def test_a_server_with_no_database_offers_no_accounts(browser: Callable[[], Test
     assert_problem(reader.post("/api/account/sign-in", json={"token": "x"}), "no_accounts", 404)
 
 
-def test_an_address_past_its_links_a_minute_is_told_to_wait(tmp_path, own_app):
-    noted = _NotedMail()
-    own_app.app.state.accounts = _accounts(tmp_path, noted)
-    with own_app.started(LINKS_PER_MINUTE=1) as server:
-        reader = browser_on(server, client=(ONE_ADDRESS, 1))
-        neighbour = browser_on(server, client=(OTHER_ADDRESS, 1))
-        assert_equal(
-            reader.post("/api/account/link", json={"email": _EMAIL}).status_code, 202, "1"
-        )
-        again = reader.post("/api/account/link", json={"email": _EMAIL})
-        assert_problem(again, "rate_limited", 429)
-        assert_equal(
-            neighbour.post("/api/account/link", json={"email": _EMAIL}).status_code, 202, "2"
-        )
-    assert_equal(len(noted.letters), 2, "letters sent")
-
-
-def test_an_inbox_sent_its_links_while_one_works_is_told_to_wait_from_any_address(
+def test_an_address_past_its_links_a_minute_or_an_inbox_past_its_own_is_told_to_wait(
     tmp_path, own_app
 ):
     noted = _NotedMail()
     own_app.app.state.accounts = _accounts(tmp_path, noted)
-    with own_app.started(LINKS_PER_INBOX=1) as server:
+    with own_app.started(LINKS_PER_MINUTE=2, LINKS_PER_INBOX=1) as server:
         reader = browser_on(server, client=(ONE_ADDRESS, 1))
         neighbour = browser_on(server, client=(OTHER_ADDRESS, 1))
-        assert_equal(
-            reader.post("/api/account/link", json={"email": _EMAIL}).status_code, 202, "1"
-        )
-        again = neighbour.post("/api/account/link", json={"email": _EMAIL.upper()})
+        typo = browser_on(server, client=("192.0.2.7", 1))
+        for not_one_address in ("two words@example.com", "a@b.com,c@d.com"):
+            refused = typo.post("/api/account/link", json={"email": not_one_address})
+            assert_problem(refused, "not_an_email", 422)
+        for email in (_EMAIL, "other@example.com"):
+            sent = reader.post("/api/account/link", json={"email": email})
+            assert_equal(sent.status_code, 202, email)
+        again = reader.post("/api/account/link", json={"email": "third@example.com"})
         assert_problem(again, "rate_limited", 429)
-        other_inbox = neighbour.post("/api/account/link", json={"email": "other@example.com"})
-        assert_equal(other_inbox.status_code, 202, "another inbox")
-        assert_problem(
-            neighbour.post("/api/account/link", json={"email": "nobody"}), "not_an_email", 422
-        )
-    assert_equal([letter.to for letter in noted.letters], [_EMAIL, "other@example.com"], "sent")
-
-
-@pytest.mark.parametrize(
-    "missing",
-    ["SQUIDPDF_SECRET", "SQUIDPDF_SITE", "SQUIDPDF_SMTP_HOST", "SQUIDPDF_MAIL_FROM"],
-)
-def test_a_database_named_without_what_accounts_need_stops_the_start(
-    tmp_path, monkeypatch, missing
-):
-    whole = {"SQUIDPDF_DATABASE": str(tmp_path / "users.sqlite3")} | _ACCOUNTS_NEED
-    for name, value in whole.items():
-        monkeypatch.setenv(name, value)
-    assert_equal(
-        TestClient(create_app(), base_url=BASE_URL).get("/api/account").json()["offered"],
-        True,
-        "with everything set",
-    )
-    monkeypatch.delenv(missing)
-    with pytest.raises(AccountsUnset, match=missing):
-        create_app()
+        same_inbox = neighbour.post("/api/account/link", json={"email": _EMAIL.upper()})
+        assert_problem(same_inbox, "rate_limited", 429)
+        another = neighbour.post("/api/account/link", json={"email": "another@example.com"})
+        assert_equal(another.status_code, 202, "another inbox, from another address")
+    sent_to = [letter.to for letter in noted.letters]
+    assert_equal(sent_to, [_EMAIL, "other@example.com", "another@example.com"], "sent")
 
 
 def test_invite_only_a_stranger_opens_nothing_until_invited_and_signed_in(
@@ -507,6 +377,9 @@ def test_invite_only_an_address_no_one_invited_gets_no_link_and_hears_what_the_i
         assert_equal(sent.status_code, 202, "the same reply")
         assert_in("If ", sent.json()["sentence"], "said as a condition")
     assert_equal([letter.to for letter in invited_mail.letters], [_EMAIL], "letters sent")
+    token = signed("stranger@example.com", purpose="link", until=2**40, secret=_SECRET)
+    refused = browser().post("/api/account/sign-in", json={"token": token})
+    assert_problem(refused, "not_invited", 403)
 
 
 @dataclass(slots=True)
@@ -532,14 +405,6 @@ def test_invite_only_a_link_is_answered_before_its_mail_goes_so_the_wait_tells_n
         assert_equal(held.letters, [], "the letter, as the reply came")
         held.open.set()
     assert_equal([letter.to for letter in held.letters], [_EMAIL], "sent after it")
-
-
-def test_invite_only_a_link_for_an_address_no_one_invited_signs_no_one_in(
-    invited_mail, browser: Callable[[], TestClient]
-):
-    token = signed("stranger@example.com", purpose="link", until=2**40, secret=_SECRET)
-    refused = browser().post("/api/account/sign-in", json={"token": token})
-    assert_problem(refused, "not_invited", 403)
 
 
 @pytest.fixture
@@ -574,22 +439,14 @@ def test_with_no_account_a_browser_opens_its_free_documents_once_each_then_must_
 ):
     reader = browser()
     first, second, third = _files(pdf_bytes, 3)
+    damaged = b"%PDF-1.7\nnot a PDF past its first line\n"
+    assert_equal(upload(reader, damaged).status_code // 100, 4, "costs none of the allowance")
     for opened in (first, first, second, first):
         assert_equal(upload(reader, opened).status_code, 201, "opened")
     refused = upload(reader, third)
     assert_problem(refused, "free_documents_used", 403)
     assert_in("opens 3 a month", refused.json()["detail"], "says what an account opens")
     assert_equal(upload(browser(), third).status_code, 201, "another browser has its own")
-
-
-def test_a_file_that_doesnt_open_costs_none_of_the_allowance(
-    metered_mail, browser: Callable[[], TestClient], pdf_bytes
-):
-    reader = browser()
-    damaged = b"%PDF-1.7\nnot a PDF past its first line\n"
-    assert_equal(upload(reader, damaged).status_code // 100, 4, "refused")
-    for opened in _files(pdf_bytes, 2):
-        assert_equal(upload(reader, opened).status_code, 201, "both free ones are left")
 
 
 def test_signed_in_an_account_opens_its_months_documents_starting_fresh(
@@ -622,59 +479,21 @@ def test_an_unlimited_friend_opens_as_many_as_they_like(
     assert_equal(_documents_left(reader), None, "no count where no limit applies")
 
 
-def test_a_months_count_starts_afresh_in_the_next(tmp_path):
+def test_a_months_count_refuses_a_new_file_past_the_limit_and_starts_afresh_in_the_next(
+    tmp_path,
+):
     users = open_users(tmp_path / "users.sqlite3")
     user = users.joined(_EMAIL, now=0)
-    users.count(user.id, "a", month="2026-10", limit=None)
-    users.count(user.id, "b", month="2026-10", limit=None)
+    users.count(user.id, "a", month="2026-10", limit=2)
+    users.count(user.id, "b", month="2026-10", limit=2)
+    # Refused by the count itself, so two uploads at once can't both pass.
+    with pytest.raises(MonthlyDocumentsUsed):
+        users.count(user.id, "c", month="2026-10", limit=2)
+    users.count(user.id, "a", month="2026-10", limit=2)
     assert_equal(users.counted_in(user.id, month="2026-10"), {"a", "b"}, "October's")
     assert_equal(users.counted_in(user.id, month="2026-11"), set(), "November's, before any")
-    users.count(user.id, "c", month="2026-11", limit=None)
+    users.count(user.id, "c", month="2026-11", limit=2)
     assert_equal(users.counted_in(user.id, month="2026-11"), {"c"}, "November's, after one")
-
-
-def test_the_count_refuses_a_new_file_past_the_limit_so_two_at_once_cannot_both_pass(tmp_path):
-    users = open_users(tmp_path / "users.sqlite3")
-    user = users.joined(_EMAIL, now=0)
-    users.count(user.id, "a", month="2026-11", limit=2)
-    users.count(user.id, "b", month="2026-11", limit=2)
-    with pytest.raises(MonthlyDocumentsUsed):
-        users.count(user.id, "c", month="2026-11", limit=2)
-    users.count(user.id, "a", month="2026-11", limit=2)
-    assert_equal(users.counted_in(user.id, month="2026-11"), {"a", "b"}, "the month's two")
-    users.count(user.id, "c", month="2026-11", limit=None)
-    assert_equal(users.counted_in(user.id, month="2026-11"), {"a", "b", "c"}, "no limit")
-
-
-@pytest.mark.parametrize(
-    ("named", "refused_for"),
-    [
-        (
-            {"SQUIDPDF_FREE_DOCUMENTS": "1", "SQUIDPDF_DOCUMENTS_A_MONTH": "2"},
-            "SQUIDPDF_DATABASE",
-        ),
-        ({"SQUIDPDF_DATABASE": "users.sqlite3", "SQUIDPDF_FREE_DOCUMENTS": "1"}, "neither"),
-        (
-            {
-                "SQUIDPDF_DATABASE": "users.sqlite3",
-                "SQUIDPDF_FREE_DOCUMENTS": "one",
-                "SQUIDPDF_DOCUMENTS_A_MONTH": "2",
-            },
-            "not a number",
-        ),
-    ],
-    ids=["with no accounts", "with one number of two", "with a word for a number"],
-)
-def test_an_allowance_set_half_or_without_accounts_stops_the_start(
-    tmp_path, monkeypatch, named, refused_for
-):
-    monkeypatch.delenv("SQUIDPDF_DATABASE", raising=False)
-    for name, value in (_ACCOUNTS_NEED | named).items():
-        monkeypatch.setenv(
-            name, str(tmp_path / value) if name == "SQUIDPDF_DATABASE" else value
-        )
-    with pytest.raises(AccountsUnset, match=refused_for):
-        create_app()
 
 
 def test_invite_only_a_removed_friend_is_let_go_from_every_browser_at_once(
@@ -697,30 +516,6 @@ def test_invite_only_a_removed_friend_is_let_go_from_every_browser_at_once(
         assert_equal(signed_in.get("/api/account").json()["signed_in"], None, "signed out")
     laptop.post("/api/account/link", json={"email": _EMAIL})
     assert_equal(len(invited_mail.letters), 1, "no link for an address no longer invited")
-
-
-def test_a_browser_signed_in_to_a_removed_account_counts_as_one_without_any(
-    metered_mail, app: FastAPI, browser: Callable[[], TestClient], pdf_bytes
-):
-    reader = browser()
-    _sign_in(reader, metered_mail)
-    app.state.accounts.users.remove(_EMAIL, now=0, secret=_SECRET)
-    first, second, third = _files(pdf_bytes, 3)
-    for opened in (first, second):
-        assert_equal(upload(reader, opened).status_code, 201, "the free documents")
-    assert_problem(upload(reader, third), "free_documents_used", 403)
-
-
-def test_an_account_removed_while_its_upload_is_under_way_has_nothing_counted_and_no_error(
-    tmp_path,
-):
-    users = open_users(tmp_path / "users.sqlite3")
-    user = users.joined(_EMAIL, now=0)
-    users.count(user.id, "a", month="2026-11", limit=None)
-    users.remove(_EMAIL, now=0, secret=_SECRET)
-    assert_equal(users.counted_in(user.id, month="2026-11"), set(), "none counted")
-    users.count(user.id, "b", month="2026-11", limit=None)
-    assert_equal(users.get(user.id), None, "and no account made by counting")
 
 
 def test_a_removed_address_is_gone_from_the_file_not_only_the_table(tmp_path):

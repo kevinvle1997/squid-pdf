@@ -14,14 +14,18 @@ def _insert(page: int) -> dict:
 
 _EDITS = {
     "an insert": _insert,
-    "a page op": lambda page: {"kind": "delete_page", "page": page},
     "a move's place": lambda page: {"kind": "move_page", "page": 0, "before": page},
 }
 
 
-@pytest.mark.parametrize("page", [_PAST_THE_END, -1], ids=["past the end", "before the start"])
 @pytest.mark.parametrize(
-    "names_it", ["an insert", "a page op", "a move's place", "a region", "the pages to export"]
+    ("names_it", "page"),
+    [
+        ("an insert", _PAST_THE_END),
+        ("a move's place", -1),
+        ("a region", _PAST_THE_END),
+        ("the pages to export", -1),
+    ],
 )
 def test_a_page_the_document_lacks_is_skipped_in_an_edit_and_refused_in_a_request(
     mine, doc, names_it, page

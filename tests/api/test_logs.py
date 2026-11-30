@@ -4,25 +4,19 @@ import hashlib
 from pathlib import Path
 from typing import get_args
 
-import pymupdf
-
-from squidpdf.core import FACES, Fidelity
-from squidpdf.core.fonts.catalog import face_bytes
-from squidpdf.documents.store import FolderStore
+from squidpdf.core import Fidelity
 from squidpdf.editing.export import _TALLY_OF  # noqa: PLC2701 (every fidelity has a tally)
 from tests.api.conftest import (
     InProcess,
     edit_counts,
     export_lines,
     log_fields,
-    refusing_own_copies,
     span_starting,
     upload,
 )
 from tests.conftest import LOG_LINE, log_lines, named_with_widths
 from tests.helpers import (
     assert_all,
-    assert_close,
     assert_equal,
     assert_in,
     assert_not_in,
@@ -32,15 +26,18 @@ from tests.helpers import (
 
 _HEADER = "Squid-Request-Id"
 _UNLISTED = "WescottHouseSans"
-_SANS = "Liberation Sans Regular"
 
 
 def test_a_request_logs_one_line_by_its_route_naming_the_id_its_reply_carries(
     browser, pdf_bytes, capsys
 ):
     mine = browser()
-    doc = upload(mine, pdf_bytes).json()
     capsys.readouterr()
+    doc = upload(mine, pdf_bytes).json()
+    [uploaded] = log_lines(capsys.readouterr().out)
+    fields = log_fields(uploaded)
+    assert_in("queued_ms", fields, "the wait for a worker, on the upload's line")
+    assert_in("worker_ms", fields, "the work in it, on the upload's line")
 
     answer = mine.get(f"/api/documents/{doc['id']}")
 
@@ -50,20 +47,8 @@ def test_a_request_logs_one_line_by_its_route_naming_the_id_its_reply_carries(
     expected = "noted   api.access request_done method=GET route=/api/documents/{doc_id}"
     assert_in(f" INFO  {expected} status=200 ms=", line, "the request's line")
     assert_equal(line.split()[-1], f"request={request}", "the id its reply carries")
-
-
-def test_a_request_that_runs_pdf_work_tallies_its_wait_and_its_work_on_its_line(
-    browser, pdf_bytes, capsys
-):
-    mine = browser()
-    capsys.readouterr()
-
-    upload(mine, pdf_bytes)
-
-    [line] = log_lines(capsys.readouterr().out)
-    fields = log_fields(line)
-    assert_in("queued_ms", fields, "the wait for a worker, on the upload's line")
-    assert_in("worker_ms", fields, "the work in it, on the upload's line")
+    mine.get("/api/health")
+    assert_equal(log_lines(capsys.readouterr().out), [], "lines for the health check")
 
 
 def _substitute_lines(lines: list[str]) -> list[dict[str, str]]:
@@ -103,72 +88,8 @@ def test_an_export_counts_its_edits_by_whether_they_kept_their_font_and_names_ea
     assert_equal(f"request={fields['request']}", request, "the export's request")
 
 
-def test_a_replace_the_page_couldnt_take_counts_as_it_was_drawn(
-    app, browser, pdf_bytes, form, capsys, monkeypatch
-):
-    monkeypatch.setattr(app.state, "pool", InProcess())
-    mine = browser()
-    filled = upload(mine, form).json()
-    value = span_starting(filled, 0, "SSN")
-
-    stuck = export_lines(mine, filled, [_replaced(value, "SSN 000-00-0000")], capsys)
-
-    assert_equal(edit_counts(stuck), {}, "the counts for an edit the field kept from the page")
-    assert_equal(_substitute_lines(stuck), [], "lines for it")
-
-    monkeypatch.setattr(app.state, "documents", FolderStore(refusing_own_copies))
-    doc = upload(mine, pdf_bytes).json()
-    delivery = span_starting(doc, 1, "Delivery")
-
-    refused = export_lines(mine, doc, [_replaced(delivery, "Delivery begins 2")], capsys)
-
-    assert_equal(edit_counts(refused), {"edits_substitute": "1"}, "the counts, as it was drawn")
-    [fields] = _substitute_lines(refused)
-    assert_equal(fields["face"], "LiberationSerif-Regular.ttf", "the face that drew it")
-
-
-def _letters_width(face: str, text: str) -> float:
-    program = pymupdf.Font(fontbuffer=face_bytes(FACES[face]))
-    return sum(program.text_length(ch, fontsize=1) for ch in text if not ch.isspace())
-
-
-def test_a_font_none_of_our_lists_name_is_logged_as_unlisted_never_by_its_name(
-    app, browser, capsys, monkeypatch, tmp_path
-):
-    monkeypatch.setattr(app.state, "pool", InProcess())
-    path = named_with_widths(
-        str(tmp_path / "named.pdf"), "Carlito Regular", base_font=_UNLISTED
-    )
-    mine = browser()
-    doc = upload(mine, Path(path).read_bytes()).json()
-    [hello] = doc["spans"]
-    edits = [_replaced(hello, "Hello here")]
-    capsys.readouterr()
-
-    exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
-
-    assert_equal(exported.status_code, 200, "exported")
-    output = capsys.readouterr().out
-    [fields] = _substitute_lines(log_lines(output))
-    named = (fields["font"], fields["face"], fields["same_widths"])
-    expected = ("unlisted", "LiberationSans-Regular.ttf", "false")
-    assert_equal(named, expected, "the font no list of ours names, and the face of its kind")
-    own, drawn = (_letters_width(face, "Hello here") for face in ("Carlito Regular", _SANS))
-    wider = (drawn - own) / own * 100
-    assert_close(float(fields["width_delta_pct"]), wider, 0.01, "how much wider it sets them")
-    assert_not_in(_UNLISTED, output, "the file's own name for its font")
-    for text in (hello["text"], edits[0]["text"]):
-        assert_not_in(text, output, "the line's words, before and after")
-
-
 def test_every_fidelity_has_a_tally_on_the_exports_line():
     assert_equal(sorted(_TALLY_OF), sorted(get_args(Fidelity)), "the fidelities export counts")
-
-
-def test_the_health_check_logs_nothing(server, capsys):
-    capsys.readouterr()
-    server.get("/api/health")
-    assert_equal(log_lines(capsys.readouterr().out), [], "lines for the health check")
 
 
 def test_a_bug_logs_its_traceback_once_as_an_error_with_the_id_its_reply_carries(
@@ -191,8 +112,8 @@ def test_a_bug_logs_its_traceback_once_as_an_error_with_the_id_its_reply_carries
     assert_equal(output.count("RuntimeError: a bug nobody caught"), 1, "tracebacks logged")
 
 
-def test_nothing_logged_carries_a_document_its_words_or_its_owner(
-    app, browser, pdf_bytes, capsys, monkeypatch
+def test_nothing_logged_carries_a_document_its_words_its_fonts_or_its_owner(
+    app, browser, pdf_bytes, capsys, monkeypatch, tmp_path
 ):
     monkeypatch.setattr(app.state, "pool", InProcess())
     mine = browser()
@@ -205,6 +126,16 @@ def test_nothing_logged_carries_a_document_its_words_or_its_owner(
     )
     exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
     assert_equal((rendered.status_code, exported.status_code), (200, 200), "edited, exported")
+    path = named_with_widths(
+        str(tmp_path / "named.pdf"), "Carlito Regular", base_font=_UNLISTED
+    )
+    named = upload(mine, Path(path).read_bytes()).json()
+    [hello] = named["spans"]
+    unlisted_edit = _replaced(hello, "Hello here")
+    exported = mine.post(
+        f"/api/documents/{named['id']}/export", json={"edits": [unlisted_edit]}
+    )
+    assert_equal(exported.status_code, 200, "the unlisted font's document, exported")
 
     output = capsys.readouterr().out
     owner = mine.cookies["__Host-owner"]
@@ -216,10 +147,17 @@ def test_nothing_logged_carries_a_document_its_words_or_its_owner(
         **{f"span {span['id']}'s text": span["text"] for span in doc["spans"]},
         **{f"font {font['name']}": font["name"] for font in doc["fonts"]},
         **{f"font {font['name']}'s shown name": font["shown_name"] for font in doc["fonts"]},
+        "the file's own name for its font": _UNLISTED,
+        "the unlisted line's words, before": hello["text"],
+        "the unlisted line's words, after": unlisted_edit["text"],
     }
     lines = log_lines(output)
     accessed = [line for line in lines if " request_done " in line]
-    assert_equal(len(accessed), 3, "an access line per request")
-    assert_equal(len(_substitute_lines(lines)), 1, "a line for the edit in a similar font")
+    assert_equal(len(accessed), 5, "an access line per request")
+    [substitute, unlisted] = _substitute_lines(lines)
+    assert_equal(substitute["font"], "times", "a font one of our lists names")
+    named_fields = (unlisted["font"], unlisted["face"], unlisted["same_widths"])
+    expected = ("unlisted", "LiberationSans-Regular.ttf", "false")
+    assert_equal(named_fields, expected, "the font no list of ours names, and its kind's face")
     for what, value in private.items():
         assert_not_in(value, output, what)

@@ -12,18 +12,12 @@ from tests.api.conftest import BASE_URL, DOCUMENT_ID, LOGGED_PATH, SERVER_PATH, 
 from tests.helpers import assert_equal, assert_in, assert_not_in, assert_problem
 
 
-def test_an_unknown_path_is_not_found(browser):
-    assert_problem(browser().get("/api/nothing-here"), "not_found", 404)
-
-
-def test_a_method_a_path_doesnt_take_says_which_it_does(browser):
-    response = browser().put("/api/documents")
-    assert_problem(response, "method_not_allowed", 405)
-    assert_equal(response.headers.get("allow"), "POST", "the methods it takes")
-
-
-def test_a_bad_request_is_one_plain_line_not_a_list(browser, pdf_bytes):
+def test_a_request_the_api_cannot_take_is_a_problem_in_one_plain_line(browser, pdf_bytes):
     mine = browser()
+    assert_problem(mine.get("/api/nothing-here"), "not_found", 404)
+    wrong_method = mine.put("/api/documents")
+    assert_problem(wrong_method, "method_not_allowed", 405)
+    assert_equal(wrong_method.headers.get("allow"), "POST", "the methods it takes")
     doc = upload(mine, pdf_bytes).json()
     params = {"scale": 9, "build": doc["build"]}
     response = mine.get(f"/api/documents/{doc['id']}/pages/0", params=params)
@@ -58,11 +52,6 @@ def _ours() -> list[type[Problem]]:
     return [cls for cls in _every(Problem) if cls.__module__.startswith("squidpdf.")]
 
 
-def _spec() -> dict:
-    """A fresh app, not the fixture's: that one has a test-only route."""
-    return TestClient(create_app(), base_url=BASE_URL).get("/api/openapi.json").json()
-
-
 def test_every_problem_has_its_own_wire_type_and_an_english_sentence():
     shared = {Gone: NotFound, ServerError: Problem}
     seen: dict[str, type[Problem]] = {}
@@ -74,20 +63,18 @@ def test_every_problem_has_its_own_wire_type_and_an_english_sentence():
             assert_equal(shared.get(cls), owner, f"{cls.__name__} reuses {cls.type!r}")
 
 
-def test_every_problem_type_is_in_the_openapi_so_the_browser_can_branch_on_it():
-    listed = _spec()["components"]["schemas"]["ProblemInfo"]["properties"]["type"]["enum"]
-    for cls in _ours():
-        assert_in(cls.type, listed, f"the wire types the browser knows, for {cls.__name__}")
-
-
-def test_every_route_says_it_can_answer_with_a_problem():
-    spec = _spec()
+def test_every_route_says_it_can_answer_with_a_problem_the_browser_can_branch_on():
+    # A fresh app, not the fixture's: that one has a test-only route.
+    spec = TestClient(create_app(), base_url=BASE_URL).get("/api/openapi.json").json()
     problem = spec["components"]["schemas"]["ProblemInfo"]
     assert_equal(
         sorted(problem["required"]),
         ["code", "detail", "params", "status", "type"],
         "what every Problem carries",
     )
+    for cls in _ours():
+        listed = problem["properties"]["type"]["enum"]
+        assert_in(cls.type, listed, f"the wire types the browser knows, for {cls.__name__}")
     for path, methods in spec["paths"].items():
         for method, operation in methods.items():
             listed = operation["responses"].get("default", {})
