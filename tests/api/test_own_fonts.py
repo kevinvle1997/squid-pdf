@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import shutil
+import sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -185,18 +185,28 @@ def test_a_width_list_is_read_as_written_or_found_unreadable(
         assert_equal(refused.status_code, status, "status of an attach")
 
 
-def test_a_font_over_the_size_limit_is_refused_and_not_kept(mine, poppins_doc, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_FONT_BYTES", 1000)
+@pytest.mark.parametrize(
+    ("limit", "to", "problem", "status"),
+    [
+        ("MAX_FONT_BYTES", 1000, "too_large", 413),
+        ("MIN_FREE_BYTES", sys.maxsize, "server_full", 503),
+        ("MAX_FONTS", 0, "too_many_fonts", 422),
+    ],
+    ids=["over the size limit", "on a nearly full disk", "past the count a document keeps"],
+)
+def test_a_font_is_refused_and_not_kept(
+    mine, poppins_doc, monkeypatch, limit, to, problem, status
+):
+    monkeypatch.setattr(constants, limit, to)
     font = _only_font(poppins_doc)
 
     refused = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes())
 
-    assert_problem(refused, "too_large", 413)
-    assert_equal(_kept_fonts(poppins_doc), [], "font files kept after a refusal")
+    assert_problem(refused, problem, status)
     assert_equal(
         sorted((store.root() / poppins_doc["id"] / "fonts").glob("*")),
         [],
-        "pieces of the refused file left in the document's folder",
+        "font files, or pieces of one, left in the document's folder",
     )
 
 
@@ -207,26 +217,6 @@ def test_a_font_past_the_limit_on_other_bodies_still_comes_in(mine, poppins_doc,
     attached = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes())
 
     assert_equal(attached.status_code, 200, "status of an attach past the edit list's limit")
-
-
-def test_a_font_is_refused_while_the_disk_is_nearly_full(mine, poppins_doc, monkeypatch):
-    whole_disk = shutil.disk_usage(store.root()).total
-    monkeypatch.setattr(constants, "MIN_FREE_BYTES", whole_disk + 1)
-    font = _only_font(poppins_doc)
-
-    refused = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes())
-
-    assert_problem(refused, "server_full", 503)
-    assert_equal(_kept_fonts(poppins_doc), [], "font files kept after a refusal")
-
-
-def test_more_fonts_than_a_document_keeps_are_refused(mine, poppins_doc, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_FONTS", 0)
-    font = _only_font(poppins_doc)
-
-    refused = _attach(mine, poppins_doc, font["name"], POPPINS.read_bytes())
-
-    assert_problem(refused, "too_many_fonts", 422)
 
 
 def test_a_file_that_isnt_a_font_is_refused_as_one(mine, poppins_doc):
