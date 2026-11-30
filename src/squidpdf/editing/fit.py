@@ -72,7 +72,7 @@ class FitReport:
     @property
     def too_long(self) -> bool:
         """Whether the line runs past its room by more than the tolerance would allow."""
-        return runs_past(self.delta_pt, self.room_pt, tolerance_pt=_tolerance(self.at_split))
+        return _runs_past(self.delta_pt, self.room_pt, tolerance_pt=_tolerance(self.at_split))
 
     @property
     def percent_past_room(self) -> int:
@@ -232,7 +232,7 @@ def _run_starts(runs: Sequence[RunWidths], *, scale: float) -> list[float]:
     return starts
 
 
-def runs_past(delta_pt: float, room_pt: float, *, tolerance_pt: float = TOLERANCE_PT) -> bool:
+def _runs_past(delta_pt: float, room_pt: float, *, tolerance_pt: float) -> bool:
     """Whether a line `delta_pt` longer runs past its room, or the tolerance if wider."""
     return delta_pt > max(tolerance_pt, room_pt + ROOM_SLACK_PT)
 
@@ -249,7 +249,7 @@ def options_for(
     Past the condense and shrink floors it is no fix but a different-looking page.
     """
     # No width to compare against: the ratios below divide by it.
-    past = runs_past(delta_pt, room_pt, tolerance_pt=tolerance_pt)
+    past = _runs_past(delta_pt, room_pt, tolerance_pt=tolerance_pt)
     if not past or original_width <= 0:
         return []
 
@@ -353,8 +353,8 @@ def line_fit(
     *,
     keys: Sequence[str],
     room_pt: float,
-    next_x: float | None = None,
-    strategy: Strategy = "as-is",
+    next_x: float | None,
+    strategy: Strategy,
 ) -> LineFitted:
     """What a line's runs come to typed as `texts`, fitted by the runs that change.
 

@@ -17,8 +17,8 @@ def part_of(engine: Engine, span: Span, covered: range) -> Span | None:
     if covered == range(len(span.text)):
         return span
     letters = engine.redaction.letters_of(span)
-    start_x = x_at(letters, span, covered.start)
-    end_x = x_at(letters, span, covered.stop)
+    start_x = _x_at(letters, span, covered.start)
+    end_x = _x_at(letters, span, covered.stop)
     if start_x is None or end_x is None:
         return None
     _x, baseline = span.origin
@@ -27,7 +27,7 @@ def part_of(engine: Engine, span: Span, covered: range) -> Span | None:
     return replace(span, text=text, origin=(start_x, baseline), bbox=box, fragments=())
 
 
-def x_at(letters: Sequence[PlacedLetter], span: Span, at: int) -> float | None:
+def _x_at(letters: Sequence[PlacedLetter], span: Span, at: int) -> float | None:
     """Where code point `at` of `span`'s text starts on the page; None where it can't be told.
 
     A space before it ends where the letter before it ends, since a page may draw no space.
@@ -57,7 +57,7 @@ def ink_after(engine: Engine, span: Span, end: int) -> float | None:
     if not rest.strip():
         return None
     first_ink = end + len(rest) - len(rest.lstrip())
-    return x_at(engine.redaction.letters_of(span), span, first_ink)
+    return _x_at(engine.redaction.letters_of(span), span, first_ink)
 
 
 def uncovered(length: int, covered: Sequence[range]) -> list[range]:
