@@ -481,13 +481,12 @@ test("a file past those a browser opens without an account asks it to sign in, i
 });
 
 const MONTH_USED = "Your account has opened all 2 of this month's documents. More open at the start of next month.";
+const MONTH_USED_REFUSAL = new ProblemError({ ...aProblem(403, MONTH_USED), type: "monthly_documents_used" });
 const CHECKOUT_URL = "https://checkout.stripe.com/c/pay/cs_test";
 
 test("an account past its month, where the server takes payment, goes to Stripe's checkout from the landing", async () => {
   vi.mocked(account).mockResolvedValue(anAccount({ takes_payment: true, signed_in: aSignedIn() }));
-  vi.mocked(upload).mockRejectedValue(
-    new ProblemError({ ...aProblem(403, MONTH_USED), type: "monthly_documents_used" }),
-  );
+  vi.mocked(upload).mockRejectedValue(MONTH_USED_REFUSAL);
   vi.mocked(checkout).mockResolvedValue({ url: CHECKOUT_URL });
   const screen = await render(<App />);
   choose(screen.container, "contract.pdf");
@@ -499,9 +498,7 @@ test("an account past its month, where the server takes payment, goes to Stripe'
 
 test("where the server takes no payment, the month's limit is the server's words alone", async () => {
   vi.mocked(account).mockResolvedValue(anAccount({ signed_in: aSignedIn() }));
-  vi.mocked(upload).mockRejectedValue(
-    new ProblemError({ ...aProblem(403, MONTH_USED), type: "monthly_documents_used" }),
-  );
+  vi.mocked(upload).mockRejectedValue(MONTH_USED_REFUSAL);
   const screen = await render(<App />);
   choose(screen.container, "contract.pdf");
   await expect.element(screen.getByRole("status")).toHaveTextContent(MONTH_USED);
@@ -511,9 +508,7 @@ test("where the server takes no payment, the month's limit is the server's words
 test("signed in with a limit, the landing counts this month's documents left, until the status says they're used", async () => {
   const left = { left: 2, monthly: 3 };
   vi.mocked(account).mockResolvedValue(anAccount({ signed_in: aSignedIn({ documents_left: left }) }));
-  vi.mocked(upload).mockRejectedValue(
-    new ProblemError({ ...aProblem(403, MONTH_USED), type: "monthly_documents_used" }),
-  );
+  vi.mocked(upload).mockRejectedValue(MONTH_USED_REFUSAL);
   const screen = await render(<App />);
   await expect.element(screen.getByText("2 of 3 documents left this month")).toBeVisible();
   choose(screen.container, "contract.pdf");
@@ -535,9 +530,7 @@ test("back on the landing after a file, its count is asked for again, so it neve
 test("going to pay that fails says why, and the way to pay stays", async () => {
   const unreachable = "Payments can't be reached just now, so nothing was charged. Try again in a few minutes.";
   vi.mocked(account).mockResolvedValue(anAccount({ takes_payment: true, signed_in: aSignedIn() }));
-  vi.mocked(upload).mockRejectedValue(
-    new ProblemError({ ...aProblem(403, MONTH_USED), type: "monthly_documents_used" }),
-  );
+  vi.mocked(upload).mockRejectedValue(MONTH_USED_REFUSAL);
   vi.mocked(checkout).mockRejectedValue(new ProblemError(aProblem(503, unreachable)));
   const screen = await render(<App />);
   choose(screen.container, "contract.pdf");
