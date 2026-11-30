@@ -11,7 +11,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import cache, partial
+from functools import cache
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
@@ -286,11 +286,7 @@ def require_index(folder: Path) -> SpanIndex:
         raise Gone from exc
     with opened:
         index_file = _IndexFile.from_stat(folder, os.fstat(opened.fileno()))
-        return _kept_indexes.index_for(index_file, read=partial(_read_index, opened))
-
-
-def _read_index(opened: BinaryIO) -> SpanIndex:
-    return index_from_json(opened.read())
+        return _kept_indexes.index_for(index_file, read=lambda: index_from_json(opened.read()))
 
 
 def save_pages(folder: Path, pages: list[Page]) -> None:
