@@ -7,6 +7,7 @@ it, and the redraw goes there instead, where the original words were read.
 from __future__ import annotations
 
 import re
+import struct
 from dataclasses import dataclass, field
 
 import pymupdf
@@ -21,6 +22,11 @@ _MARK = "/{name} MP"
 _MARKS = re.compile(rb"/Redraw\d+ MP")
 _INLINE_IMAGE_END = re.compile(rb"EI(?=[\x00-\x20</]|\Z)")
 _MATRIX_NUMBERS = 6
+# MuPDF tests a point in single precision: so compared, a middle lands in the boxes it would.
+_SINGLE_PRECISION_POINT = struct.Struct("2f")
+_SINGLE_PRECISION_BOX = struct.Struct("4f")
+
+type _Edges = tuple[float, float, float, float]  # x0, y0, x1, y1, in PDF space
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +47,7 @@ class RedrawPlaces:
         # A mark reaches the filter's output only as content run through it: each a stream.
         streams = {name: _stream_of(pdf, _MARK.format(name=name)) for name in boxes}
         marks = _Marks(
-            boxes={name: _pdf_rect(box) * in_pdf for name, box in boxes.items()},
+            unmarked={name: _edges_of(_pdf_rect(box) * in_pdf) for name, box in boxes.items()},
             streams=streams,
         )
         options = mu.PdfFilterOptions()
@@ -94,20 +100,26 @@ def _written(matrix: pymupdf.Matrix) -> bytes:
 
 @dataclass(slots=True)
 class _Marks:
-    boxes: dict[str, pymupdf.Rect]  # in PDF space, as the filter places letters
+    unmarked: dict[str, _Edges]  # the boxes no text object has drawn in yet
     streams: dict[str, pymupdf.mupdf.PdfObj] = field(repr=False)
     drew_in: set[str] = field(default_factory=set)  # the boxes the text object so far drew in
     marked: set[str] = field(default_factory=set)
 
-    def note(self, letter: pymupdf.Rect) -> None:
+    def note(self, letter: pymupdf.mupdf.fz_rect) -> None:
+        """Plain numbers, not PyMuPDF's own test: it runs for each letter and each box."""
         # By its middle: a letter's box reaches into the lines above and below.
-        middle = (letter.tl + letter.br) / 2
-        self.drew_in |= {name for name, box in self.boxes.items() if middle in box}
+        middle = ((letter.x0 + letter.x1) / 2, (letter.y0 + letter.y1) / 2)
+        x, y = _SINGLE_PRECISION_POINT.unpack(_SINGLE_PRECISION_POINT.pack(*middle))
+        for name, (x0, y0, x1, y1) in self.unmarked.items():
+            if x0 <= x < x1 and y0 <= y < y1:
+                self.drew_in.add(name)
 
     def ended(self) -> list[pymupdf.mupdf.PdfObj]:
         """The marks the text object just ended takes: one per box, after its first."""
-        names = sorted(self.drew_in - self.marked)
-        self.marked |= set(names)
+        names = sorted(self.drew_in)
+        self.marked |= self.drew_in
+        for name in names:
+            del self.unmarked[name]
         self.drew_in = set()
         return [self.streams[name] for name in names]
 
@@ -132,10 +144,9 @@ def _marking_filter(marks: _Marks) -> pymupdf.mupdf.PdfSanitizeFilterOptions2:
             bbox: object,
             *_rest: object,
         ) -> int:
-            placed = mu.fz_transform_rect(
-                mu.FzRect(bbox), mu.fz_concat(mu.FzMatrix(trm), mu.FzMatrix(ctm))
-            )
-            marks.note(pymupdf.Rect(placed.x0, placed.y0, placed.x1, placed.y1))
+            # Every box marked: nothing a later letter draws in is left to learn.
+            if marks.unmarked:
+                marks.note(mu.ll_fz_transform_rect(bbox, mu.ll_fz_concat(trm, ctm)))
             return 0
 
         def after_text_object(
@@ -183,6 +194,11 @@ def _stream_of(pdf: pymupdf.mupdf.PdfDocument, content: str) -> pymupdf.mupdf.Pd
 
 def _pdf_rect(box: Rect) -> pymupdf.Rect:
     return pymupdf.Rect(box.x0, box.y0, box.x1, box.y1)
+
+
+def _edges_of(box: pymupdf.Rect) -> _Edges:
+    in_single_precision = _SINGLE_PRECISION_BOX.pack(box.x0, box.y0, box.x1, box.y1)
+    return _SINGLE_PRECISION_BOX.unpack(in_single_precision)
 
 
 def _transform_at_end_of(written: bytes) -> pymupdf.Matrix:
