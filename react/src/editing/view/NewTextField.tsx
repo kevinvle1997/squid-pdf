@@ -16,7 +16,6 @@ import { Button } from "../../ui/Button";
 import { ChoiceList } from "../../ui/ChoiceList";
 import { Warn } from "../../ui/Warn";
 import { isUndoOrRedo } from "../commands";
-import { type Editor, focusMoved } from "../editor";
 import { addFaces, familyOf } from "../faces";
 import { chooseFont, chosenFontOf, type FontChoice, fontChoicesOf, sameChoices, shippedNameOf } from "../fontChoices";
 import { readableName } from "../fonts";
@@ -44,6 +43,7 @@ import { SlipLayerContext, useEditor, useEditorState } from "./context";
 import fieldStyles from "./EditField.module.css";
 import { useFaceOnPage } from "./faceOnPage";
 import { useFieldScale } from "./fieldScale";
+import { useFocusSent } from "./focusSent";
 import {
   newTextFieldWidthPt,
   newTextSlipLineOf,
@@ -64,7 +64,7 @@ export function NewTextField({ info }: { info: PageInfo }) {
   const face = insert === null ? null : newTextFaceOf(layout, insert);
   useFaceOnPage(face);
   const scaled = useFieldScale<HTMLInputElement>(draft?.style.size ?? 0, info);
-  const takeFocus = useFocusSent(editor, "field");
+  const takeFocus = useFocusSent<HTMLInputElement>((to) => "field" in to);
   const fieldRef = useMemo(() => mergeRefs<HTMLInputElement>(scaled.ref, takeFocus), [scaled.ref, takeFocus]);
   const slip = useRef<HTMLDivElement>(null);
   const slipLayer = useContext(SlipLayerContext);
@@ -140,18 +140,6 @@ export function NewTextField({ info }: { info: PageInfo }) {
   );
 }
 
-function useFocusSent(editor: Editor, part: "field" | "faces") {
-  const sent = useEditorState((state) => state.focusTo !== null && part in state.focusTo);
-  return useCallback(
-    (element: HTMLElement | null) => {
-      if (!sent || element === null) return;
-      element.focus();
-      focusMoved(editor);
-    },
-    [sent, editor],
-  );
-}
-
 function NewTextChip({
   draft,
   info,
@@ -176,7 +164,7 @@ function NewTextChip({
     },
     [slip, slipRef],
   );
-  const takeFocus = useFocusSent(editor, "faces");
+  const takeFocus = useFocusSent<HTMLDivElement>((to) => "faces" in to);
 
   function onKeyDown(event: KeyboardEvent) {
     if (isUndoOrRedo(event)) {

@@ -1,10 +1,9 @@
-import { useCallback } from "react";
 import { Link } from "react-aria-components";
 import { isShortcutPress, passShortcut } from "../commands";
-import { type Editor, focusMoved } from "../editor";
 import { goToPage } from "../pageList";
 import { shownNumberOf } from "../project";
 import { useEditor, useEditorState } from "./context";
+import { useFocusSent } from "./focusSent";
 import { sheetWidthOf } from "./geometry";
 import styles from "./PageList.module.css";
 
@@ -32,7 +31,8 @@ export function PageList() {
 function Tick({ page, shownNumber }: { page: number; shownNumber: number }) {
   const editor = useEditor();
   const current = useEditorState((state) => shownNumberOf(state.reading.order, state.pageInView) === shownNumber);
-  const takeFocus = useFocusSent(editor, page);
+  // The list is held under the bar, in view: the page stays where it is.
+  const takeFocus = useFocusSent<HTMLAnchorElement>((to) => "tick" in to && to.tick === page, { preventScroll: true });
   return (
     <Link
       ref={takeFocus}
@@ -45,21 +45,6 @@ function Tick({ page, shownNumber }: { page: number; shownNumber: number }) {
         if (!isShortcutPress(event)) goToPage(editor, page);
       }}
     />
-  );
-}
-
-function useFocusSent(editor: Editor, page: number) {
-  const sent = useEditorState(
-    (state) => state.focusTo !== null && "tick" in state.focusTo && state.focusTo.tick === page,
-  );
-  return useCallback(
-    (tick: HTMLAnchorElement | null) => {
-      if (!sent || tick === null) return;
-      // The list is held under the bar, in view: the page stays where it is.
-      tick.focus({ preventScroll: true });
-      focusMoved(editor);
-    },
-    [sent, editor],
   );
 }
 
