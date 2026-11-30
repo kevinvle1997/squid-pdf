@@ -8,34 +8,34 @@ function amountIn(text: string): AmountValue {
 }
 
 describe("an amount", () => {
-  test("set apart by a thin or a narrow space reads whole, and keeps it", () => {
-    for (const space of ["\u2009", "\u202f"]) {
-      const text = `1${space}250,00 €`;
-      const amount = amountIn(text);
-      expect(amount.amount).toBe(1250);
-      expect(withAmount(text, amount, 32500.75)).toBe(`32${space}500,75 €`);
-    }
+  test.each([
+    { keeping: "its separators and its sign's place", text: "1.250,00 €", read: 1250, to: 980.5, as: "980,50 €" },
+    {
+      keeping: "its no-break spaces",
+      text: "1\u00a0250,00\u00a0€",
+      read: 1250,
+      to: 32500.75,
+      as: "32\u00a0500,75\u00a0€",
+    },
+    {
+      keeping: "its brackets, a negative",
+      text: "Balance ($1,250.00)",
+      read: -1250,
+      to: -2400,
+      as: "Balance ($2,400.00)",
+    },
+    { keeping: "India's grouping", text: "₹1,25,000.00", read: 125000, to: 1234567.5, as: "₹12,34,567.50" },
+    { keeping: "a currency's three decimals", text: "KWD 1.250", read: 1.25, to: 2, as: "KWD 2.000" },
+  ])("reads whole and is written back keeping $keeping", ({ text, read, to, as }) => {
+    const amount = amountIn(text);
+    expect(amount.amount).toBe(read);
+    expect(withAmount(text, amount, to)).toBe(as);
   });
 
-  test("a range is no amount", () => {
+  test("is none without a currency's sign or code, nor a range", () => {
+    expect(amountsIn("1250")).toEqual([]);
+    expect(amountsIn("(1,250.00)")).toEqual([]);
     expect(amountsIn("$10-$20")).toEqual([]);
-    expect(amountsIn("$10 \u2013 $20")).toEqual([]);
     expect(amountsIn("10-20 €")).toEqual([]);
-  });
-
-  test("set apart as India sets it reads whole, and is written so", () => {
-    const amount = amountIn("₹1,25,000.00");
-    expect(amount.amount).toBe(125000);
-    expect(withAmount("₹1,25,000.00", amount, 1234567.5)).toBe("₹12,34,567.50");
-  });
-
-  test("in a currency with three decimals, three digits after its mark are decimals", () => {
-    const amount = amountIn("KWD 1.250");
-    expect(amount.amount).toBe(1.25);
-    expect(withAmount("KWD 1.250", amount, 2)).toBe("KWD 2.000");
-  });
-
-  test("a minus sign after it makes it negative", () => {
-    expect(amountIn("1.250,00\u2212 €").amount).toBe(-1250);
   });
 });

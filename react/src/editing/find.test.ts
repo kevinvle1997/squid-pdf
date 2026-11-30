@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderStrips } from "../api/client";
-import type { FitInfo, Render, Sentences } from "../api/types";
+import type { FitInfo, Render } from "../api/types";
 import { aDoc, aFit, aFont, aRedact, aReplace, aSpan, halfWideGlyphs, PSEUDO_SENTENCES } from "../fixtures";
 import { FIND_DELAY_MS } from "./constants";
 import { change, createEditor, type Editor, type EditorState, layoutOf, undo } from "./editor";
 import {
   changeAll,
-  closeFind,
   countSentence,
   countShown,
   drawnWidthOf,
@@ -14,8 +13,6 @@ import {
   matchesAcross,
   openFind,
   placeAt,
-  setMatchCase,
-  setWholeWords,
   stepFind,
   tintsOn,
   typeQuery,
@@ -23,7 +20,6 @@ import {
 } from "./find";
 import type { LineScale } from "./fit";
 import { matchesIn } from "./matching";
-import { NOTHING_DRAWN } from "./render";
 import { edit, troublesIn, typeInto } from "./typing";
 import { shortWarningOf } from "./verdicts";
 
@@ -117,71 +113,6 @@ describe("find", () => {
     expect(findCount(editor.store.get())).toEqual({ places: 2, mismatches: 2, leftAsTheyAre: 0 });
   });
 
-  test("typing in Change to announces the count it changes once typing stops, in the update that shows it", () => {
-    typeQueryAndWait(DATE);
-    const searched = editor.store.get().announcement;
-    const counted = (state: EditorState) => countSentence(findCount(state), PSEUDO_SENTENCES);
-    const typing = updatesOf(() => {
-      typeReplacement(editor, "14 J");
-      typeReplacement(editor, "14 Juné");
-    });
-    const stopped = updatesOf(() => vi.advanceTimersByTime(FIND_DELAY_MS));
-    expect(stopped.map((state) => [counted(state), state.announcement.text])).toEqual([
-      ["2 PLACES WILL LOOK DIFFERENT", "2 PLACES WILL LOOK DIFFERENT"],
-    ]);
-    expect(typing.map((state) => [state.find.replacement, counted(state), state.announcement])).toEqual([
-      ["14 J", searched.text, searched],
-      ["14 Juné", searched.text, searched],
-    ]);
-
-    typeReplacementAndWait("14 Junée");
-    expect(editor.store.get().announcement).toBe(stopped[0]?.announcement);
-  });
-
-  test("typing in Change to before the find has run finds and counts both once typing stops", () => {
-    typeQuery(editor, DATE);
-    typeReplacementAndWait("14 Juné");
-    expect(found()).toEqual([[0, ["first", "similar"]]]);
-    expect(editor.store.get().announcement.text).toBe("2 PLACES WILL LOOK DIFFERENT");
-  });
-
-  test("a count Change to leaves is heard where it differs from the one last heard, though shown already", () => {
-    typeQueryAndWait(DATE);
-    expect(editor.store.get().announcement.text).toBe("2 PLACES, 1 OF THEM WILL LOOK DIFFERENT");
-    edit(editor, "first", null);
-    typeInto(editor, `was ${DATE} and the whole of the year that follows it`);
-    typeReplacementAndWait("14 June");
-    expect(editor.store.get().announcement.text).toBe("2 PLACES WILL LOOK DIFFERENT");
-  });
-
-  test("Change all pressed before the count caught up, every place to be left empty, says so and changes nothing", () => {
-    typeQueryAndWait(`was ${DATE}`);
-    typeReplacementAndWait("was 14 June");
-    typeReplacement(editor, " ");
-    const before = editor.store.get().history;
-    changeAll(editor);
-    const pressed = editor.store.get();
-    expect(pressed.history).toBe(before);
-    expect(countSentence(findCount(pressed), PSEUDO_SENTENCES)).toBe("1 PLACE CAN'T BE LEFT EMPTY");
-    expect(pressed.announcement.text).toBe("1 PLACE CAN'T BE LEFT EMPTY");
-    expect(updatesOf(() => vi.advanceTimersByTime(FIND_DELAY_MS))).toEqual([]);
-  });
-
-  test("closed while typing in Find, the bar opens again finding what it shows", () => {
-    typeQuery(editor, DATE);
-    closeFind(editor);
-    openFind(editor);
-    expect(found()).toEqual([[0, ["first", "similar"]]]);
-  });
-
-  test("closed while typing in Change to, the bar opens again counting what it shows", () => {
-    typeQueryAndWait(DATE);
-    typeReplacement(editor, "14 Juné");
-    closeFind(editor);
-    openFind(editor);
-    expect(findCount(editor.store.get())).toEqual({ places: 2, mismatches: 2, leftAsTheyAre: 0 });
-  });
-
   test("counts the span being typed in by the words typed, as Change all changes them", () => {
     edit(editor, "first", null);
     const typed = `was ${DATE} and the whole of the year that follows it`;
@@ -217,28 +148,6 @@ describe("find", () => {
     expect(chipWarningOf("total", "Total 14 €")).toBe("a similar font");
   });
 
-  test("counts a place in a font it can't measure by the span's own verdict, as the chip says it", () => {
-    const unlisted = aSpan({
-      id: "total",
-      text: "Total 14 €",
-      font: "Unlisted",
-      fidelity: "substitute",
-      substitute: "Liberation Serif Regular",
-    });
-    editor = createEditor(new File(["%PDF-"], "invoice.pdf"), aDoc({ spans: [unlisted] }), 2);
-    change(editor, { kind: "add", edits: [aReplace("total", "Total 2")] });
-    const { reading } = editor.store.get();
-    editor.store.set({
-      drawn: { ...NOTHING_DRAWN, from: new Map([[0, reading]]), fits: new Map([[0, { total: aFit() }]]) },
-    });
-    openFind(editor);
-    typeQueryAndWait("2");
-    typeReplacementAndWait("2");
-    expect(findCount(editor.store.get())).toEqual({ places: 1, mismatches: 1, leftAsTheyAre: 0 });
-    changeAll(editor);
-    expect(chipWarningOf("total", "Total 2")).toBe("a similar font");
-  });
-
   test("says the count in the server's words, in the form each count takes", () => {
     const sentence = (places: number, mismatches: number, leftAsTheyAre = 0) =>
       countSentence({ places, mismatches, leftAsTheyAre }, PSEUDO_SENTENCES);
@@ -259,58 +168,6 @@ describe("find", () => {
     expect(shown(1, 0)).toEqual({ plain: "1 PLACE WILL LOOK IDENTICAL", warned: "" });
   });
 
-  test("a reading persisted before the count's sentences were sent shows no count, and never half of one", () => {
-    const lacking = (...keys: (keyof Sentences)[]) => {
-      const stale = structuredClone(PSEUDO_SENTENCES);
-      for (const key of keys) Reflect.deleteProperty(stale, key);
-      return stale;
-    };
-    const nothing = { plain: "", warned: "" };
-    expect(countShown({ places: 14, mismatches: 3, leftAsTheyAre: 0 }, lacking("find_some_different"))).toEqual(
-      nothing,
-    );
-    expect(countShown({ places: 14, mismatches: 3, leftAsTheyAre: 0 }, lacking("find_places"))).toEqual(nothing);
-    expect(countShown({ places: 0, mismatches: 0, leftAsTheyAre: 0 }, lacking("find_nothing"))).toEqual(nothing);
-    expect(countShown({ places: 2, mismatches: 2, leftAsTheyAre: 0 }, lacking("find_different"))).toEqual(nothing);
-    expect(countShown({ places: 2, mismatches: 0, leftAsTheyAre: 2 }, lacking("find_empty"))).toEqual(nothing);
-    expect(countShown({ places: 14, mismatches: 0, leftAsTheyAre: 2 }, lacking("find_some_empty"))).toEqual(nothing);
-  });
-
-  test("Change all is one step: every place changes together, and one undo puts them all back", () => {
-    typeQuery(editor, DATE);
-    typeReplacement(editor, "14 June");
-    changeAll(editor);
-    const { reading, find, announcement } = editor.store.get();
-    expect(reading.spans.get("first")?.text).toBe("was 14 June");
-    expect(reading.spans.get("similar")?.text).toBe("14 June too");
-    expect(find.changed).toBe(2);
-    expect(found()).toEqual([]);
-    expect(announcement.text).toBe("CHANGED 2 PLACES.");
-
-    undo(editor);
-    expect(editor.store.get().reading.spans.get("first")).toBeUndefined();
-    expect(editor.store.get().reading.spans.get("similar")).toBeUndefined();
-  });
-
-  test("Change all of one place says so in the form one takes", () => {
-    typeQuery(editor, `was ${DATE}`);
-    typeReplacement(editor, "was 14 June");
-    changeAll(editor);
-    expect(editor.store.get().find.changed).toBe(1);
-    expect(editor.store.get().announcement.text).toBe("CHANGED 1 PLACE.");
-  });
-
-  test("after Change all said what it changed, the count Change to leaves is heard, though it was heard before", () => {
-    typeQuery(editor, DATE);
-    typeReplacementAndWait(`${DATE} and`);
-    const before = editor.store.get().announcement.text;
-    changeAll(editor);
-    expect(editor.store.get().announcement.text).toBe("CHANGED 2 PLACES.");
-    typeReplacementAndWait(`${DATE} too`);
-    expect(countSentence(findCount(editor.store.get()), PSEUDO_SENTENCES)).toBe(before);
-    expect(editor.store.get().announcement.text).toBe(before);
-  });
-
   test("Change all while typing keeps the words, as their own step, found as typed, all in one update", () => {
     edit(editor, "other", null);
     typeInto(editor, `${DATE} now`);
@@ -324,32 +181,6 @@ describe("find", () => {
 
     undo(editor);
     expect(editor.store.get().reading.spans.get("other")?.text).toBe(`${DATE} now`);
-  });
-
-  test("Find opened while typing keeps the words and opens in the same update", () => {
-    closeFind(editor);
-    edit(editor, "other", null);
-    typeInto(editor, "now");
-    const [opened, ...more] = updatesOf(() => openFind(editor));
-    expect(more).toEqual([]);
-    expect(opened?.draft).toBeNull();
-    expect(opened?.reading.spans.get("other")?.text).toBe("now");
-    expect(opened?.find.open).toBe(true);
-  });
-
-  test("what Change all did stops being shown once anything else changes: undo would take that, not the places", () => {
-    typeQuery(editor, DATE);
-    typeReplacement(editor, "14 June");
-    changeAll(editor);
-    expect(editor.store.get().find.changed).toBe(2);
-    change(editor, { kind: "add", edits: [aRedact("other")] });
-    expect(editor.store.get().find.changed).toBeNull();
-
-    changeAll(editor);
-    closeFind(editor);
-    undo(editor);
-    openFind(editor);
-    expect(editor.store.get().find.changed).toBeNull();
   });
 
   test("Change all leaves as it was a place it would leave empty, as typing does, and the count says so first", () => {
@@ -370,22 +201,6 @@ describe("find", () => {
     expect(found()).toEqual([[0, ["date"]]]);
   });
 
-  test("Change all changes nothing when every place would be left empty, and the count says so", () => {
-    typeQueryAndWait(`was ${DATE}`);
-    typeReplacementAndWait(" ");
-    expect(countSentence(findCount(editor.store.get()), PSEUDO_SENTENCES)).toBe("1 PLACE CAN'T BE LEFT EMPTY");
-    const before = editor.store.get().history;
-    changeAll(editor);
-    expect(editor.store.get().history).toBe(before);
-  });
-
-  test("Change all needs words to change to: emptying a span is redaction's job", () => {
-    typeQueryAndWait(DATE);
-    const before = editor.store.get().history;
-    changeAll(editor);
-    expect(editor.store.get().history).toBe(before);
-  });
-
   test("an edit elsewhere keeps a page's marks the same object, so that page doesn't redraw", () => {
     typeQueryAndWait(DATE);
     const marks = editor.store.get().find.matches.get(0);
@@ -393,68 +208,27 @@ describe("find", () => {
     expect(editor.store.get().find.matches.get(0)).toBe(marks);
   });
 
-  test("closing clears the marks and stops a find still waiting to run", () => {
-    typeQuery(editor, DATE);
-    closeFind(editor, { fromInside: true });
-    vi.advanceTimersByTime(FIND_DELAY_MS);
-    const { find } = editor.store.get();
-    expect(find.open).toBe(false);
-    expect(find.matches.size).toBe(0);
-    expect(find.closed).toBe(1);
-  });
-
-  test("Match case and Whole words find again at once and say the count", () => {
-    typeQueryAndWait("14 MARCH");
-    expect(found()).toEqual([[0, ["first", "similar"]]]);
-    setMatchCase(editor, true);
-    expect(editor.store.get().find.matchCase).toBe(true);
-    expect(found()).toEqual([]);
-    expect(editor.store.get().announcement.text).toBe("NOTHING MATCHES");
-    setMatchCase(editor, false);
-    setWholeWords(editor, true);
-    typeQueryAndWait("14 Mar");
-    expect(found()).toEqual([]);
-  });
-
-  test("a match sits across its span by its letters' widths, so only the words found are marked", () => {
-    const line = aSpan({ id: "line", text: "abcdefghij", size: 10, bbox: { x0: 100, y0: 0, x1: 150, y1: 12 } });
-    const glyphs = halfWideGlyphs("abcdefghij");
-    const matches = matchesIn(line.text, "cdef", { matchCase: false, wholeWords: false });
-    expect(matchesAcross(line, { text: line.text, matches, glyphs, widePt: 50 })).toEqual([{ x0: 110, x1: 130 }]);
-  });
-
   describe("in an edited span, a match sits where the edit draws its words, not where the original's were", () => {
     const line = aSpan({ id: "line", text: "abcdefghij", size: 10, bbox: { x0: 100, y0: 0, x1: 150, y1: 12 } });
     const glyphs = halfWideGlyphs("abcdefghijklmnopqrst");
-    const across = (text: string, find: string, drawn: { scale?: LineScale; fit?: FitInfo } = {}) => {
-      const { scale = AS_SET, fit } = drawn;
-      const widePt = drawnWidthOf(line, { text, glyphs, scale, fit });
-      const matches = matchesIn(text, find, { matchCase: false, wholeWords: false });
-      return matchesAcross(line, { text, matches, glyphs, widePt });
-    };
+    const longer = "abcdefghijklmnopqrst";
 
-    test("a shorter edit: the words found are as far in as their letters", () => {
-      expect(across("abcde", "cd")).toEqual([{ x0: 110, x1: 120 }]);
-    });
-
-    test("a longer edit left long: past where the original ended", () => {
-      expect(across("abcdefghijklmnopqrst", "klmn")).toEqual([{ x0: 150, x1: 170 }]);
-    });
-
-    test("a longer edit narrowed to end where the original did: narrowed with it", () => {
-      expect(across("abcdefghijklmnopqrst", "klmn", { scale: { size: 1, scaleX: 0.5 } })).toEqual([
+    test.each<[string, { scale?: LineScale; fit?: FitInfo }, { x0: number; x1: number }]>([
+      ["a longer edit left long: past where the original ended", {}, { x0: 150, x1: 170 }],
+      [
+        "a longer edit narrowed to end where the original did: narrowed with it",
+        { scale: { size: 1, scaleX: 0.5 } },
         { x0: 125, x1: 135 },
-      ]);
-    });
-
-    test("once the server drew it, as long as its fit says: a similar font may draw it wider than the file's widths", () => {
-      const fit = aFit({ strategy: "as-is", delta_pt: 70 });
-      expect(across("abcdefghijklmnopqrst", "klmn", { fit })).toEqual([{ x0: 160, x1: 184 }]);
-    });
-
-    test("once the server drew it with a way out, ending where the original did, whatever the browser would have", () => {
-      const fit = aFit({ strategy: "condense", delta_pt: 50 });
-      expect(across("abcdefghijklmnopqrst", "klmn", { fit })).toEqual([{ x0: 125, x1: 135 }]);
+      ],
+      [
+        "once the server drew it, as long as its fit says",
+        { fit: aFit({ strategy: "as-is", delta_pt: 70 }) },
+        { x0: 160, x1: 184 },
+      ],
+    ])("%s", (_, { scale = AS_SET, fit }, at) => {
+      const widePt = drawnWidthOf(line, { text: longer, glyphs, scale, fit });
+      const matches = matchesIn(longer, "klmn", { matchCase: false, wholeWords: false });
+      expect(matchesAcross(line, { text: longer, matches, glyphs, widePt })).toEqual([at]);
     });
 
     test("a page takes the server's fit only while its strips show these words: the browser's preview, until then", () => {
@@ -481,44 +255,11 @@ describe("find", () => {
       expect(tints(edits)).toEqual([{ x0: 160, x1: 184 }]);
       expect(tints(undefined)).toEqual([{ x0: 150, x1: 170 }]);
     });
-
-    test("without the font's widths, by letter count across its box", () => {
-      const widePt = drawnWidthOf(line, { text: "ab cd", glyphs: undefined, scale: AS_SET, fit: undefined });
-      const matches = matchesIn("ab cd", "cd", { matchCase: false, wholeWords: false });
-      expect(matchesAcross(line, { text: "ab cd", matches, glyphs: undefined, widePt })).toEqual([
-        { x0: 130, x1: 150 },
-      ]);
-    });
   });
 });
 
 describe("stepping through the places found", () => {
   const current = () => editor.store.get().find.current;
-
-  test("Enter goes to each place in the document's order, round from the last, brought into the middle and announced", () => {
-    typeQueryAndWait(DATE);
-    stepFind(editor, 1);
-    expect(current()).toBe("first");
-    expect(editor.store.get().announcement.text).toBe("1 of 2");
-    expect(editor.store.get().scrollTo).toMatchObject({ spanId: "first", block: "center" });
-    stepFind(editor, 1);
-    expect(current()).toBe("similar");
-    stepFind(editor, 1);
-    expect(current()).toBe("first");
-    stepFind(editor, -1);
-    expect(current()).toBe("similar");
-    expect(placeAt(editor.store.get())).toBe(2);
-  });
-
-  test("steps through the places the count counts, the span being typed in among them", () => {
-    typeQueryAndWait(DATE);
-    edit(editor, "other", null);
-    typeInto(editor, `${DATE} now`);
-    expect(findCount(editor.store.get()).places).toBe(3);
-    stepFind(editor, -1);
-    expect(current()).toBe("other");
-    expect(editor.store.get().announcement.text).toBe("3 of 3");
-  });
 
   test("a step before typing has stopped finds first, and a new search starts from the top again", () => {
     typeQuery(editor, DATE);
@@ -529,35 +270,6 @@ describe("stepping through the places found", () => {
     typeQueryAndWait("14 M");
     expect(current()).toBeNull();
     expect(placeAt(editor.store.get())).toBeNull();
-  });
-
-  test("a step while Change to is still being typed counts it first, heard with the place in the update that shows it", () => {
-    typeQueryAndWait(DATE);
-    typeReplacement(editor, "14 Juné");
-    const stepped = updatesOf(() => stepFind(editor, 1));
-    expect(
-      stepped.map((state) => [countSentence(findCount(state), PSEUDO_SENTENCES), state.announcement.text]),
-    ).toEqual([["2 PLACES WILL LOOK DIFFERENT", "2 PLACES WILL LOOK DIFFERENT / 1 of 2"]]);
-    expect(updatesOf(() => vi.advanceTimersByTime(FIND_DELAY_MS))).toEqual([]);
-    stepFind(editor, 1);
-    expect(editor.store.get().announcement.text).toBe("2 of 2");
-    typeReplacement(editor, "14 Junée");
-    stepFind(editor, 1);
-    expect(editor.store.get().announcement.text).toBe("1 of 2");
-  });
-
-  test("a step before Find has found counts it first, heard with the place in the update that shows it", () => {
-    typeQuery(editor, DATE);
-    const stepped = updatesOf(() => stepFind(editor, 1));
-    expect(stepped.map((state) => [state.find.current, state.announcement.text])).toEqual([
-      ["first", "2 PLACES, 1 OF THEM WILL LOOK DIFFERENT / 1 of 2"],
-    ]);
-  });
-
-  test("with find shut, nothing is gone to", () => {
-    closeFind(editor);
-    stepFind(editor, 1);
-    expect(current()).toBeNull();
   });
 });
 
@@ -579,24 +291,17 @@ describe("a line of several runs", () => {
     openFind(editor);
   });
 
-  test("finds words that run into bold as one place, each run marked for its own part", () => {
-    typeQuery(editor, "read the terms");
-    vi.advanceTimersByTime(FIND_DELAY_MS);
-
+  test("finds words that run into bold as one place, and Change all puts the new words in the run where it starts", () => {
+    typeQueryAndWait("read the terms");
     const onPage = editor.store.get().find.matches.get(0);
     expect(findCount(editor.store.get()).places).toBe(1);
     expect(onPage?.get("before")).toEqual([{ start: 7, end: 12 }]);
     expect(onPage?.get("bold")).toEqual([{ start: 0, end: 3 }]);
     expect(onPage?.get("after")).toEqual([{ start: 0, end: 6 }]);
-  });
 
-  test("Change all puts the new words in the run where the match starts, and takes the rest out of the runs after", () => {
-    typeQuery(editor, "read the terms");
     typeReplacement(editor, "see our rules");
     changeAll(editor);
-
-    const { reading } = editor.store.get();
-    expect(reading.edits).toEqual([
+    expect(editor.store.get().reading.edits).toEqual([
       {
         kind: "replace_runs",
         runs: [

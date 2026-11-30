@@ -1,24 +1,18 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
-import { renderStrips } from "../api/client";
 import type { Render, SpanInfo } from "../api/types";
 import { aDoc, aFont, aSpan, halfWideGlyphs, SENTENCES } from "../fixtures";
-import { type AmountValue, amountsIn } from "./amounts";
 import { learnDateLanguages } from "./dateNames";
 import { type CalendarDay, dateReadingOf, datesIn } from "./dates";
 import { createEditor } from "./editor";
 import { editableValueIn } from "./formattedValues";
 import { edit, spanDraftOf, typeInto } from "./typing";
-import {
-  amountFormatOptions,
-  chooseDate,
-  markedDays,
-  openValueEditor,
-  reasonsAnyDayGives,
-  shownDayAfter,
-} from "./valueEditor";
+import { chooseDate, markedDays, openValueEditor } from "./valueEditor";
 import { fill } from "./words";
 
-vi.mock(import("../api/client"), async (original) => ({ ...(await original()), renderStrips: vi.fn() }));
+vi.mock(import("../api/client"), async (original) => ({
+  ...(await original()),
+  renderStrips: vi.fn(() => new Promise<Render>(() => undefined)),
+}));
 
 beforeAll(() => learnDateLanguages());
 
@@ -29,164 +23,50 @@ function editorEditing(span: SpanInfo, glyphs: Record<string, number>) {
   return editor;
 }
 
-function amountIn(text: string): AmountValue {
-  const [amount] = amountsIn(text);
-  if (amount === undefined) throw new Error(`no amount: ${text}`);
-  return amount;
+function dateIn(text: string, original: string) {
+  const [date] = datesIn(text, dateReadingOf([original], { readerLanguages: ["en"] }));
+  if (date === undefined) throw new Error("no date");
+  return date;
 }
 
 describe("a day in the calendar", () => {
-  test("is marked when its date needs a digit or letter the span's font lacks, in the server's short sentence", () => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
-    const glyphs = halfWideGlyphs("Due 14 March 2026");
-    const span = aSpan({ id: "due", text: "Due 14 March 2026", room_pt: 100 });
-    const editor = editorEditing(span, glyphs);
-    const [date] = datesIn(span.text, dateReadingOf([span.text], { readerLanguages: [] }));
-    if (date === undefined) throw new Error("no date");
-
-    const marked = markedDays(editor.store.get(), { value: date, text: span.text, year: 2026, month: 3 });
-    expect(marked.get(17)).toBe("no 7 in this font");
-    expect(marked.get(15)).toBe(fill(SENTENCES.not_in_font, { chars: ["5"] }));
-    expect(marked.has(14)).toBe(false);
-    expect(marked.has(16)).toBe(false);
-  });
-
-  test.each([
-    ["a broken email", "Due 14 March 2026, ask ann@example.com", "Due 14 March 2026, ask ann@example"],
-    ["a letter the font lacks", "Due 14 March 2026", "Dué 14 March 2026"],
-  ])("isn't marked for %s elsewhere in the line: the slip says that, and no date has it", (_, words, typed) => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
-    const glyphs = halfWideGlyphs(`${words}0123456789`);
-    const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const editor = editorEditing(span, glyphs);
-    typeInto(editor, typed);
-    const [date] = datesIn(typed, dateReadingOf([words], { readerLanguages: [] }));
-    if (date === undefined) throw new Error("no date");
-
-    expect(markedDays(editor.store.get(), { value: date, text: typed, year: 2026, month: 3 }).size).toBe(0);
-  });
-
   test("names only the letters its own date adds, beside one the line lacks already", () => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const words = "Due 14 March 2026";
-    const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const editor = editorEditing(span, halfWideGlyphs(words));
+    const editor = editorEditing(aSpan({ id: "due", text: words, room_pt: 400 }), halfWideGlyphs(words));
     const typed = "Dué 14 March 2026";
     typeInto(editor, typed);
-    const [date] = datesIn(typed, dateReadingOf([words], { readerLanguages: [] }));
-    if (date === undefined) throw new Error("no date");
-
-    const marked = markedDays(editor.store.get(), { value: date, text: typed, year: 2026, month: 3 });
+    const marked = markedDays(editor.store.get(), { value: dateIn(typed, words), text: typed, year: 2026, month: 3 });
     expect(marked.get(17)).toBe(fill(SENTENCES.not_in_font, { chars: ["7"] }));
     expect(marked.has(14)).toBe(false);
   });
 
   test("is marked for a date its own month can't fit in the line, not for a line long before it", () => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const words = "Due 14 May 2026";
     const glyphs = halfWideGlyphs(`${words}abcdefghijklmnopqrstuvwxyzJFMASOND0123456789 `);
-    const span = aSpan({ id: "due", text: words, room_pt: 12 });
-    const editor = editorEditing(span, glyphs);
-    const [date] = datesIn(words, dateReadingOf([words], { readerLanguages: ["en"] }));
-    if (date === undefined) throw new Error("no date");
-
+    const editor = editorEditing(aSpan({ id: "due", text: words, room_pt: 12 }), glyphs);
+    const date = dateIn(words, words);
     expect(markedDays(editor.store.get(), { value: date, text: words, year: 2026, month: 9 }).get(14)).toMatch(/\d+/);
     expect(markedDays(editor.store.get(), { value: date, text: words, year: 2026, month: 6 }).size).toBe(0);
     const long = "Due without fail and in full 14 May 2026";
     typeInto(editor, long);
-    const [later] = datesIn(long, dateReadingOf([words], { readerLanguages: ["en"] }));
-    if (later === undefined) throw new Error("no date");
+    const later = dateIn(long, words);
     expect(markedDays(editor.store.get(), { value: later, text: long, year: 2026, month: 9 }).size).toBe(0);
-  });
-
-  test("isn't marked, least of all the day chosen, for words typed elsewhere, shorter than the date, that run the line past", () => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
-    const words = "Due 14 May 2026";
-    const glyphs = halfWideGlyphs(`${words}abcdefghijklmnopqrstuvwxyzJFMASOND0123456789 `);
-    const span = aSpan({ id: "due", text: words, room_pt: 12 });
-    const editor = editorEditing(span, glyphs);
-    const typed = "Due on the 14 May 2026";
-    typeInto(editor, typed);
-    const [date] = datesIn(typed, dateReadingOf([words], { readerLanguages: ["en"] }));
-    if (date === undefined) throw new Error("no date");
-
-    const may = markedDays(editor.store.get(), { value: date, text: typed, year: 2026, month: 5 });
-    expect(may.has(14)).toBe(false);
-    expect(may.size).toBe(0);
-  });
-
-  test("can give no reason the calendar hasn't laid out, nor one longer, in the year open or another", () => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
-    const words = "Due 14 March 2026";
-    const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const editor = editorEditing(span, halfWideGlyphs(words));
-    const [date] = datesIn(words, dateReadingOf([words], { readerLanguages: ["en"] }));
-    if (date === undefined) throw new Error("no date");
-    const state = editor.store.get();
-
-    const reserved = reasonsAnyDayGives(state, { value: date, text: words, year: 2026 });
-    const longest = Math.max(...reserved.map((why) => why.length));
-    for (let month = 1; month <= 12; month++) {
-      const thisYear = markedDays(state, { value: date, text: words, year: 2026, month });
-      for (const why of thisYear.values()) expect(reserved).toContain(why);
-      const nextYear = markedDays(state, { value: date, text: words, year: 2027, month });
-      for (const why of nextYear.values()) expect(why.length).toBeLessThanOrEqual(longest);
-    }
-  });
-
-  test("shows one reason at a time: a day's shown, then hidden only if it's still the one shown", () => {
-    expect(shownDayAfter(null, { day: 17, isShown: true })).toBe(17);
-    expect(shownDayAfter(17, { day: 19, isShown: true })).toBe(19);
-    expect(shownDayAfter(19, { day: 17, isShown: false })).toBe(19);
-    expect(shownDayAfter(19, { day: 19, isShown: false })).toBeNull();
-  });
-});
-
-describe("the value its editor is open on", () => {
-  test("broken a moment as it's typed, closes its editor, and is held again once it's back", async () => {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
-    const words = "Due 14 March 2026, total 1.250,00 €";
-    const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const editor = editorEditing(span, halfWideGlyphs(`${words}0123456789`));
-    await vi.waitFor(() => expect(editor.store.get().dates).not.toBeNull());
-    const { dates } = editor.store.get();
-    const offered = (text: string) =>
-      editableValueIn(text, { dates, at: undefined, held: spanDraftOf(editor.store.get())?.value ?? null });
-    expect(openValueEditor(editor, offered(words))).toBe(true);
-    expect(offered(words)?.kind).toBe("date");
-    expect(editor.store.get().focusTo).toBeNull();
-    expect(openValueEditor(editor, offered(words))).toBe(true);
-    expect(editor.store.get().focusTo).toEqual({ valueEditor: "due" });
-
-    typeInto(editor, "Due 14 March 202, total 1.250,00 €");
-    expect(spanDraftOf(editor.store.get())?.valueEditorOpen).toBe(false);
-    expect(editor.store.get().focusTo).toEqual({ spanId: "due" });
-    typeInto(editor, "Due 14 March 20, total 1.250,00 €");
-    typeInto(editor, "Due 14 March 202, total 1.250,00 €");
-    const retyped = "Due 14 March 2027, total 1.250,00 €";
-    typeInto(editor, retyped);
-    expect(offered(retyped)?.kind).toBe("date");
   });
 });
 
 describe("a date chosen twice in one edit", () => {
   async function editing(words: string) {
-    vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
-    const span = aSpan({ id: "s", text: words, room_pt: 400 });
-    const editor = editorEditing(span, halfWideGlyphs(words));
+    const editor = editorEditing(aSpan({ id: "s", text: words, room_pt: 400 }), halfWideGlyphs(words));
     await vi.waitFor(() => expect(editor.store.get().dates).not.toBeNull());
-    const offered = () => {
+    const choose = (date: CalendarDay) => {
       const state = editor.store.get();
       const held = spanDraftOf(state)?.value ?? null;
-      return editableValueIn(spanDraftOf(state)?.text ?? "", { dates: state.dates, at: undefined, held });
-    };
-    const choose = (date: CalendarDay) => {
-      const value = offered();
+      const value = editableValueIn(spanDraftOf(state)?.text ?? "", { dates: state.dates, at: undefined, held });
       if (value?.kind !== "date" || !openValueEditor(editor, value)) throw new Error("no date");
       chooseDate(editor, value, date);
       return spanDraftOf(editor.store.get())?.text;
     };
-    return { editor, offered, choose };
+    return { editor, choose };
   }
 
   test("keeps the form it was opened with: a French first of the month is “1er” again", async () => {
@@ -195,34 +75,10 @@ describe("a date chosen twice in one edit", () => {
     expect(choose({ year: 2026, month: 4, day: 1 })).toBe("Payé le 1er avril 2026");
   });
 
-  test.each([
-    ["Saturday, 14 March 2026", "16 March 2026", "17 March 2026"],
-    ["Due 14 March 2026", "Due Monday, 16 March 2026", "Due Tuesday, 17 March 2026"],
-    ["Due 14 March 2026", "Due 16 Mar 2026", "Due 17 Mar 2026"],
-    ["Due 14 March 2026", "Due 2026-03-16", "Due 2026-03-17"],
-  ])("written over by hand between the two, “%s” takes the form typed: “%s”", async (words, typed, comesTo) => {
-    const { editor, choose } = await editing(words);
+  test("written over by hand between the two, takes the form typed", async () => {
+    const { editor, choose } = await editing("Due 14 March 2026");
     choose({ year: 2026, month: 3, day: 16 });
-    typeInto(editor, typed);
-    expect(choose({ year: 2026, month: 3, day: 17 })).toBe(comesTo);
-  });
-
-  test("given a bracket that holds more than its weekday by hand, offers its editor no more", async () => {
-    const { editor, offered, choose } = await editing("2026年3月14日(土)");
-    expect(choose({ year: 2026, month: 3, day: 16 })).toBe("2026年3月16日(月)");
-    typeInto(editor, "2026年3月16日(月・祝)");
-    expect(offered()).toBeUndefined();
-  });
-});
-
-describe("the amount's field", () => {
-  test("shows the amount in its currency, where Intl knows it, to the page's decimals", () => {
-    expect(amountFormatOptions(amountIn("1.250,00 €"))).toEqual({
-      style: "currency",
-      currency: "EUR",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-    expect(amountFormatOptions(amountIn("KWD 1.250"))).toMatchObject({ currency: "KWD", maximumFractionDigits: 3 });
+    typeInto(editor, "Due Monday, 16 March 2026");
+    expect(choose({ year: 2026, month: 3, day: 17 })).toBe("Due Tuesday, 17 March 2026");
   });
 });

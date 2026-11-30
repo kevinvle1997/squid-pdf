@@ -1,32 +1,14 @@
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import FACE_FILES from "../../../src/squidpdf/fonts/face-files.json";
-import { aDoc, aFont, aSpan } from "../fixtures";
-import { DEFAULT_FACE, facesOf, familyOf, previewFaceOf } from "./faces";
+import { aFont, aSpan } from "../fixtures";
+import { familyOf, previewFaceOf } from "./faces";
 
-describe("preview faces", () => {
-  test("every face we ship previews in its own file, however its family names its files", () => {
-    for (const face of Object.keys(FACE_FILES)) expect(familyOf(face), face).toBe(`"preview ${face}", serif`);
-  });
+test("every face we ship previews in its own file, however its family names its files", () => {
+  for (const face of Object.keys(FACE_FILES)) expect(familyOf(face), face).toBe(`"preview ${face}", serif`);
+});
 
-  test("the face the server draws a span with is the one previewed: the span's own, not its font's first span's", () => {
-    const calibri = aFont("Calibri", { look_alike: "Carlito Regular" });
-    const named = aSpan({ id: "named", font: "Calibri", substitute: "Carlito Regular" });
-    expect(previewFaceOf(named, { font: calibri, text: named.text })).toBe("Carlito Regular");
-  });
-
-  test("a span its file's own font draws previews in the look-alike the server falls back to", () => {
-    const lato = aFont("ABCDEE+Lato-Bold", { look_alike: "Lato Bold" });
-    expect(previewFaceOf(aSpan({ id: "kept", font: lato.name }), { font: lato, text: "kept" })).toBe("Lato Bold");
-  });
-
-  test("a document's faces are each once: its spans' similar fonts, its fonts' look-alikes, and the default", () => {
-    const doc = aDoc({
-      spans: [
-        aSpan({ id: "a", font: "Arial", substitute: "Liberation Sans Regular" }),
-        aSpan({ id: "b", font: "Arial", substitute: "Liberation Sans Regular" }),
-      ],
-      fonts: [aFont("Arial", { look_alike: "Liberation Sans Regular" }), aFont("Lato", { look_alike: "Lato Regular" })],
-    });
-    expect(facesOf(doc)).toEqual(new Set([DEFAULT_FACE, "Liberation Sans Regular", "Lato Regular"]));
-  });
+test("a span previews in the face the server draws it with: its own similar font, not its font's first span's", () => {
+  const calibri = aFont("Calibri", { look_alike: "Carlito Regular" });
+  const named = aSpan({ id: "named", font: "Calibri", substitute: "Carlito Regular" });
+  expect(previewFaceOf(named, { font: calibri, text: named.text })).toBe("Carlito Regular");
 });

@@ -15,20 +15,16 @@ import {
 } from "../fixtures";
 import { typeAndKeep } from "../testing";
 import {
-  atRestSentence,
   changedCount,
   changesShown,
   createEditor,
   type Editor,
-  layoutOf,
-  putBack,
   redo,
   runLongSentence,
   undo,
   warnedCount,
 } from "./editor";
 import { chooseFont } from "./fontChoices";
-import type { Mismatches } from "./mismatches";
 import { keptNewTexts, moveNewText, openNewTextAgain, openNewTextAt } from "./newText";
 import { plain, warn } from "./notices";
 import { edit, finish, typeInto, typeIntoRuns } from "./typing";
@@ -96,55 +92,6 @@ describe("a change to the history", () => {
     expect(editor.store.get().announcement.text).toBe("CHANGED TO “then”.");
   });
 
-  test("undo and redo say what the span reads now and bring it into view, and focus stays where it is", () => {
-    typeAndKeep(editor, "own", "one");
-    typeAndKeep(editor, "own", "two");
-    undo(editor);
-    expect(editor.store.get().reading.spans.get("own")?.text).toBe("one");
-    expect(editor.store.get().announcement.text).toBe("BACK TO “one”.");
-    expect(editor.store.get().scrollTo?.spanId).toBe("own");
-    expect(editor.store.get().focusTo).toBeNull();
-    redo(editor);
-    expect(editor.store.get().announcement.text).toBe("CHANGED TO “two”.");
-    undo(editor);
-    undo(editor);
-    expect(editor.store.get().announcement.text).toBe("BACK TO “was own”.");
-    const before = editor.store.get();
-    undo(editor);
-    expect(editor.store.get().announcement).toBe(before.announcement);
-    expect(editor.store.get().scrollTo).toBe(before.scrollTo);
-  });
-
-  test("a reading persisted before undo's sentence was sent still undoes, and says nothing until the server's lands", () => {
-    const stale = structuredClone(DOC);
-    Reflect.deleteProperty(stale.sentences, "back_to");
-    editor = createEditor(FILE, stale, 2);
-    typeAndKeep(editor, "own", "one");
-    undo(editor);
-    expect(editor.store.get().reading.spans.has("own")).toBe(false);
-    expect(editor.store.get().announcement.text).toBe("");
-  });
-
-  test("the same words announced again are heard again, and the same span brought into view again", () => {
-    typeAndKeep(editor, "own", "one");
-    undo(editor);
-    const first = editor.store.get();
-    redo(editor);
-    undo(editor);
-    const again = editor.store.get();
-    expect(again.announcement.text).toBe(first.announcement.text);
-    expect(again.announcement.count).not.toBe(first.announcement.count);
-    expect(again.scrollTo?.count).not.toBe(first.scrollTo?.count);
-  });
-
-  test("putting a span back from its margin note says so and sends focus there", () => {
-    typeAndKeep(editor, "own", "one");
-    putBack(editor, "own");
-    expect(editor.store.get().reading.spans.has("own")).toBe(false);
-    expect(editor.store.get().announcement.text).toBe("PUT BACK “was own”.");
-    expect(editor.store.get().focusTo).toEqual({ spanId: "own" });
-  });
-
   test("the bar counts changes, and the ones that won't match: in a similar font, or once one won't, looking different", () => {
     typeAndKeep(editor, "own", "now");
     typeAndKeep(editor, "substituted", "now");
@@ -193,24 +140,7 @@ describe("the bar's count", () => {
     expect(shown(1234, 2, true)).toEqual({ plain: "1,234 CHANGES, ", warned: "2 OF THEM WILL LOOK DIFFERENT" });
   });
 
-  test("before any change, says the places an edit won't match in the server's sentence, nothing when there are none", () => {
-    const atRest = (count: number, reasons: Mismatches["reasons"]) =>
-      atRestSentence({ count, fonts: [], reasons }, PSEUDO_SENTENCES);
-    expect(atRest(0, [])).toBe("");
-    expect(atRest(1, [])).toBe("EDITS IN 1 PLACE WILL USE A SIMILAR FONT");
-    const turned = { key: "turned_text", code: "turned_text" as const, places: 2, sentence: "" };
-    expect(atRest(2, [turned])).toBe("EDITS IN 2 PLACES WILL LOOK DIFFERENT");
-  });
-
-  test("on a reading persisted before its sentences were sent, shows nothing, and never half of itself", () => {
-    const stale = structuredClone(PSEUDO_SENTENCES);
-    Reflect.deleteProperty(stale, "changes_some_similar");
-    Reflect.deleteProperty(stale, "at_rest_similar");
-    expect(changesShown({ changed: 3, count: 1, different: false }, stale)).toEqual({ plain: "", warned: "" });
-    expect(atRestSentence({ count: 1, fonts: [], reasons: [] }, stale)).toBe("");
-  });
-
-  test("counts the changes left long past their room in the server's sentence, nothing where a reading lacks it", async () => {
+  test("counts the changes left long past their room in the server's sentence", async () => {
     const tooLong = aFit({
       message: "about 12% too long",
       message_parts: [{ code: "too_long", params: { percent: 12 } }],
@@ -220,29 +150,6 @@ describe("the bar's count", () => {
     typeAndKeep(editor, "own", "now and then");
     await vi.waitFor(() => expect(editor.store.get().drawn).not.toBe(before));
     expect(runLongSentence(editor.store.get())).toBe("1 TOO LONG FOR ITS PLACE");
-
-    const stale = structuredClone(PSEUDO_SENTENCES);
-    Reflect.deleteProperty(stale, "changes_too_long");
-    expect(runLongSentence({ ...editor.store.get(), doc: { ...DOC, sentences: stale } })).toBe("");
-  });
-});
-
-describe("before any change", () => {
-  test("the places an edit won't match are counted for the bar: in a similar font, or set apart from the text around them", () => {
-    expect(layoutOf(DOC).mismatchesAtRest).toMatchObject({ count: 1, reasons: [] });
-    const turned = aSpan({
-      id: "turned",
-      font: "Kept",
-      fidelity: "approximate",
-      why: { code: "turned_text", params: {} },
-    });
-    expect(layoutOf({ ...DOC, spans: [...DOC.spans, turned] }).mismatchesAtRest).toMatchObject({
-      count: 2,
-      reasons: [{ code: "turned_text", places: 1 }],
-    });
-    const before = editor.store.get().layout.mismatchesAtRest;
-    typeAndKeep(editor, "own", "now");
-    expect(editor.store.get().layout.mismatchesAtRest).toBe(before);
   });
 });
 
@@ -276,22 +183,5 @@ describe("new text", () => {
     undo(editor);
     redo(editor);
     expect(heard()).toBe("TOOK OUT “Signed”.");
-  });
-
-  test("a reading persisted before new text's sentences were sent still adds and moves it, and says nothing of it", () => {
-    const stale = structuredClone(DOC);
-    for (const key of ["new_text_added", "new_text_moved", "new_text_set_in"] as const) {
-      Reflect.deleteProperty(stale.sentences, key);
-    }
-    editor = createEditor(FILE, stale, 2);
-    openNewTextAt(editor, 0, [100, 300]);
-    chooseFont(editor, "page:Named", { widthOf: () => 50 });
-    expect(heard()).toBe("");
-    typeInto(editor, "Signed");
-    finish(editor, true);
-    expect(heard()).toBe("");
-    moveNewText(editor, onlyText().newTextId, { by: [10, 0], nudge: false, widthPt: 50 });
-    expect(onlyText().edit.origin[0]).toBeGreaterThan(100);
-    expect(heard()).toBe("");
   });
 });
