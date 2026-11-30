@@ -1,18 +1,14 @@
-import { memo, useCallback, useRef, useSyncExternalStore } from "react";
-import { Button, type PressEvent } from "react-aria-components";
+import { memo } from "react";
+import { Button } from "react-aria-components";
 import type { FitInfo, FontInfo, PageInfo, RedactionInfo, Sentences, SpanInfo } from "../../api/types";
 import { classes } from "../../ui/classes";
-import { type Press, pressOf } from "../caret";
-import { isShortcutPress, onEscape, passShortcut } from "../commands";
-import { DOUBLE_TAP_MS } from "../constants";
-import { type FocusSpan, focusMoved } from "../editor";
+import type { FocusSpan } from "../editor";
 import { lookOf } from "../marks";
 import { redactedRangesOf, type SpanReading } from "../project";
 import { redactedBoxes, redactedSentences } from "../redaction";
-import { edit } from "../typing";
-import { useEditor } from "./context";
 import { baselineOf, boxOf, markBoxOf } from "./geometry";
-import type { Notes, Via } from "./notes";
+import { useMarkButton } from "./markButton";
+import type { Notes } from "./notes";
 import styles from "./SpanMark.module.css";
 
 interface Props {
@@ -30,54 +26,8 @@ interface Props {
 
 export const SpanMark = memo(function SpanMark(props: Props) {
   const { span, info, reading, font, fit, redaction, sentences, focusTo, notes, noteId } = props;
-  const editor = useEditor();
   const look = lookOf({ span, font, reading, fit, redaction, sentences });
-  const described = useSyncExternalStore(notes.store.subscribe, () => notes.store.get().shown?.markId === span.id);
-  const lastTap = useRef(0);
-  const takeFocus = useCallback(
-    (mark: HTMLButtonElement | null) => {
-      if (focusTo !== null) mark?.focus({ preventScroll: focusTo.inPlace });
-    },
-    [focusTo],
-  );
-
-  // While focus is sent here, the note stays shut: it would cover the words just typed or put back.
-  const showNote = (anchor: EventTarget, via: Via) => {
-    if (look.note !== null && focusTo === null && anchor instanceof Element) notes.show(span.id, anchor, via);
-  };
-
-  function editAt(event: PressEvent, selects: Press["selects"]) {
-    const shownPx = event.target.getBoundingClientRect().width;
-    notes.hide(span.id);
-    edit(editor, span.id, pressOf(span, { pressX: event.x, shownPx, selects }));
-  }
-
-  function pressed(event: PressEvent) {
-    if (isShortcutPress(event)) return;
-    if (event.pointerType === "keyboard" || event.pointerType === "virtual") {
-      notes.hide(span.id);
-      edit(editor, span.id, null);
-      return;
-    }
-    if (event.pointerType === "mouse") {
-      editAt(event, "caret");
-      return;
-    }
-    if (look.note === null) {
-      editAt(event, "word");
-      return;
-    }
-    const at = performance.now();
-    if (at - lastTap.current < DOUBLE_TAP_MS) {
-      lastTap.current = 0;
-      editAt(event, "word");
-      return;
-    }
-    lastTap.current = at;
-    showNote(event.target, "tap");
-    // Nothing hovers off on a touch screen, so the next press anywhere closes it.
-    window.addEventListener("pointerdown", () => notes.hide(span.id), { once: true, capture: true });
-  }
+  const markButton = useMarkButton(span, { hasNote: look.note !== null, focusTo, notes, noteId });
 
   const className = classes(
     styles.span,
@@ -93,7 +43,7 @@ export const SpanMark = memo(function SpanMark(props: Props) {
   return (
     <>
       <Button
-        ref={takeFocus}
+        {...markButton}
         className={className}
         data-span={span.id}
         data-warned={look.trouble ? "" : undefined}
@@ -101,18 +51,6 @@ export const SpanMark = memo(function SpanMark(props: Props) {
           ...boxOf(markBoxOf(span, { replaced: reading?.replaced ?? false, fit }), info),
           ...baselineOf(span.bbox, span.origin[1] ?? span.bbox.y1),
         }}
-        aria-describedby={described ? noteId : undefined}
-        onPress={pressed}
-        onPressStart={passShortcut}
-        onHoverStart={(event) => showNote(event.target, "hover")}
-        // Not at once: the pointer may be on its way to the note, to read it (WCAG 1.4.13, Hoverable).
-        onHoverEnd={() => notes.hideSoon(span.id)}
-        onFocus={(event) => showNote(event.target, "focus")}
-        onBlur={() => {
-          notes.hide(span.id);
-          if (focusTo !== null) focusMoved(editor);
-        }}
-        onKeyDown={onEscape(() => notes.hide(span.id))}
       >
         <span className="vh">{reading?.text ?? span.text}</span>
         {look.redacted && <span className="vh"> (redacted)</span>}
