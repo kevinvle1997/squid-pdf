@@ -62,24 +62,7 @@ export function Chip({ span, fieldEndPt, info, trouble, verdict, setting, value,
           <Warn mark>{signature}</Warn>
         </span>
       )}
-      {note !== null && (
-        <span className={styles.note}>
-          <span className={styles.noteWords} aria-hidden="true">
-            <Warn mark>{note.sentence}</Warn>
-            {note.why !== null && <span>{note.why}</span>}
-          </span>
-          <Button
-            variant="quiet"
-            className={styles.muteWarning}
-            keepFocus
-            onPress={() => {
-              for (const each of mutes) setWarningMuted(editor, each, { muted: true });
-            }}
-          >
-            {mutes.length > 1 ? "Don't show again for these fonts" : "Don't show again for this font"}
-          </Button>
-        </span>
-      )}
+      {note !== null && <FontWarning note={note} fonts={mutes} />}
       <Facts
         trouble={trouble}
         shortWarning={shortWarningOf(verdict)}
@@ -135,6 +118,29 @@ export function Chip({ span, fieldEndPt, info, trouble, verdict, setting, value,
         </Shortcut>
       </span>
     </div>
+  );
+}
+
+/** A font's warning in full, with the button that mutes it for each of `fonts`. */
+export function FontWarning({ note, fonts }: { note: Pick<Note, "sentence" | "why">; fonts: readonly string[] }) {
+  const editor = useEditor();
+  return (
+    <span className={styles.note}>
+      <span className={styles.noteWords} aria-hidden="true">
+        <Warn mark>{note.sentence}</Warn>
+        {note.why !== null && <span>{note.why}</span>}
+      </span>
+      <Button
+        variant="quiet"
+        className={styles.muteWarning}
+        keepFocus
+        onPress={() => {
+          for (const each of fonts) setWarningMuted(editor, each, { muted: true });
+        }}
+      >
+        {fonts.length > 1 ? "Don't show again for these fonts" : "Don't show again for this font"}
+      </Button>
+    </span>
   );
 }
 

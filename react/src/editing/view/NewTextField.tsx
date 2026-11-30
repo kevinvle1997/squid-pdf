@@ -3,14 +3,11 @@ import { mergeRefs } from "react-aria";
 import { Input, TextField } from "react-aria-components";
 import { createPortal } from "react-dom";
 import type { Insert, PageInfo } from "../../api/types";
-import { Button } from "../../ui/Button";
 import { ChoiceList } from "../../ui/ChoiceList";
-import { Warn } from "../../ui/Warn";
 import { isUndoOrRedo } from "../commands";
 import { addFaces, familyOf } from "../faces";
 import { chooseFont, chosenFontOf, type FontChoice, fontChoicesOf, sameChoices, shippedNameOf } from "../fontChoices";
 import { readableName } from "../fonts";
-import { setWarningMuted } from "../mutedWarnings";
 import {
   type Box,
   backToField,
@@ -28,7 +25,7 @@ import { shownNameIn } from "../spanFonts";
 import { shallowEqual } from "../store";
 import { draftNoteOf, enter, fieldFocused, finish, troublesIn, typeIntoNewText } from "../typing";
 import { shortWarningOf } from "../verdicts";
-import { Facts } from "./Chip";
+import { Facts, FontWarning } from "./Chip";
 import styles from "./Chip.module.css";
 import { SlipLayerContext, useEditor, useEditorState } from "./context";
 import fieldStyles from "./EditField.module.css";
@@ -172,22 +169,7 @@ function NewTextChip({
       onKeyDown={onKeyDown}
       onMouseDown={keepFocusOnPress}
     >
-      {note !== null && (
-        <span className={styles.note}>
-          <span className={styles.noteWords} aria-hidden="true">
-            <Warn mark>{note}</Warn>
-            {why !== null && <span>{why}</span>}
-          </span>
-          <Button
-            variant="quiet"
-            className={styles.muteWarning}
-            keepFocus
-            onPress={() => setWarningMuted(editor, shown, { muted: true })}
-          >
-            Don't show again for this font
-          </Button>
-        </span>
-      )}
+      {note !== null && <FontWarning note={{ sentence: note, why }} fonts={[shown]} />}
       <Facts trouble={trouble} shortWarning={shortWarning} drawnIn={drawnIn} sizePt={draft.style.size} />
       <span className={styles.faces}>
         <ChoiceList
