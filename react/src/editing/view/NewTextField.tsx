@@ -1,13 +1,4 @@
-import {
-  type FocusEvent,
-  type KeyboardEvent,
-  type RefObject,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { type FocusEvent, type KeyboardEvent, type RefObject, useContext, useEffect, useMemo, useRef } from "react";
 import { mergeRefs } from "react-aria";
 import { Input, TextField } from "react-aria-components";
 import { createPortal } from "react-dom";
@@ -151,13 +142,7 @@ function NewTextChip({
   const { trouble, note, why, shortWarning, drawnIn, shown } = useChipFacts(draft);
   const { groups, chosen, failed, widthOf } = useFontList(draft);
   const { slipRef, style } = useSlipPlace(line, { page: info });
-  const placed = useCallback(
-    (element: HTMLDivElement | null) => {
-      slip.current = element;
-      return slipRef(element);
-    },
-    [slip, slipRef],
-  );
+  const placed = useMemo(() => mergeRefs<HTMLDivElement>(slip, slipRef), [slip, slipRef]);
   const takeFocus = useFocusSent<HTMLDivElement>((to) => "faces" in to);
 
   function onKeyDown(event: KeyboardEvent) {
