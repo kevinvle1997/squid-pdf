@@ -152,14 +152,6 @@ test("a document persisted here opens again with its changes, without sending th
   expect(upload).not.toHaveBeenCalled();
 });
 
-test("a document persisted before the server's sentences were renamed comes back with them under their new name", async () => {
-  await persistedHere(Date.now() + 60_000);
-  const { sentences, ...rest } = PERSISTED_DOC;
-  const before = { ...rest, copy: sentences } as unknown as typeof PERSISTED_DOC;
-  await persistState({ doc: before, work: (await persistedDocument())?.work, until: Date.now() + 60_000 });
-  expect((await persistedDocument())?.doc.sentences).toEqual(PERSISTED_DOC.sentences);
-});
-
 test("the offer to open a document again goes as the server's hour runs out, and the copy kept here with it", async () => {
   await persistedHere(Date.now() + 500);
   const screen = await render(<App />);

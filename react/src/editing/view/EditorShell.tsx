@@ -16,7 +16,7 @@ import { neverEdited } from "../page";
 import { pagesShown } from "../project";
 import { takesSelection } from "../redaction";
 import { loadShippedFaces } from "../shippedFaces";
-import { isWork, readStoredAgain, restorePersisted, resumeWork, wouldLoseWork } from "../workPersistence";
+import { isWork, restorePersisted, resumeWork, wouldLoseWork } from "../workPersistence";
 import { Bar } from "./Bar";
 import { EditorContext, useEditor, useEditorState } from "./context";
 import { DeletedPage } from "./DeletePage";
@@ -68,7 +68,6 @@ export function EditorShell({ opened, onOpen, persisted }: Props) {
     const online = () => {
       editor.queue.retry();
       retryImages(editor);
-      readStoredAgain(editor);
     };
     // A file dragged anywhere drops here: the browser would open it in this tab, and the edits would go.
     const dragging = (event: DragEvent) => {

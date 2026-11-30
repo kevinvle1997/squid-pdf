@@ -45,8 +45,6 @@ describe("the lines under the bar", () => {
       font: { ...warn("Not this font."), font: "Times" },
       drop: warn("Not a PDF."),
     };
-    expect(noticesAfterChange(notices, { stale: false })).toEqual({ ...NO_NOTICES, document: [SIGNED] });
-    const stale = noticesAfterChange(notices, { stale: true });
-    expect(stale).toEqual({ ...NO_NOTICES, document: [SIGNED], reopen: plain("Opened again.") });
+    expect(noticesAfterChange(notices)).toEqual({ ...NO_NOTICES, document: [SIGNED] });
   });
 });

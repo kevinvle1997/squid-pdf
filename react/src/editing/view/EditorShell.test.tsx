@@ -4,16 +4,7 @@ import { type RenderResult, render } from "vitest-browser-react";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import SOME_FONT from "../../../../src/squidpdf/fonts/LiberationSans-Regular.ttf?url";
-import {
-  documentOf,
-  exportPdf,
-  fontList,
-  ProblemError,
-  putFont,
-  renderStrips,
-  stillThere,
-  upload,
-} from "../../api/client";
+import { exportPdf, fontList, ProblemError, putFont, renderStrips, stillThere, upload } from "../../api/client";
 import type { Document, Render, Sentences } from "../../api/types";
 import { type PersistedWork, persistFile, persistState } from "../../documents/localPersistence";
 import {
@@ -54,7 +45,6 @@ vi.mock(import("../../api/client"), async (original) => ({
   putFont: vi.fn(),
   exportPdf: vi.fn(),
   upload: vi.fn(),
-  documentOf: vi.fn(),
   fontList: vi.fn(),
 }));
 
@@ -196,17 +186,6 @@ describe("the editor", () => {
     await expect.element(screen.getByRole("status")).toHaveTextContent(fill(SENTENCES.changed_to, { text: "is here" }));
     await expect.element(screen.getByRole("status")).not.toHaveTextContent(SIGNED);
     await expect.element(line).toBeVisible();
-  });
-
-  test("a signed document persisted before it said so, once read again, says so under the bar, heard once", async () => {
-    const signed = signedOf(aDoc({ spans: [span] }));
-    const stale = { ...signed, notices: [] };
-    Reflect.deleteProperty(stale, "signed");
-    vi.mocked(documentOf).mockReset().mockResolvedValue(signed);
-    const screen = await openPersistedBefore(stale, ["edit_breaks_signature"]);
-    await expect.element(screen.getByText(SIGNED, { exact: true }).first()).toBeVisible();
-    await expect.element(screen.getByRole("status")).toHaveTextContent(SIGNED);
-    expect(screen.getByRole("status").element().textContent).toBe(SIGNED);
   });
 });
 
@@ -1479,43 +1458,6 @@ describe("deleting a page", () => {
     await expect.element(screen.getByRole("button", { name: "Put back" })).toHaveFocus();
   });
 
-  const persistedEarlier = () => openPersistedBefore(FOUR, ["page_left_out", "page_put_back"]);
-
-  test("with a reply persisted by an earlier build not read again, delete, Put back and undo work, and why stays in the bar until the connection comes back", async () => {
-    const busy = "We can't work on files right now. Try again in a few minutes.";
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockRejectedValue(new ProblemError(aProblem(503, busy)));
-    const screen = await persistedEarlier();
-    const said = screen.getByRole("banner").getByText(busy);
-    await expect.element(said).toBeVisible();
-
-    await deleteButton(screen, 3).click();
-    await expect.element(screen.getByRole("button", { name: "Put back" })).toHaveFocus();
-    await screen.getByRole("button", { name: "Put back" }).click();
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    await deleteButton(screen, 3).click();
-    await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(deleteButton(screen, 3)).toHaveFocus();
-    await expect.element(said).toBeVisible();
-
-    vi.mocked(documentOf).mockResolvedValue(FOUR);
-    window.dispatchEvent(new Event("online"));
-    await expect.element(said).not.toBeInTheDocument();
-    await deleteButton(screen, 3).click();
-    await expect.element(slip(screen)).toBeVisible();
-  });
-
-  test("opened again from a reply persisted by an earlier build, its sentences are asked for again", async () => {
-    vi.mocked(documentOf).mockReset().mockResolvedValue(FOUR);
-    const screen = await persistedEarlier();
-    await vi.waitFor(() => expect(documentOf).toHaveBeenCalledWith("doc"));
-    await deleteButton(screen, 3).click();
-    await expect.element(slip(screen)).toBeVisible();
-    await screen.getByRole("button", { name: "Put back" }).click();
-    await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is back in the download");
-  });
-
   test("Put back brings the page back with its edits, focus on its button", async () => {
     const screen = await openEditor({ doc: FOUR });
     await changeLine(screen, { name: "here on three", text: "now on three" });
@@ -1701,9 +1643,6 @@ describe("find and replace", () => {
   });
 
   test("a reading persisted before Change all's sentence was sent changes all, with no key hint left alone", async () => {
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockReturnValue(new Promise<Document>(() => undefined));
     const stale = structuredClone(DOC);
     Reflect.deleteProperty(stale.sentences, "changed_places");
     const screen = await openEditor({ doc: stale });
@@ -2112,9 +2051,6 @@ describe("new text", () => {
   });
 
   test("with a reading persisted before new text's sentences were sent, its note and its margin note say nothing of it", async () => {
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockReturnValue(new Promise(() => undefined));
     const screen = await openPersistedBefore(RED_DOC, ["new_text", "new_text_moves", "new_text_moves_touch"]);
     await addSigned(screen);
     expect(screen.getByRole("tooltip").query()).toBeNull();
@@ -2392,9 +2328,6 @@ describe("how to start", () => {
   });
 
   test("a reading persisted before its sentences were sent shows no note on how to start", async () => {
-    vi.mocked(documentOf)
-      .mockReset()
-      .mockReturnValue(new Promise(() => undefined));
     const screen = await openPersistedBefore(DOC, ["how_to_fix", "how_to_add", "how_to_fix_touch", "how_to_add_touch"]);
     await drawnButton(screen);
     expect(document.querySelector("[class*='beside'], [class*='above']")).toBeNull();
