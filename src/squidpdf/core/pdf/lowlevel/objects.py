@@ -131,3 +131,20 @@ def each_reached(
             continue
         yield node
         waiting += reversed([mu.pdf_dict_gets(node, key) for key in keys])
+
+
+def dictionaries_in(value: pymupdf.mupdf.PdfObj) -> Iterator[pymupdf.mupdf.PdfObj]:
+    """The value itself and every dictionary written inside it, never one it only refers to."""
+    mu = pymupdf.mupdf
+    waiting = [value]
+    while waiting:
+        node = waiting.pop()
+        if mu.pdf_is_indirect(node):
+            continue
+        if mu.pdf_is_array(node):
+            waiting += items_of(node)
+            continue
+        if not mu.pdf_is_dict(node):
+            continue
+        yield node
+        waiting += values_of(node)

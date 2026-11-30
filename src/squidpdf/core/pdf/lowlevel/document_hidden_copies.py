@@ -19,6 +19,7 @@ from squidpdf.core.pdf.lowlevel.objects import (
     HIDDEN_COPY_KEYS,
     PDF_NULL,
     bytes_of,
+    dictionaries_in,
     each_reached,
     has_subtype,
     items_of,
@@ -282,7 +283,7 @@ class DocumentHiddenCopies:
             for number in range(1, mu.pdf_xref_len(pdf))
         )
         for value in chain([mu.pdf_trailer(pdf)], held):
-            for dictionary in _dictionaries_in(value):
+            for dictionary in dictionaries_in(value):
                 stream = mu.pdf_dict_get(dictionary, mu.PDF_ENUM_NAME_Metadata)
                 # Several may name one, as a page may name the catalog's.
                 if mu.pdf_is_stream(stream):
@@ -316,22 +317,6 @@ class DocumentHiddenCopies:
         if not changed:
             return
         put_stream(self.doc, stream, xml_written(dom))
-
-
-def _dictionaries_in(value: pymupdf.mupdf.PdfObj) -> Iterator[pymupdf.mupdf.PdfObj]:
-    mu = pymupdf.mupdf
-    waiting = [value]
-    while waiting:
-        node = waiting.pop()
-        if mu.pdf_is_indirect(node):
-            continue
-        if mu.pdf_is_array(node):
-            waiting += items_of(node)
-            continue
-        if not mu.pdf_is_dict(node):
-            continue
-        yield node
-        waiting += values_of(node)
 
 
 def _xmp_texts(stream: pymupdf.mupdf.PdfObj) -> list[str]:
