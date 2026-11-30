@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { renderStrips } from "../api/client";
-import type { Render } from "../api/types";
+import type { Render, SpanInfo } from "../api/types";
 import { aDoc, aFont, aSpan, halfWideGlyphs, SENTENCES } from "../fixtures";
 import { type AmountValue, amountsIn } from "./amounts";
 import { learnDateLanguages } from "./dateNames";
@@ -22,6 +22,13 @@ vi.mock(import("../api/client"), async (original) => ({ ...(await original()), r
 
 beforeAll(() => learnDateLanguages());
 
+function editorEditing(span: SpanInfo, glyphs: Record<string, number>) {
+  const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs })] });
+  const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
+  edit(editor, span.id, null);
+  return editor;
+}
+
 function amountIn(text: string): AmountValue {
   const [amount] = amountsIn(text);
   if (amount === undefined) throw new Error(`no amount: ${text}`);
@@ -33,9 +40,7 @@ describe("a day in the calendar", () => {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const glyphs = halfWideGlyphs("Due 14 March 2026");
     const span = aSpan({ id: "due", text: "Due 14 March 2026", room_pt: 100 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, glyphs);
     const [date] = datesIn(span.text, dateReadingOf([span.text], { readerLanguages: [] }));
     if (date === undefined) throw new Error("no date");
 
@@ -53,9 +58,7 @@ describe("a day in the calendar", () => {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const glyphs = halfWideGlyphs(`${words}0123456789`);
     const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, glyphs);
     typeInto(editor, typed);
     const [date] = datesIn(typed, dateReadingOf([words], { readerLanguages: [] }));
     if (date === undefined) throw new Error("no date");
@@ -67,9 +70,7 @@ describe("a day in the calendar", () => {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const words = "Due 14 March 2026";
     const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(words) })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, halfWideGlyphs(words));
     const typed = "Dué 14 March 2026";
     typeInto(editor, typed);
     const [date] = datesIn(typed, dateReadingOf([words], { readerLanguages: [] }));
@@ -85,9 +86,7 @@ describe("a day in the calendar", () => {
     const words = "Due 14 May 2026";
     const glyphs = halfWideGlyphs(`${words}abcdefghijklmnopqrstuvwxyzJFMASOND0123456789 `);
     const span = aSpan({ id: "due", text: words, room_pt: 12 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, glyphs);
     const [date] = datesIn(words, dateReadingOf([words], { readerLanguages: ["en"] }));
     if (date === undefined) throw new Error("no date");
 
@@ -105,9 +104,7 @@ describe("a day in the calendar", () => {
     const words = "Due 14 May 2026";
     const glyphs = halfWideGlyphs(`${words}abcdefghijklmnopqrstuvwxyzJFMASOND0123456789 `);
     const span = aSpan({ id: "due", text: words, room_pt: 12 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, glyphs);
     const typed = "Due on the 14 May 2026";
     typeInto(editor, typed);
     const [date] = datesIn(typed, dateReadingOf([words], { readerLanguages: ["en"] }));
@@ -122,9 +119,7 @@ describe("a day in the calendar", () => {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const words = "Due 14 March 2026";
     const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(words) })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, halfWideGlyphs(words));
     const [date] = datesIn(words, dateReadingOf([words], { readerLanguages: ["en"] }));
     if (date === undefined) throw new Error("no date");
     const state = editor.store.get();
@@ -152,12 +147,7 @@ describe("the value its editor is open on", () => {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const words = "Due 14 March 2026, total 1.250,00 €";
     const span = aSpan({ id: "due", text: words, room_pt: 400 });
-    const doc = aDoc({
-      spans: [span],
-      fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(`${words}0123456789`) })],
-    });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "due", null);
+    const editor = editorEditing(span, halfWideGlyphs(`${words}0123456789`));
     await vi.waitFor(() => expect(editor.store.get().dates).not.toBeNull());
     const { dates } = editor.store.get();
     const offered = (text: string) =>
@@ -183,9 +173,7 @@ describe("a date chosen twice in one edit", () => {
   async function editing(words: string) {
     vi.mocked(renderStrips).mockReturnValue(new Promise<Render>(() => undefined));
     const span = aSpan({ id: "s", text: words, room_pt: 400 });
-    const doc = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(words) })] });
-    const editor = createEditor(new File(["%PDF-"], "invoice.pdf"), doc, 2);
-    edit(editor, "s", null);
+    const editor = editorEditing(span, halfWideGlyphs(words));
     await vi.waitFor(() => expect(editor.store.get().dates).not.toBeNull());
     const offered = () => {
       const state = editor.store.get();
