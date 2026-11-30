@@ -92,9 +92,9 @@ def _take_in(documents: DocumentStore, folder: Path, max_pages: int) -> None:
             return
         store.replace_original(folder, engine.save)
     if active_content_dropped:
-        store.keep_active_content_dropped(folder)
+        store.keep_dropped(folder, "active-content")
     if plain_xmp_dropped:
-        store.keep_plain_xmp_dropped(folder)
+        store.keep_dropped(folder, "plain-xmp")
 
 
 def analyse(documents: DocumentStore, folder: Path) -> KeptAnalysis:
@@ -203,8 +203,8 @@ def _document_facts(
 ) -> AnalysisFacts:
     return {
         "build": BUILD,
-        "active_content_dropped": store.active_content_dropped(folder),
-        "plain_xmp_dropped": store.plain_xmp_dropped(folder),
+        "active_content_dropped": store.was_dropped(folder, "active-content"),
+        "plain_xmp_dropped": store.was_dropped(folder, "plain-xmp"),
         "signed": signed,
         "pages": [
             {"width": page.width, "height": page.height, "turn_cw": page.turn_cw}

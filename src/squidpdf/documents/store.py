@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import BinaryIO, Protocol
+from typing import BinaryIO, Literal, Protocol
 
 from squidpdf.core import (
     ANALYSIS_TUNING,
@@ -42,8 +42,6 @@ from squidpdf.documents.types import KeptAnalysis
 
 ORIGINAL = "original.pdf"
 _OWNER = "owner"
-_ACTIVE_CONTENT_DROPPED = "active-content-dropped"
-_PLAIN_XMP_DROPPED = "plain-xmp-dropped"
 # Google's copies of fonts, cached beside the documents: no document id looks like it.
 _GOOGLE_FONTS = "fonts"
 _TUNING_DIGEST_SIZE = 8
@@ -55,6 +53,9 @@ _ID_BYTES = 16
 _DOCUMENT_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{22}")
 _TRASH = ".trash-"
 _TRASHED_FOLDER_PATTERN = re.compile(re.escape(_TRASH) + _DOCUMENT_ID_PATTERN.pattern)
+
+# What an upload's rewrite took out, each kept as an empty file the analysis reads.
+type Dropped = Literal["active-content", "plain-xmp"]
 
 
 class DocumentStore(Protocol):
@@ -175,20 +176,12 @@ def replace_original(folder: Path, write: Callable[[str], object]) -> None:
     _replace_whole(folder / ORIGINAL, lambda part: write(str(part)))
 
 
-def keep_active_content_dropped(folder: Path) -> None:
-    _write_whole(folder / _ACTIVE_CONTENT_DROPPED, b"")
+def keep_dropped(folder: Path, dropped: Dropped) -> None:
+    _write_whole(folder / f"{dropped}-dropped", b"")
 
 
-def active_content_dropped(folder: Path) -> bool:
-    return (folder / _ACTIVE_CONTENT_DROPPED).exists()
-
-
-def keep_plain_xmp_dropped(folder: Path) -> None:
-    _write_whole(folder / _PLAIN_XMP_DROPPED, b"")
-
-
-def plain_xmp_dropped(folder: Path) -> bool:
-    return (folder / _PLAIN_XMP_DROPPED).exists()
+def was_dropped(folder: Path, dropped: Dropped) -> bool:
+    return (folder / f"{dropped}-dropped").exists()
 
 
 def _write_whole(path: Path, data: bytes) -> None:
