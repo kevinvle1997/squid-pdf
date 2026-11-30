@@ -56,7 +56,7 @@ export function takesSelection(state: EditorState, selected: Selected): boolean 
   return span !== undefined && fieldReadsAsPage(state, span) && wordsSelected(words, selected) !== null;
 }
 
-export function lineRedactsOf(line: Line, words: CodePoints | null): Redact[] {
+function lineRedactsOf(line: Line, words: CodePoints | null): Redact[] {
   let spanStart = 0;
   return line.spans.flatMap((span): Redact[] => {
     const length = [...span.text].length;
@@ -66,9 +66,7 @@ export function lineRedactsOf(line: Line, words: CodePoints | null): Redact[] {
     if (words === null) return [{ kind: "redact", span_id: span.id }];
     const reached = from < to ? wordsAround(span.text, [from, to]) : null;
     if (reached === null) return [];
-    const all = wordsAround(span.text, [0, length]);
-    const takesAll = all !== null && reached[0] === all[0] && reached[1] === all[1];
-    if (takesAll) return [{ kind: "redact", span_id: span.id }];
+    if (takesAllOf(span.text, reached)) return [{ kind: "redact", span_id: span.id }];
     return [{ kind: "redact", span_id: span.id, range: [reached[0], reached[1]] }];
   });
 }
@@ -76,9 +74,12 @@ export function lineRedactsOf(line: Line, words: CodePoints | null): Redact[] {
 function wordsTaken(state: EditorState, span: SpanInfo, selected: Selected | null): CodePoints | null {
   if (selected === null || !fieldReadsAsPage(state, span)) return null;
   const words = wordsSelected(span.text, selected);
-  const all = wordsAround(span.text, [0, [...span.text].length]);
-  const takesAll = words !== null && all !== null && words[0] === all[0] && words[1] === all[1];
-  return takesAll ? null : words;
+  return words !== null && takesAllOf(span.text, words) ? null : words;
+}
+
+function takesAllOf(text: string, words: CodePoints): boolean {
+  const all = wordsAround(text, [0, [...text].length]);
+  return all !== null && words[0] === all[0] && words[1] === all[1];
 }
 
 export function redact(
