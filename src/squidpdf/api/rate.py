@@ -69,9 +69,7 @@ class Turns:
 
     @asynccontextmanager
     async def turn(self, address: str, *, at_once: int, waiting: int) -> AsyncIterator[None]:
-        line = self.lines.get(address)
-        if line is None:
-            line = self.lines[address] = _Line(asyncio.Semaphore(at_once))
+        line = self.lines.setdefault(address, _Line(asyncio.Semaphore(at_once)))
         line.join(most=at_once + waiting)
         try:
             async with line.turns:
