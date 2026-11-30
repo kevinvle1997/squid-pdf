@@ -32,6 +32,7 @@ from tests.api.conftest import (
     drawn_page,
     edit_counts,
     export_lines,
+    pixels_of,
     refusing_own_copies,
     render,
     span_starting,
@@ -89,10 +90,6 @@ def lacking_a_letter(tmp_path_factory) -> bytes:
 
 def _png(image: dict) -> bytes:
     return base64.b64decode(image["image"])
-
-
-def _pixels(png: bytes) -> bytes:
-    return pymupdf.Pixmap(pymupdf.csRGB, pymupdf.Pixmap(png)).samples
 
 
 def _in_color(pdf: bytes) -> bytes:
@@ -387,7 +384,7 @@ def test_rows_with_no_edits_are_the_page_image_exactly(
     assert_equal(_png(whole_page), page_png, "the whole page, against the page image")
     matrix = pymupdf.Matrix(scale, scale)
     drawn = pymupdf.open(stream=pdf, filetype="pdf")[0].get_pixmap(matrix=matrix, alpha=False)
-    assert_true(_pixels(page_png) == drawn.samples, "the page image is the page drawn")
+    assert_true(pixels_of(page_png) == drawn.samples, "the page image is the page drawn")
     # A case tests its path only if its page takes it: gray in one channel, color in three.
     taken = "gray" if pymupdf.Pixmap(page_png).n == 1 else "color"
     assert_equal(taken, written_in, "the path the fixture's page image took")
@@ -397,7 +394,7 @@ def test_rows_with_no_edits_are_the_page_image_exactly(
     expected = drawn.samples[top * drawn.stride : (top + rows.height) * drawn.stride]
     assert_equal(rows.width, drawn.width, "strip width")
     assert_true(
-        _pixels(strip_png) == expected, f"the strip at y={strip_image['y']} matches its rows"
+        pixels_of(strip_png) == expected, f"the strip at y={strip_image['y']} matches its rows"
     )
 
 
