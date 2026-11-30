@@ -10,6 +10,7 @@ import {
   type Editor,
   type EditorState,
   type FocusTo,
+  type Unredacting,
 } from "./editor";
 import { type FieldHistory, NO_TYPING, recorded, redone, undone } from "./fieldHistory";
 import {
@@ -131,11 +132,12 @@ function typedRunsIn(state: EditorState, { line, typed }: { line: Line; typed: r
   return runs.length === line.spans.length ? runs : null;
 }
 
-function draftLineOf(state: EditorState, typed: readonly string[]): { line: Line; runs: TypedRun[] } | null {
+function draftLineOf(state: EditorState, typed: readonly string[]): { line: Line; runs: TypedRun[]; fit: Fit } | null {
   const draft = spanDraftOf(state);
   const line = draft === null ? undefined : state.layout.lines.get(draft.spanId);
   const runs = line === undefined ? null : typedRunsIn(state, { line, typed });
-  return line === undefined || runs === null ? null : { line, runs };
+  if (line === undefined || runs === null) return null;
+  return { line, runs, fit: lineFitOf(runs, { roomPt: line.roomPt, rules: rulesFor(line, state.doc.fit) }) };
 }
 
 function redrawnVerdictsOf(
@@ -183,14 +185,14 @@ function draftFitOf(state: EditorState): Fit | undefined {
   if (typing === undefined) return undefined;
   const { draft, span, font } = typing;
   const typedLine = draft.runs === null ? null : draftLineOf(state, draft.runs);
-  if (typedLine === null) return fitOf(span, { font, text: draft.text, rules: state.doc.fit });
-  const { line, runs } = typedLine;
-  return lineFitOf(runs, { roomPt: line.roomPt, rules: rulesFor(line, state.doc.fit) });
+  return typedLine?.fit ?? fitOf(span, { font, text: draft.text, rules: state.doc.fit });
 }
 
-function wayIn(state: EditorState): Strategy {
+/** The way out the field's edit keeps: none where it's set as it is. */
+function keptWayIn(state: EditorState): Strategy | undefined {
   const fit = draftFitOf(state);
-  return fit === undefined ? "as-is" : wayDrawn(spanDraftOf(state)?.strategy, fit);
+  const way = fit === undefined ? "as-is" : wayDrawn(spanDraftOf(state)?.strategy, fit);
+  return way === "as-is" ? undefined : way;
 }
 
 export function chooseWayOut(editor: Editor, way: Strategy): void {
@@ -255,13 +257,12 @@ function lineTroublesIn(state: EditorState, typed: readonly string[]): Troubles 
   const draft = spanDraftOf(state);
   const typedLine = draftLineOf(state, typed);
   if (draft === null || typedLine === null) return { sentences: [], kind: "", offers: false, verdict: null };
-  const { line, runs } = typedLine;
+  const { line, runs, fit } = typedLine;
   const { sentences } = state.doc;
   const rules = rulesFor(line, state.doc.fit);
   // Before a change, any run may be redrawn: each says so as the field opens.
   const unedited = { offers: false, verdict: worstOf(line.spans) };
   if (isEmpty(typed.join(""))) return { sentences: [sentences.empty], kind: "empty", ...unedited };
-  const fit = lineFitOf(runs, { roomPt: line.roomPt, rules });
   const way = wayDrawn(draft.strategy, fit);
   const changed = runs.filter(({ span, text }) => text !== span.text);
   const drawings = changed.map(({ span, font, text }) =>
@@ -305,11 +306,7 @@ export function typeInto(editor: Editor, text: string, { caret = null }: { caret
   if (draft.kind === "span") {
     const undoesRedaction = state.reading.spans.get(draft.spanId)?.redacted != null && text !== draft.text;
     if (undoesRedaction) {
-      const { sentences } = state.doc;
-      const unredacting = { spanId: draft.spanId, press: null, typed: { text: asOneLine(text), runs: null, caret } };
-      finish(editor, false, {
-        also: { unredacting, announcement: announcing(sentences.undo_redacted_words ?? sentences.undo_redaction) },
-      });
+      askToUnredact(editor, { spanId: draft.spanId, press: null, typed: { text: asOneLine(text), runs: null, caret } });
       return;
     }
     editor.store.set(typedState({ ...state, draft }, text));
@@ -317,6 +314,13 @@ export function typeInto(editor: Editor, text: string, { caret = null }: { caret
   }
   const line = asOneLine(text);
   editor.store.set({ draft: { ...draft, text: line }, announcement: heardAsTyped({ ...state, draft }, line) });
+}
+
+/** Held until the user says to edit anyway: un-redacting by accident is a leak. */
+function askToUnredact(editor: Editor, unredacting: Unredacting): void {
+  const { sentences } = editor.store.get().doc;
+  const announcement = announcing(sentences.undo_redacted_words ?? sentences.undo_redaction);
+  finish(editor, false, { also: { unredacting, announcement } });
 }
 
 export interface RunsChange {
@@ -336,12 +340,8 @@ export function typeIntoRuns(
   const changes = runs.some((run, index) => run !== draft.runs?.[index]);
   const undoesRedaction = changes && line.spans.some(({ id }) => state.reading.spans.get(id)?.redacted != null);
   if (undoesRedaction) {
-    const { sentences } = state.doc;
     const typed = runs.map(asOneLine);
-    const unredacting = { spanId: draft.spanId, press: null, typed: { text: typed.join(""), runs: typed, caret } };
-    finish(editor, false, {
-      also: { unredacting, announcement: announcing(sentences.undo_redacted_words ?? sentences.undo_redaction) },
-    });
+    askToUnredact(editor, { spanId: draft.spanId, press: null, typed: { text: typed.join(""), runs: typed, caret } });
     return;
   }
   const next = typedRunsState({ ...state, draft }, runs);
@@ -460,9 +460,8 @@ export function lineNoteOf(state: EditorState, typed: readonly string[]): { note
   const draft = spanDraftOf(state);
   const typedLine = draftLineOf(state, typed);
   if (draft === null || typedLine === null) return { note: null, fonts: [] };
-  const { line, runs } = typedLine;
+  const { runs, fit } = typedLine;
   const { layout, doc, mutedFonts } = state;
-  const fit = lineFitOf(runs, { roomPt: line.roomPt, rules: rulesFor(line, doc.fit) });
   const notes = new Map<string, Note>();
   for (const { run, verdict } of redrawnVerdictsOf(state, { runs, fit, asked: draft.strategy })) {
     const shown = shownNameIn(layout.fonts, run.span);
@@ -515,11 +514,7 @@ export function fieldFocused(editor: Editor): void {
 
 export function enter(editor: Editor): void {
   const { draft, doc } = editor.store.get();
-  if (draft?.kind === "newText") {
-    finish(editor, true, { returnFocus: true });
-    return;
-  }
-  if (draft !== null && isEmpty(draft.text)) {
+  if (draft?.kind === "span" && isEmpty(draft.text)) {
     announce(editor, doc.sentences.empty);
     return;
   }
@@ -530,8 +525,7 @@ function keptLineEditOf(state: EditorState, typed: readonly string[]): ReplaceRu
   const draft = spanDraftOf(state);
   const line = draft === null ? undefined : state.layout.lines.get(draft.spanId);
   if (draft === null || line === undefined) return null;
-  const way = wayIn(state);
-  const strategy = way === "as-is" ? undefined : way;
+  const strategy = keptWayIn(state);
   const before = line.spans.map((span) => state.reading.spans.get(span.id));
   const sameWords = line.spans.every((span, index) => typed[index] === textIn(state.reading, span));
   const sameWay = strategy === before.find((reading) => reading?.lineEdit !== undefined)?.strategy;
@@ -551,12 +545,13 @@ export function keptEditOf(state: EditorState): Replace | ReplaceRuns | null {
   if (draft.runs !== null) return keptLineEditOf(state, draft.runs);
   const now = reading.spans.get(draft.spanId);
   const was = now?.text ?? layout.spans.get(draft.spanId)?.text;
-  const way = wayIn(state);
-  const strategy = way === "as-is" ? undefined : way;
+  const strategy = keptWayIn(state);
   const unchanged = draft.text === was && strategy === now?.strategy;
   if (unchanged || isEmpty(draft.text)) return null;
   return { kind: "replace", span_id: draft.spanId, text: draft.text, ...(strategy && { strategy }) };
 }
+
+const NOTHING_TYPED: HistoryAction = { kind: "add", edits: [] };
 
 export function typingEnd(
   state: EditorState,
@@ -564,12 +559,11 @@ export function typingEnd(
   { returnFocus = false, inPlace = false } = {},
 ): { typed: HistoryAction; ended: Partial<EditorState> } {
   const { draft, doc } = state;
-  const nothing: HistoryAction = { kind: "add", edits: [] };
-  if (draft === null) return { typed: nothing, ended: {} };
+  if (draft === null) return { typed: NOTHING_TYPED, ended: {} };
   if (draft.kind === "newText") return newTextTypingEnd(state, draft, { keep, returnFocus, inPlace });
   const ended = { draft: null, ...(returnFocus && { focusTo: sentBack({ spanId: draft.spanId }, inPlace) }) };
   const replace = onlySplit(draft) ? null : keptEditOf(state);
-  if (!keep || replace === null) return { typed: nothing, ended };
+  if (!keep || replace === null) return { typed: NOTHING_TYPED, ended };
   return {
     typed: { kind: "add", edits: [asWired(state.layout, replace)] },
     ended: { ...ended, announcement: announcing(fill(doc.sentences.changed_to, { text: draft.text })) },
@@ -595,7 +589,6 @@ function newTextTypingEnd(
   draft: NewTextDraft,
   { keep, returnFocus, inPlace }: { keep: boolean; returnFocus: boolean; inPlace: boolean },
 ): { typed: HistoryAction; ended: Partial<EditorState> } {
-  const nothing: HistoryAction = { kind: "add", edits: [] };
   const back = {
     draft: null,
     ...(returnFocus && {
@@ -604,7 +597,7 @@ function newTextTypingEnd(
   };
   const edit = insertOf(draft);
   const unchanged = draft.of !== null && sameInsert(draft.of.edit, edit);
-  if (!keep || unchanged || (draft.of === null && isEmpty(draft.text))) return { typed: nothing, ended: back };
+  if (!keep || unchanged || (draft.of === null && isEmpty(draft.text))) return { typed: NOTHING_TYPED, ended: back };
   if (draft.of === null) {
     const added = {
       ...(returnFocus && { focusTo: sentBack({ newTextId: state.history.next }, inPlace) }),
