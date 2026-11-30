@@ -1,21 +1,17 @@
-import { memo, useCallback, useRef, useSyncExternalStore } from "react";
-import { Button, type PressEvent } from "react-aria-components";
+import { memo } from "react";
+import { Button } from "react-aria-components";
 import type { PageInfo, Sentences } from "../../api/types";
 import { classes } from "../../ui/classes";
-import { type Press, pressOf } from "../caret";
-import { isShortcutPress, onEscape, passShortcut } from "../commands";
-import { DOUBLE_TAP_MS } from "../constants";
-import { type FocusSpan, focusMoved } from "../editor";
+import type { FocusSpan } from "../editor";
 import type { Line } from "../lines";
 import { lineLookOf } from "../marks";
 import { redactedRangesOf, type SpanReading } from "../project";
 import { redactedBoxes, redactedSentences } from "../redaction";
 import type { PageFits, PageRedactions } from "../render";
 import { type FontsByObject, fontOf } from "../spanFonts";
-import { edit } from "../typing";
-import { useEditor } from "./context";
 import { baselineOf, boxOf, markBoxOf } from "./geometry";
-import type { Notes, Via } from "./notes";
+import { useMarkButton } from "./markButton";
+import type { Notes } from "./notes";
 import styles from "./SpanMark.module.css";
 
 interface Props {
@@ -33,52 +29,8 @@ interface Props {
 
 export const LineMark = memo(function LineMark(props: Props) {
   const { line, info, readings, fonts, fits, redactions, sentences, focusTo, notes, noteId } = props;
-  const editor = useEditor();
   const look = lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences });
-  const described = useSyncExternalStore(notes.store.subscribe, () => notes.store.get().shown?.markId === line.id);
-  const lastTap = useRef(0);
-  const takeFocus = useCallback(
-    (mark: HTMLButtonElement | null) => {
-      if (focusTo !== null) mark?.focus({ preventScroll: focusTo.inPlace });
-    },
-    [focusTo],
-  );
-
-  const showNote = (anchor: EventTarget, via: Via) => {
-    if (look.note !== null && focusTo === null && anchor instanceof Element) notes.show(line.id, anchor, via);
-  };
-
-  function editAt(event: PressEvent, selects: Press["selects"]) {
-    const shownPx = event.target.getBoundingClientRect().width;
-    notes.hide(line.id);
-    edit(editor, line.id, pressOf(line, { pressX: event.x, shownPx, selects }));
-  }
-
-  function pressed(event: PressEvent) {
-    if (isShortcutPress(event)) return;
-    if (event.pointerType === "keyboard" || event.pointerType === "virtual") {
-      notes.hide(line.id);
-      edit(editor, line.id, null);
-      return;
-    }
-    if (event.pointerType === "mouse") {
-      editAt(event, "caret");
-      return;
-    }
-    if (look.note === null) {
-      editAt(event, "word");
-      return;
-    }
-    const at = performance.now();
-    if (at - lastTap.current < DOUBLE_TAP_MS) {
-      lastTap.current = 0;
-      editAt(event, "word");
-      return;
-    }
-    lastTap.current = at;
-    showNote(event.target, "tap");
-    window.addEventListener("pointerdown", () => notes.hide(line.id), { once: true, capture: true });
-  }
+  const markButton = useMarkButton(line, { hasNote: look.note !== null, focusTo, notes, noteId });
 
   const className = classes(
     styles.span,
@@ -99,23 +51,11 @@ export const LineMark = memo(function LineMark(props: Props) {
   return (
     <>
       <Button
-        ref={takeFocus}
+        {...markButton}
         className={className}
         data-span={line.id}
         data-warned={look.trouble ? "" : undefined}
         style={{ ...boxOf(markBox, info), ...baselineOf(markBox, line.spans[0]?.origin[1] ?? markBox.y1) }}
-        aria-describedby={described ? noteId : undefined}
-        onPress={pressed}
-        onPressStart={passShortcut}
-        onHoverStart={(event) => showNote(event.target, "hover")}
-        // Not at once: the pointer may be on its way to the note, to read it (WCAG 1.4.13, Hoverable).
-        onHoverEnd={() => notes.hideSoon(line.id)}
-        onFocus={(event) => showNote(event.target, "focus")}
-        onBlur={() => {
-          notes.hide(line.id);
-          if (focusTo !== null) focusMoved(editor);
-        }}
-        onKeyDown={onEscape(() => notes.hide(line.id))}
       >
         <span className="vh">{reads}</span>
         {look.redacted && <span className="vh"> (redacted)</span>}
