@@ -200,9 +200,10 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
   const ring = value === undefined ? undefined : ringOf(value);
 
   function ringOf(shown: EditableValue) {
-    const index = runExtents(runs).findIndex(({ start, end }) => start <= shown.start && shown.end <= end);
+    const extents = runExtents(runs);
+    const index = extents.findIndex(({ start, end }) => start <= shown.start && shown.end <= end);
     const drawnAs = lineDrawnAs(line, { texts: runs, fonts, asked, rules })?.[index];
-    const start = runExtents(runs)[index]?.start ?? 0;
+    const start = extents[index]?.start ?? 0;
     if (drawnAs === undefined) return undefined;
     const part = { text: drawnAs.text, start: shown.start - start, end: shown.end - start };
     return fieldPartOf(drawnAs.moved, { ...part, face: faces[index] ?? DEFAULT_FACE, scale: drawnAs.scale });
