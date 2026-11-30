@@ -14,13 +14,13 @@ from squidpdf.core.pdf.lowlevel.fields import (
     each_annotation,
     field_line,
     form_fields,
-    is_widget,
 )
 from squidpdf.core.pdf.lowlevel.objects import (
     HIDDEN_COPY_KEYS,
     PDF_NULL,
     bytes_of,
     each_reached,
+    has_subtype,
     items_of,
     keys_of,
     pdf_of,
@@ -131,8 +131,9 @@ class DocumentHiddenCopies:
                 yield _Entry("screen_reader_text", element, key, "text")
 
     def _annotation_entries(self) -> Iterator[_Entry]:
+        mu = pymupdf.mupdf
         for page, annotation in each_annotation(self.doc):
-            if is_widget(annotation):
+            if has_subtype(annotation, mu.PDF_ENUM_NAME_Widget):
                 yield from _widget_entries(page, annotation)
                 continue
             yield from _comment_entries(page, annotation)
@@ -408,12 +409,6 @@ def _new_option(pdf: pymupdf.mupdf.PdfDocument, option: list[str]) -> pymupdf.mu
     return pair
 
 
-def _is_free_text(annotation: pymupdf.mupdf.PdfObj) -> bool:
-    mu = pymupdf.mupdf
-    subtype = mu.pdf_dict_get(annotation, mu.PDF_ENUM_NAME_Subtype)
-    return bool(mu.pdf_name_eq(subtype, mu.PDF_ENUM_NAME_FreeText))
-
-
 def _annotations_on(pdf_page: pymupdf.mupdf.PdfPage) -> Iterator[pymupdf.mupdf.PdfAnnot]:
     mu = pymupdf.mupdf
     annotation = mu.pdf_first_annot(pdf_page)
@@ -438,7 +433,7 @@ def _widget_entries(page: int, widget: pymupdf.mupdf.PdfObj) -> Iterator[_Entry]
 
 def _comment_entries(page: int, annotation: pymupdf.mupdf.PdfObj) -> Iterator[_Entry]:
     mu = pymupdf.mupdf
-    drawn_from_words = _is_free_text(annotation)
+    drawn_from_words = has_subtype(annotation, mu.PDF_ENUM_NAME_FreeText)
     shown = _Shown(page, mu.pdf_to_num(annotation)) if drawn_from_words else None
     yield _Entry("comments", annotation, _APPEARANCE, "drawing", shown=shown)
     yield _Entry("comments", annotation, _ANNOTATION_WORDS, "text", shown=shown)

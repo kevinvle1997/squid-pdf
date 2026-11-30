@@ -9,15 +9,13 @@ import pymupdf
 from squidpdf.core.pdf.lowlevel.objects import (
     bytes_of,
     each_reached,
+    has_subtype,
     items_of,
     pdf_of,
     text_of,
     values_of,
 )
-from squidpdf.core.pdf.lowlevel.pages import (
-    to_pdf_matrix,
-    unturned,
-)
+from squidpdf.core.pdf.lowlevel.pages import to_pdf_matrix, unturned
 from squidpdf.core.types import Rect
 
 
@@ -45,14 +43,11 @@ class PageRedaction:
     @contextmanager
     def _file_marks_aside(self, page: int) -> Iterator[None]:
         mu = pymupdf.mupdf
-        page_obj = mu.pdf_lookup_page_obj(pdf_of(self.doc), page)
-        listed = mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
+        listed = _listed_annotations(self.doc, page)
         marks = [
             place
             for place, annotation in enumerate(items_of(listed))
-            if mu.pdf_name_eq(
-                mu.pdf_dict_get(annotation, mu.PDF_ENUM_NAME_Subtype), mu.PDF_ENUM_NAME_Redact
-            )
+            if has_subtype(annotation, mu.PDF_ENUM_NAME_Redact)
         ]
         if not marks:
             yield
@@ -65,16 +60,14 @@ class PageRedaction:
         try:
             yield
         finally:
-            listed = mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
-            _put_back(listed, before, mu.PDF_ENUM_NAME_Redact)
+            _put_back(_listed_annotations(self.doc, page), before, mu.PDF_ENUM_NAME_Redact)
             _sync_annotations(self.doc, page)
 
     @contextmanager
     def links_kept(self, page: int) -> Iterator[None]:
         """The same object, so a link keeps all it does, even what PyMuPDF can't describe."""
         mu = pymupdf.mupdf
-        page_obj = mu.pdf_lookup_page_obj(pdf_of(self.doc), page)
-        listed = mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
+        listed = _listed_annotations(self.doc, page)
         if not mu.pdf_is_array(listed):
             yield
             return
@@ -82,23 +75,20 @@ class PageRedaction:
         try:
             yield
         finally:
-            listed = mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
-            _put_back(listed, before, mu.PDF_ENUM_NAME_Link)
+            _put_back(_listed_annotations(self.doc, page), before, mu.PDF_ENUM_NAME_Link)
             _sync_links(self.doc, page)
 
     def drop_links(
         self, page: int, boxes: list[Rect], *, holding: Callable[[str], bool] | None = None
     ) -> None:
         """From Annots: PyMuPDF's links leave out what MuPDF can't follow, as a script."""
-        mu = pymupdf.mupdf
-        page_obj = mu.pdf_lookup_page_obj(pdf_of(self.doc), page)
-        listed = mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
+        listed = _listed_annotations(self.doc, page)
         boxes_shown = [pymupdf.Rect(box.x0, box.y0, box.x1, box.y1) for box in boxes]
         for link in _links_on(self.doc, page):
             over = any(link.area.intersects(box) for box in boxes_shown)
             held = holding is None or any(map(holding, _texts_of_link(link.annotation)))
             if over and held:
-                mu.pdf_array_delete(listed, link.place)
+                pymupdf.mupdf.pdf_array_delete(listed, link.place)
         _sync_links(self.doc, page)
 
     def link_boxes(self, page: int) -> list[Rect]:
@@ -115,13 +105,11 @@ class _Link:
 
 def _links_on(doc: pymupdf.Document, page: int) -> Iterator[_Link]:
     mu = pymupdf.mupdf
-    page_obj = mu.pdf_lookup_page_obj(pdf_of(doc), page)
-    listed = mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
+    listed = _listed_annotations(doc, page)
     to_page = ~to_pdf_matrix(doc, page)
     for place in reversed(range(mu.pdf_array_len(listed))):
         annotation = mu.pdf_array_get(listed, place)
-        subtype = mu.pdf_dict_get(annotation, mu.PDF_ENUM_NAME_Subtype)
-        if not mu.pdf_name_eq(subtype, mu.PDF_ENUM_NAME_Link):
+        if not has_subtype(annotation, mu.PDF_ENUM_NAME_Link):
             continue
         rect = mu.pdf_to_rect(mu.pdf_dict_get(annotation, mu.PDF_ENUM_NAME_Rect))
         yield _Link(
@@ -149,6 +137,12 @@ def _text_held(item: pymupdf.mupdf.PdfObj) -> str:
     return bytes_of(item).decode("latin-1")
 
 
+def _listed_annotations(doc: pymupdf.Document, page: int) -> pymupdf.mupdf.PdfObj:
+    mu = pymupdf.mupdf
+    page_obj = mu.pdf_lookup_page_obj(pdf_of(doc), page)
+    return mu.pdf_dict_get(page_obj, mu.PDF_ENUM_NAME_Annots)
+
+
 def _put_back(
     listed: pymupdf.mupdf.PdfObj, before: pymupdf.mupdf.PdfObj, kind: pymupdf.mupdf.PdfObj
 ) -> None:
@@ -159,8 +153,7 @@ def _put_back(
         if mu.pdf_array_find(listed, annotation) >= 0:
             place += 1
             continue
-        subtype = mu.pdf_dict_get(annotation, mu.PDF_ENUM_NAME_Subtype)
-        if not mu.pdf_name_eq(subtype, kind):
+        if not has_subtype(annotation, kind):
             continue
         mu.pdf_array_insert(listed, annotation, place)
         place += 1

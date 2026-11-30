@@ -35,6 +35,11 @@ def values_of(dictionary: pymupdf.mupdf.PdfObj) -> list[pymupdf.mupdf.PdfObj]:
     ]
 
 
+def has_subtype(dictionary: pymupdf.mupdf.PdfObj, subtype: pymupdf.mupdf.PdfObj) -> bool:
+    mu = pymupdf.mupdf
+    return bool(mu.pdf_name_eq(mu.pdf_dict_get(dictionary, mu.PDF_ENUM_NAME_Subtype), subtype))
+
+
 def resources_of(holder: pymupdf.mupdf.PdfObj) -> pymupdf.mupdf.PdfObj:
     mu = pymupdf.mupdf
     return mu.pdf_dict_get(holder, mu.PDF_ENUM_NAME_Resources)
