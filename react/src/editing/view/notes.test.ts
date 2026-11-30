@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { NOTE_CLOSE_DELAY_MS } from "../constants";
-import { createNotes, isShowing } from "./notes";
+import { createNotes, isShowing, type Notes } from "./notes";
 
 const markA = { isConnected: true } as Element;
 const markB = { isConnected: true } as Element;
 
+let notes: Notes;
+
 beforeEach(() => {
   vi.useFakeTimers();
+  notes = createNotes(250);
 });
 
 afterEach(() => {
@@ -15,7 +18,6 @@ afterEach(() => {
 
 describe("a page's note", () => {
   test("a hover shows it after the delay; leaving first, never", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "hover");
     expect(notes.store.get().shown).toBeNull();
     vi.advanceTimersByTime(250);
@@ -29,7 +31,6 @@ describe("a page's note", () => {
   });
 
   test("focus and a tap show it at once; one mark's leaving doesn't close another's", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "focus");
     expect(notes.store.get().shown?.markId).toBe("a");
     notes.hide("b");
@@ -39,7 +40,6 @@ describe("a page's note", () => {
   });
 
   test("a click's focus doesn't take over the note its hover showed", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "hover");
     vi.advanceTimersByTime(250);
     notes.show("a", markA, "focus");
@@ -47,7 +47,6 @@ describe("a page's note", () => {
   });
 
   test("going from note to note, the next shows at once, and the last stays while it closes", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "focus");
     notes.hide("a");
     expect(notes.store.get()).toEqual({ shown: null, last: { markId: "a", anchor: markA, via: "focus" } });
@@ -56,7 +55,6 @@ describe("a page's note", () => {
   });
 
   test("leaving its mark, it closes after the delay, unless the pointer comes onto it; leaving that closes it too", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "hover");
     vi.advanceTimersByTime(250);
     notes.hideSoon("a");
@@ -72,7 +70,6 @@ describe("a page's note", () => {
   });
 
   test("a note closing as the pointer left doesn't close the one shown after it", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "hover");
     vi.advanceTimersByTime(250);
     notes.hideSoon("a");
@@ -84,7 +81,6 @@ describe("a page's note", () => {
   });
 
   test("one focus holds comes back once another mark's a hover showed closes", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "focus");
     notes.show("b", markB, "hover");
     expect(notes.store.get().shown?.markId).toBe("b");
@@ -94,7 +90,6 @@ describe("a page's note", () => {
   });
 
   test("one focus holds whose mark is gone isn't shown again once another mark's closes: it's let go", () => {
-    const notes = createNotes(250);
     const gone = { isConnected: false } as Element;
     notes.show("a", gone, "focus");
     notes.show("b", markB, "hover");
@@ -108,7 +103,6 @@ describe("a page's note", () => {
   });
 
   test("one focus showed stays as the pointer leaves, as focus's, a hover over it or not, until it's closed", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "focus");
     notes.hideSoon("a");
     vi.advanceTimersByTime(NOTE_CLOSE_DELAY_MS);
@@ -127,7 +121,6 @@ describe("a page's note", () => {
   });
 
   test("focus coming to a mark whose note a hover showed holds it as the pointer leaves", () => {
-    const notes = createNotes(250);
     notes.show("a", markA, "hover");
     vi.advanceTimersByTime(250);
     notes.show("a", markA, "focus");

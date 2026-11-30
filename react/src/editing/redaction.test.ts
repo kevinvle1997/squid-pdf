@@ -40,6 +40,11 @@ beforeEach(() => {
   editor = createEditor(new File(["%PDF-"], "contract.pdf"), DOC, 2);
 });
 
+function redactCardWords(selected: [number, number]) {
+  edit(editor, "card", null);
+  redact(editor, null, { selected });
+}
+
 const pressed = (keys: Partial<KeyboardEvent>, typing = false, selecting = false) =>
   commandFor({ key: "", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...keys }, typing, {
     selecting,
@@ -152,8 +157,7 @@ describe("redacting some words of a span", () => {
   });
 
   test("with every word selected, or over words typed, the whole span is redacted", () => {
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [0, 19] });
+    redactCardWords([0, 19]);
     expect(editor.store.get().reading.edits).toEqual([aRedact("card")]);
     undo(editor);
     edit(editor, "card", null);
@@ -167,10 +171,8 @@ describe("redacting some words of a span", () => {
     Reflect.deleteProperty(stale.sentences, "undo_redacted_words");
     Reflect.deleteProperty(stale.sentences, "already_redacted");
     editor = createEditor(new File(["%PDF-"], "contract.pdf"), stale, 2);
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [5, 9] });
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [6, 7] });
+    redactCardWords([5, 9]);
+    redactCardWords([6, 7]);
     expect(editor.store.get().announcement.text).toBe(fill(PSEUDO_SENTENCES.redacted, { text: "4421" }));
     expect(editor.store.get().reading.edits).toEqual([aRedact("card", { range: [5, 9] })]);
     edit(editor, "card", null);
@@ -180,12 +182,9 @@ describe("redacting some words of a span", () => {
   });
 
   test("more words are a redaction of their own; words redacted already add none, and are said to be", () => {
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [5, 9] });
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [15, 19] });
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [6, 7] });
+    redactCardWords([5, 9]);
+    redactCardWords([15, 19]);
+    redactCardWords([6, 7]);
     const { reading, announcement } = editor.store.get();
     expect(announcement.text).toBe(fill(PSEUDO_SENTENCES.already_redacted, { text: "4421" }));
     expect(reading.edits).toEqual([aRedact("card", { range: [5, 9] }), aRedact("card", { range: [15, 19] })]);
@@ -196,8 +195,7 @@ describe("redacting some words of a span", () => {
   });
 
   test("undo and redo of a redaction say the words put back or taken out, not the line", () => {
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [5, 9] });
+    redactCardWords([5, 9]);
     undo(editor);
     expect(editor.store.get().announcement.text).toBe("PUT BACK “4421”.");
     redo(editor);
@@ -226,8 +224,7 @@ describe("editing a redacted span", () => {
   });
 
   test("a span with some words redacted opens to select more; typing asks first, the field shut, the words not typed", () => {
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [5, 9] });
+    redactCardWords([5, 9]);
     edit(editor, "card", null);
     expect(editor.store.get().draft).toMatchObject({ spanId: "card", text: "Card 4421 then 9918" });
 
@@ -245,8 +242,7 @@ describe("editing a redacted span", () => {
   });
 
   test("Edit anyway, asked by typing, takes the redaction out and types what was typed, the caret where it was", () => {
-    edit(editor, "card", null);
-    redact(editor, null, { selected: [5, 9] });
+    redactCardWords([5, 9]);
     edit(editor, "card", null);
     typeInto(editor, "Card 4421 then 9918!", { caret: 20 });
 
