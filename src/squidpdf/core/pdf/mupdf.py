@@ -26,6 +26,8 @@ from squidpdf.core.pdf.lowlevel import (
     PDF_NULL,
     PDF_REFERENCE,
     PdfFile,
+    RedrawPlace,
+    mark_name,
     object_number,
     pdf_file,
 )
@@ -85,6 +87,8 @@ _KINDS: dict[str, FontKind] = {
     "Type3": "type3",
 }
 _IN_PLACE = 0
+# A redraw starts at its line's origin, which can sit a hair outside the box it erased.
+_PLACE_SLACK_PT = 1.0
 _UNNAMED_TYPE3 = "Type3 ({font_object} 0 R)"
 _UNNAMED_TYPE3_IN_PLACE = "Type3 (no name)"
 _FILE_TYPES: dict[str, FontFileType] = {
@@ -402,6 +406,9 @@ class _MuPDFDriver:
 
     def erase_text(self, page: int, boxes: list[Rect]) -> list[str]:
         """A thin strip above the baselines first: a letter's box can reach the lines around."""
+        changed = self._changed_page(page)
+        named = dict(zip(changed.mark_names(len(boxes)), boxes, strict=True))
+        changed.keep_places(self.file.redraw_places.mark(page, named))
         letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS)
         with self.file.redaction.links_kept(page):
             self.file.redaction.redact(
@@ -465,7 +472,7 @@ class _MuPDFDriver:
         placed = _written_placing(start, scale_x=scale_x, turn_ccw=turn_ccw)
         spaced = _written_spacing(letter_spacing)
         stream = f"q{paint} BT {_written_numbers(color)} rg {placed} Tm{spaced} {shown} ET Q"
-        self._add_content(page, stream.encode())
+        self._add_content(page, stream.encode(), at=origin)
 
     def _codes_paint_at(self, page: int, opacity: float) -> str:
         if opacity >= SOLID:
@@ -522,7 +529,7 @@ class _MuPDFDriver:
             start = (x + corner.x, paper_top - y - corner.y)
             glyphs = self._glyph_codes(font_objects[run.resource], run.text)
             stream += _written_run(start, glyphs=glyphs, resource=run.resource, style=style)
-        self._add_content(page, stream.encode())
+        self._add_content(page, stream.encode(), at=written[0].origin)
 
     def _paint_at(self, page: int, opacity: float) -> str:
         if opacity >= SOLID:
@@ -571,6 +578,10 @@ class _MuPDFDriver:
 
     def save(self, path: str) -> None:
         self._fill_in_missing_id()
+        for page in range(len(self.doc)):
+            changed = self.changed.pages.get(self.doc[page].xref)
+            if changed is not None and changed.places:
+                self.file.redraw_places.unmark(page)
         # Object streams compress the plain objects too: a face's width list is most of it.
         self.doc.save(
             path,
@@ -626,8 +637,15 @@ class _MuPDFDriver:
         catalog = self.doc.pdf_catalog()
         self.doc.xref_set_key(xref=catalog, key=_TAGS_KEY, value=PDF_NULL)
 
-    def _add_content(self, page: int, stream: bytes) -> None:
-        self._changed_page(page).wrap(self.doc[page])
+    def _add_content(
+        self, page: int, stream: bytes, *, at: tuple[float, float] | None = None
+    ) -> None:
+        """Where the words it redraws were read, else at the page's end."""
+        changed = self._changed_page(page)
+        place = None if at is None else changed.place_for(at)
+        if place is not None and self.file.redraw_places.put(page, place, stream):
+            return
+        changed.wrap(self.doc[page])
         self.file.additions.add_drawing(page, stream)
 
 
@@ -656,9 +674,30 @@ def _font_name(read_as: str, by_name: PageTextFonts) -> str:
 class _ChangedPage:
     named: dict[str, int] = field(default_factory=dict)
     balanced: bool = False
+    places: list[RedrawPlace] = field(default_factory=list)
+    marks_named: int = 0
 
     def keep_named(self, resource: str, font_object: int) -> None:
         self.named[resource] = font_object
+
+    def mark_names(self, count: int) -> list[str]:
+        # Never a name again: an earlier erase's marks may still be on the page.
+        names = [mark_name(self.marks_named + index) for index in range(count)]
+        self.marks_named += count
+        return names
+
+    def keep_places(self, places: list[RedrawPlace]) -> None:
+        self.places.extend(places)
+
+    def place_for(self, at: tuple[float, float]) -> RedrawPlace | None:
+        x, y = at
+        # The latest erase first: its box is the one a redraw that follows it is for.
+        for place in reversed(self.places):
+            box = place.box
+            near = box.x0 - _PLACE_SLACK_PT <= x <= box.x1 + _PLACE_SLACK_PT
+            if near and box.y0 - _PLACE_SLACK_PT <= y <= box.y1 + _PLACE_SLACK_PT:
+                return place
+        return None
 
     def wrap(self, pdf_page: pymupdf.Page) -> None:
         # Checked once, as that reads the whole page; nothing the driver does unbalances it.

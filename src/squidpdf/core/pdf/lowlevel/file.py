@@ -13,6 +13,7 @@ from squidpdf.core.pdf.lowlevel.page_glyphs import PageGlyphs
 from squidpdf.core.pdf.lowlevel.page_hidden_copies import PageHiddenCopies
 from squidpdf.core.pdf.lowlevel.protection import Protection
 from squidpdf.core.pdf.lowlevel.redaction import PageRedaction
+from squidpdf.core.pdf.lowlevel.redraw_places import RedrawPlaces
 from squidpdf.core.pdf.lowlevel.signatures import Signatures
 
 
@@ -21,6 +22,7 @@ class PdfFile:
     fonts: FontRecords
     glyphs: PageGlyphs
     redaction: PageRedaction
+    redraw_places: RedrawPlaces
     additions: PageAdditions
     page_hidden_copies: PageHiddenCopies
     document_hidden_copies: DocumentHiddenCopies
@@ -35,6 +37,7 @@ def pdf_file(doc: pymupdf.Document) -> PdfFile:
         FontRecords(doc),
         glyphs=PageGlyphs(doc),
         redaction=PageRedaction(doc),
+        redraw_places=RedrawPlaces(doc),
         additions=PageAdditions(doc),
         page_hidden_copies=PageHiddenCopies(doc),
         document_hidden_copies=DocumentHiddenCopies(doc),
