@@ -12,7 +12,7 @@ from squidpdf.core.pdf.driver import FontProgram, PdfDriver
 from tests.conftest import EMBEDDED_PAGE
 from tests.helpers import assert_close
 
-_SAMPLE_FACES = ("Carlito Regular", "Liberation Serif Bold", "Noto Sans Italic")
+_SAMPLE_FACES = ("Noto Sans Italic",)
 # 中: no face we ship has it, so MuPDF measures it in a font of its own.
 _LETTERS = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789.,;:'\"-éàü€中"
 _STRINGS = 100

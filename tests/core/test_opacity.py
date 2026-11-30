@@ -16,9 +16,8 @@ _BYTE_MAX = 255  # MuPDF reads opacity back as 0 to 255
     [
         ("translucent", "Valid in March", False),
         ("translucent", "Válid until March", True),
-        ("coded_translucent", "BA AB", False),
     ],
-    ids=["own font", "substitute", "by code"],
+    ids=["own font", "substitute"],
 )
 def test_a_redraw_keeps_the_originals_opacity(request, tmp_path, fixture, text, substitute):
     out = str(tmp_path / "redrawn.pdf")

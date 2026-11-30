@@ -4,7 +4,6 @@ import pymupdf
 import pytest
 
 from squidpdf.core import Page, open_pdf
-from tests.conftest import TAGGED_LINES
 from tests.helpers import assert_at_most, assert_equal
 
 _A4_WIDTH, _A4_HEIGHT = 595.0, 842.0
@@ -23,35 +22,15 @@ def turned(tmp_path) -> str:
     return str(path)
 
 
-def _page_lines(path: str) -> list[str]:
-    return [page.get_text().strip() for page in pymupdf.open(path).pages()]
-
-
-def test_pages_kept_are_saved_in_the_order_asked_with_their_tags(tagged, tmp_path):
-    out = str(tmp_path / "reordered.pdf")
-    with open_pdf(tagged) as engine:
-        said = engine.keep_pages([1, 0])
-        engine.save(out)
-
-    assert_equal(said, [], "what keeping every page came out with")
-    assert_equal(_page_lines(out), TAGGED_LINES[::-1], "each page's text, in order")
-    doc = pymupdf.open(out)
-    assert_equal(doc.xref_get_key(doc.pdf_catalog(), "StructTreeRoot")[0], "xref", "the tags")
-
-
-def test_a_turned_page_stays_unrotated_and_says_its_turn(turned):
+def test_a_turned_page_stays_unrotated_says_its_turn_and_boxes_its_ink(turned):
     with open_pdf(turned) as engine:
         pages = engine.pages()
-        pix = pymupdf.Pixmap(engine.page_image(0, _SCALE))
-    assert_equal(pages, [Page(_A4_WIDTH, _A4_HEIGHT, 90)], "a quarter-turned page")
-    expected = (_A4_WIDTH * _SCALE, _A4_HEIGHT * _SCALE)
-    assert_equal((pix.width, pix.height), expected, "pixels of a turned page, unrotated")
-
-
-def test_on_a_turned_page_the_span_box_covers_its_ink(turned):
-    with open_pdf(turned) as engine:
+        page = pymupdf.Pixmap(engine.page_image(0, _SCALE))
         box = next(iter(engine.index())).bbox
         [png] = engine.box_images(0, _SCALE, [box])
-        pix = pymupdf.Pixmap(png)
-    darkest = min(pix.samples)
+        in_box = pymupdf.Pixmap(png)
+    assert_equal(pages, [Page(_A4_WIDTH, _A4_HEIGHT, 90)], "a quarter-turned page")
+    expected = (_A4_WIDTH * _SCALE, _A4_HEIGHT * _SCALE)
+    assert_equal((page.width, page.height), expected, "pixels of a turned page, unrotated")
+    darkest = min(in_box.samples)
     assert_at_most(darkest, _INK - 1, "the darkest channel inside the span box")

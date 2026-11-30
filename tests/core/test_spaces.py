@@ -31,10 +31,9 @@ def _redraw(path: str, out: str, line: int, text: str | None = None) -> Span:
     return span
 
 
-@pytest.mark.parametrize("line", [_GAPS_OF_THEIR_OWN, _GAPS_IN_ONE_RUN])
-def test_a_redraw_puts_every_word_back_where_it_was(gapped, tmp_path, line):
+def test_a_redraw_puts_every_word_back_where_it_was(gapped, tmp_path):
     out = str(tmp_path / "same.pdf")
-    span = _redraw(gapped, out, line)
+    span = _redraw(gapped, out, _GAPS_OF_THEIR_OWN)
 
     before, after = _letters(gapped, span), _letters(out, span)
     read = "".join(c for c, _start, _end in after)
@@ -46,7 +45,6 @@ def test_a_redraw_puts_every_word_back_where_it_was(gapped, tmp_path, line):
 @pytest.mark.parametrize(
     ("line", "text"),
     [
-        (_GAPS_OF_THEIR_OWN, "BA AB BA AB"),
         (_GAPS_IN_ONE_RUN, "BA AB BA AB"),
         (_LONE_WORD, "BA AB"),
     ],

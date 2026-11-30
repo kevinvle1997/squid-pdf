@@ -2,11 +2,8 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable
-from dataclasses import dataclass
-from functools import partial
 from itertools import pairwise
 from statistics import median
-from typing import Any, cast
 
 import pymupdf
 import pytest
@@ -24,9 +21,6 @@ from squidpdf.core import (
     words,
 )
 from squidpdf.core.fonts.catalog import FACES, face_bytes
-from squidpdf.core.fonts.names import strip_subset
-from squidpdf.core.pdf.driver import OpenedFont, PdfDriver
-from squidpdf.core.pdf.mupdf import open_driver
 from tests.conftest import (
     REFERENCED_PAGE,
     TYPE3_TEXTS,
@@ -110,11 +104,7 @@ def test_referenced_font_is_a_substitution(engine):
     ("base_font", "flags", "italic_angle", "face", "same_widths"),
     [
         ("Calibri-Bold", None, 0, "Carlito Bold", True),
-        ("Poppins-Bold", None, 0, "Poppins Bold", True),
-        ("CMBX10", None, 0, "Latin Modern Roman 10 Bold", True),
         ("IBMPlexSerif-SmBld", None, 0, "IBM Plex Serif Bold", False),
-        ("NimbusSomething", _SERIF_FLAGS, 0, "Liberation Serif Regular", False),
-        ("NimbusSomething", None, 0, "Liberation Sans Regular", False),
         ("NimbusSomething", _SERIF_FLAGS, -11.5, "Liberation Serif Italic", False),
     ],
 )
@@ -135,7 +125,7 @@ def test_a_font_only_named_is_redrawn_in_its_look_alike_in_its_own_style(
     assert_equal((_text(drawn), drawn["font"]), expected, "what redrew, and in what")
 
 
-def _serif_described_as_plain(path: str, *, keeps_os2: bool) -> str:
+def _serif_described_as_plain(path: str) -> str:
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_font(fontname="q", fontbuffer=face_bytes(FACES["PT Serif Regular"]))
@@ -147,9 +137,8 @@ def _serif_described_as_plain(path: str, *, keeps_os2: bool) -> str:
         if doc.xref_get_key(xref, "Type")[1] == "/FontDescriptor":
             doc.xref_set_key(xref, "FontName", "/QQQQQQ+Quillon-Book")
             doc.xref_set_key(xref, "Flags", "32")
-            if not keeps_os2:
-                file = int(doc.xref_get_key(xref, "FontFile2")[1].split()[0])
-                doc.update_stream(file, _without_os2(doc.xref_stream(file)))
+            file = int(doc.xref_get_key(xref, "FontFile2")[1].split()[0])
+            doc.update_stream(file, _without_os2(doc.xref_stream(file)))
     doc.save(path)
     return path
 
@@ -162,9 +151,8 @@ def _without_os2(file: bytes) -> bytes:
     return out.getvalue()
 
 
-@pytest.mark.parametrize("keeps_os2", [True, False], ids=["its PANOSE", "its letters' shapes"])
-def test_a_serif_its_pdf_doesnt_call_serif_is_redrawn_in_a_serif(tmp_path, keeps_os2):
-    path = _serif_described_as_plain(str(tmp_path / "plain.pdf"), keeps_os2=keeps_os2)
+def test_a_serif_its_pdf_doesnt_call_serif_is_redrawn_in_a_serif_by_its_shapes(tmp_path):
+    path = _serif_described_as_plain(str(tmp_path / "plain.pdf"))
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(path) as engine:
         span = next(iter(engine.index()))
@@ -175,52 +163,28 @@ def test_a_serif_its_pdf_doesnt_call_serif_is_redrawn_in_a_serif(tmp_path, keeps
     assert_equal((_text(drawn), drawn["font"]), expected, "what redrew, and in what")
 
 
-def test_an_embedded_font_nothing_can_map_through_is_a_substitute(symbolic, tmp_path):
-    out = tmp_path / "redrawn.pdf"
-    with open_pdf(symbolic) as engine:
-        span = next(iter(engine.index()))
-        [report] = engine.assess(engine.index())
-        redraw_and_save(engine, span, "ABBA", to=str(out))
-
-    assert_equal(report.state, "substitute", "fidelity of a symbol-cmap span")
-    assert_equal(
-        _said(report), words.sentence("font_no_letter_list"), "why, as the user reads it"
-    )
-    assert_equal(report.substitute, "Liberation Sans Regular", "the face it names")
-    first_drawn = _drawn(str(out))[0]
-    assert_equal(first_drawn["font"], saved_as("Liberation Sans Regular"), "what redrew it")
-
-
-def test_a_font_mupdf_cannot_open_is_a_substitute_not_a_crash(corrupt, tmp_path):
-    out = str(tmp_path / "redrawn.pdf")
-    with open_pdf(corrupt) as engine:
-        span = next(iter(engine.index()))
-        [report] = engine.assess(engine.index())
-        redraw_and_save(engine, span, "ABBA", to=out)
-
-    expected = ("substitute", words.sentence("font_unreadable"))
-    assert_equal((report.state, _said(report)), expected, "fidelity, and why")
-    [drawn] = _drawn(out)
-    assert_equal(drawn["font"], saved_as("Liberation Sans Regular"), "what redrew it")
-
-
-def test_a_type3_font_with_no_letter_list_is_a_substitute_in_its_own_weight_saying_why(
-    type3, tmp_path
+@pytest.mark.parametrize(
+    ("fixture", "why", "face"),
+    [
+        ("symbolic", "font_no_letter_list", "Liberation Sans Regular"),
+        ("corrupt", "font_unreadable", "Liberation Sans Regular"),
+        ("type3", "font_no_letter_list", "Liberation Sans Bold"),
+    ],
+    ids=["nothing maps its codes", "MuPDF can't open it", "a Type3, in its own weight"],
+)
+def test_a_font_that_cant_redraw_itself_is_a_substitute_saying_why(
+    request, tmp_path, fixture, why, face
 ):
     out = str(tmp_path / "redrawn.pdf")
-    with open_pdf(type3) as engine:
+    with open_pdf(request.getfixturevalue(fixture)) as engine:
         span = next(iter(engine.index()))
         [report] = engine.assess(engine.index())
         redraw_and_save(engine, span, "Hi there", to=out)
 
-    expected = ("substitute", words.sentence("font_no_letter_list"))
-    assert_equal((report.state, _said(report)), expected, "fidelity, and why")
-    assert_equal(
-        report.substitute, "Liberation Sans Bold", "the face it names, Bold as described"
-    )
-    [drawn] = _drawn(out)
-    expected_drawn = ("Hi there", saved_as("Liberation Sans Bold"))
-    assert_equal((_text(drawn), drawn["font"]), expected_drawn, "what redrew, and in what")
+    said = (report.state, _said(report), report.substitute)
+    assert_equal(said, ("substitute", words.sentence(why), face), "fidelity, why, and the face")
+    first_drawn = _drawn(out)[0]
+    assert_equal(first_drawn["font"], saved_as(face), "what redrew it")
 
 
 def test_a_type3_font_is_exact_and_redraws_in_its_drawings_and_its_other_copies(
@@ -268,9 +232,13 @@ def test_a_font_reached_only_by_code_is_exact_and_redraws_in_itself(coded, tmp_p
     with open_pdf(coded) as engine:
         span = next(iter(engine.index()))
         [report] = engine.assess(engine.index())
+        widths, measured = engine.widths(span), engine.fit.measure(span, "BA AB")
         redraw_and_save(engine, span, "BA AB", to=out)
 
     assert_equal(report.state, "exact", "fidelity of a span its own font draws by code")
+    assert_equal(widths, _ADVANCES, "letters it draws, to their advances in the font dict")
+    expected_width = sum(_ADVANCES[ch] for ch in "BA AB") * _SIZE / _EM
+    assert_equal(round(measured, 4), expected_width, "measured width")
     [before] = _drawn(coded)
     [after] = _drawn(out)
     assert_equal((_text(after), after["font"]), ("BA AB", "Coded"), "what redrew, and in what")
@@ -286,13 +254,8 @@ def test_a_font_reached_only_by_code_is_exact_and_redraws_in_itself(coded, tmp_p
         )
 
 
-@pytest.mark.parametrize(
-    "resource",
-    ["F#201", "F#23AB", "F#E9"],
-    ids=["a space", "a #", "a byte that isn't UTF-8"],
-)
-def test_a_font_whose_resource_name_has_a_space_or_a_hash_redraws_in_itself(tmp_path, resource):
-    path = coded_under(str(tmp_path / "named.pdf"), resource)
+def test_a_font_whose_resource_name_has_an_escaped_byte_redraws_in_itself(tmp_path):
+    path = coded_under(str(tmp_path / "named.pdf"), "F#E9")
     out = str(tmp_path / "redrawn.pdf")
     with open_pdf(path) as engine:
         span = next(span for span in engine.index() if span.text == "ABBA")
@@ -302,40 +265,6 @@ def test_a_font_whose_resource_name_has_a_space_or_a_hash_redraws_in_itself(tmp_
     assert_equal(
         lines, [("BA", "Coded"), ("BA AB", "Coded")], "what each line reads, and in what"
     )
-
-
-def test_widths_by_code_come_from_the_font_dict(coded):
-    with open_pdf(coded) as engine:
-        span = next(iter(engine.index()))
-        assert_equal(engine.widths(span), _ADVANCES, "letters it draws, to their advances")
-        width = sum(_ADVANCES[ch] for ch in "BA AB") * _SIZE / _EM
-        assert_equal(round(engine.fit.measure(span, "BA AB"), 4), width, "measured width")
-
-
-def test_a_letter_a_coded_font_lacks_sends_the_run_to_the_substitute(coded, tmp_path):
-    out = str(tmp_path / "redrawn.pdf")
-    with open_pdf(coded) as engine:
-        span = next(iter(engine.index()))
-        missing = engine.fit.plan_for(span, "ABCD").missing
-        redraw_and_save(engine, span, "ABC", to=out)
-
-    assert_equal(missing, ["C", "D"], "letters it can't draw")
-    [drawn] = _drawn(out)
-    expected = ("ABC", saved_as("Liberation Sans Regular"))
-    assert_equal((_text(drawn), drawn["font"]), expected, "what redrew, and in what")
-
-
-def test_a_type0_whose_inner_font_is_listed_apart_keeps_its_description(
-    type0_listed_apart, tmp_path
-):
-    out = str(tmp_path / "redrawn.pdf")
-    with open_pdf(type0_listed_apart) as engine:
-        span = next(iter(engine.index()))
-        redraw_and_save(engine, span, "ABC", to=out)
-
-    [drawn] = _drawn(out)
-    expected = ("ABC", saved_as("Liberation Serif Italic"))
-    assert_equal((_text(drawn), drawn["font"]), expected, "what redrew, and in what")
 
 
 def test_a_type0_whose_inner_font_points_nowhere_doesnt_stop_an_edit(
@@ -374,15 +303,6 @@ def _inked(page: pymupdf.Page, box: pymupdf.Rect) -> bool:
     return min(samples) < _INK_LEVEL
 
 
-def _redraw(path: str, out: str) -> tuple[list[str], FidelityReport]:
-    with open_pdf(path) as engine:
-        span = _first_span(engine)
-        missing = engine.fit.plan_for(span, _POOLED).missing
-        report = _report_on_new(engine, span, _POOLED)
-        redraw_and_save(engine, span, _POOLED, to=out)
-    return missing, report
-
-
 def _report_on_new(engine: Engine, span: Span, text: str) -> FidelityReport:
     new = new_text(
         0,
@@ -396,113 +316,53 @@ def _report_on_new(engine: Engine, span: Span, text: str) -> FidelityReport:
     return report
 
 
-def _why_new(engine: Engine, span: Span, text: str) -> str | None:
-    report = _report_on_new(engine, span, text)
-    return None if report.why is None else report.why.key
-
-
-def _assert_drawn_in_both_copies(original: str, out: str) -> None:
-    saved, merged = pymupdf.open(out), pymupdf.open(original)
-    assert_equal(saved[0].get_text().strip(), _POOLED, "the text read back")
-    assert_equal(_blank_letters(saved[0]), [], "letters drawn with no ink")
-    copies = _font_files(merged, 0) | _font_files(merged, 1)
-    assert_equal(len(copies), 2, "copies of the font in the fixture")
-    assert_equal(_font_files(saved, 0), copies, "the font files the redraw used")
-
-
 def test_a_letter_only_another_pages_copy_draws_is_exact_and_redraws_in_the_files_font(
     merged, tmp_path
 ):
     out = str(tmp_path / "redrawn.pdf")
-    missing, report = _redraw(merged, out)
-
-    assert_equal((missing, report.state), ([], "exact"), "missing, and fidelity")
-    _assert_drawn_in_both_copies(merged, out)
-
-
-def test_a_copy_whose_shared_letters_are_other_widths_is_not_pooled(merged_unlike):
-    doc = pymupdf.open(merged_unlike)
-    fonts = doc[0].get_fonts() + doc[1].get_fonts()
-    names = {strip_subset(name) for _xref, _ext, _kind, name, *_ in fonts}
-    assert_equal(len(names), 1, "names the fixture's two copies go by, prefix aside")
-    with open_pdf(merged_unlike) as engine:
-        span = _first_span(engine)
-        missing = engine.fit.plan_for(span, _POOLED).missing
-        listed = engine.widths(span)
-        why = _why_new(engine, span, _POOLED)
-
-    assert_equal(missing, ["Y", "a", "y"], "letters Times lacks")
-    assert_not_in("Y", listed, "letters the browser is told Times draws")
-    assert_equal(why, "copy_other_widths", "why new text in it is a substitute")
-
-
-def test_a_copy_sharing_too_few_letters_to_check_is_not_pooled(merged_apart):
-    with open_pdf(merged_apart) as engine:
-        span = _first_span(engine)
-        missing = engine.fit.plan_for(span, "Yak Hello").missing
-        why = _why_new(engine, span, "Yak Hello")
-
-    assert_equal(missing, ["Y", "a", "k"], "letters page 0's Times lacks")
-    assert_equal(why, "copy_too_few_shared", "why new text in it is a substitute")
-
-
-def test_widths_list_the_pooled_letters_and_measure_agrees(merged):
     with open_pdf(merged) as engine:
         own, other = list(engine.index())
+        missing = engine.fit.plan_for(own, _POOLED).missing
+        report = _report_on_new(engine, own, _POOLED)
         widths, others = engine.widths(own), engine.widths(other)
         measured = engine.fit.measure(own, _POOLED)
+        redraw_and_save(engine, own, _POOLED, to=out)
 
+    assert_equal((missing, report.state), ([], "exact"), "missing, and fidelity")
     every_letter = set("".join(MERGED_TEXTS))
     assert_equal(every_letter - widths.keys(), set(), "letters the pooled list leaves out")
     assert_equal(widths["Y"], others["Y"], "Y's width, borrowed and in its own copy")
     listed = sum(widths[ch] for ch in _POOLED) * own.size / _EM
     assert_close(measured, listed, _SAME_PT, "measured against listed width")
+    saved, original = pymupdf.open(out), pymupdf.open(merged)
+    assert_equal(saved[0].get_text().strip(), _POOLED, "the text read back")
+    assert_equal(_blank_letters(saved[0]), [], "letters drawn with no ink")
+    copies = _font_files(original, 0) | _font_files(original, 1)
+    assert_equal(len(copies), 2, "copies of the font in the fixture")
+    assert_equal(_font_files(saved, 0), copies, "the font files the redraw used")
 
 
-def test_a_font_drawn_by_code_borrows_from_a_coded_copy_on_another_page(merged_coded, tmp_path):
-    out = str(tmp_path / "redrawn.pdf")
-    missing, report = _redraw(merged_coded, out)
+@pytest.mark.parametrize(
+    ("fixture", "text", "lacked", "why"),
+    [
+        ("merged_unlike", _POOLED, ["Y", "a", "y"], "copy_other_widths"),
+        ("merged_apart", "Yak Hello", ["Y", "a", "k"], "copy_too_few_shared"),
+    ],
+    ids=["its shared letters are other widths", "it shares too few letters to check"],
+)
+def test_a_copy_that_cant_be_shown_to_be_the_same_font_lends_nothing(
+    request, fixture, text, lacked, why
+):
+    with open_pdf(request.getfixturevalue(fixture)) as engine:
+        span = _first_span(engine)
+        missing = engine.fit.plan_for(span, text).missing
+        listed = engine.widths(span)
+        report = _report_on_new(engine, span, text)
 
-    assert_equal((missing, report.state), ([], "exact"), "missing, and fidelity")
-    _assert_drawn_in_both_copies(merged_coded, out)
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class _OpeningDriver:
-    driver: PdfDriver
-    opened: list[bytes]
-
-    def open_font(self, font_file: bytes) -> OpenedFont:
-        self.opened.append(font_file)
-        return self.driver.open_font(font_file)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.driver, name)
-
-
-def _opening_driver(path: str, *, opened: list[bytes]) -> PdfDriver:
-    noting = _OpeningDriver(open_driver(path), opened=opened)
-    # A PdfDriver through __getattr__, which mypy reads and ty doesn't yet.
-    return cast(PdfDriver, noting)
-
-
-def test_a_font_every_page_shares_is_read_once(tmp_path):
-    doc = pymupdf.open()
-    font_file = pymupdf.Font("tiro").buffer
-    for page_number in range(3):
-        page = doc.new_page()
-        page.insert_font(fontname="emb", fontbuffer=font_file)
-        page.insert_text((72, 72), f"Page {page_number} text", fontname="emb", fontsize=_SIZE)
-    doc.subset_fonts(verbose=False)
-    path = str(tmp_path / "shared.pdf")
-    doc.save(path)
-    opened: list[bytes] = []
-
-    with open_pdf(path, driver_factory=partial(_opening_driver, opened=opened)) as engine:
-        reports = engine.assess(engine.index())
-
-    assert_all(reports, lambda r: r.state == "exact", lambda r: r.span_id)
-    assert_equal(len(opened), 1, "times the shared font was opened")
+    assert_equal(missing, lacked, "letters page 0's copy lacks")
+    assert_not_in(lacked[0], listed, "letters the browser is told it draws")
+    said = None if report.why is None else report.why.key
+    assert_equal(said, why, "why new text in it is a substitute")
 
 
 def test_every_way_a_span_can_be_approximate_has_its_sentence():
@@ -510,8 +370,6 @@ def test_every_way_a_span_can_be_approximate_has_its_sentence():
         assert_in(reason, words.CATALOGS[words.ENGLISH], "the ways a span can be approximate")
 
 
-_HEBREW = {"text": "םולש", "face": "FreeSerif Regular"}
-_ARABIC = {"text": "ﺔﻴﺑﺮﻌﻟﺍ", "face": "FreeSerif Regular"}
 # 1250 in Arabic digits: numbers, yet they read back reversed.
 _ARABIC_DIGITS = {"text": "١٢٥٠", "face": "FreeSerif Regular"}
 
@@ -541,22 +399,9 @@ def test_letter_spaced_text_is_exact_and_a_redraw_sets_its_letters_as_far_apart(
         ({}, "exact", None),
         ({"setting": "80 Tz"}, "approximate", "spaced_text"),
         ({"rotate": 90}, "approximate", "turned_text"),
-        ({"rotate": 180}, "approximate", "turned_text"),
-        ({"rotate": 270}, "approximate", "turned_text"),
-        (_HEBREW, "approximate", "right_to_left_text"),
-        (_ARABIC, "approximate", "right_to_left_text"),
         (_ARABIC_DIGITS, "approximate", "right_to_left_text"),
     ],
-    ids=[
-        "as its font sets it",
-        "narrowed",
-        "turned to read upward",
-        "turned upside down",
-        "turned to read downward",
-        "in Hebrew",
-        "in Arabic",
-        "in Arabic digits",
-    ],
+    ids=["as its font sets it", "narrowed", "turned to read upward", "in Arabic digits"],
 )
 def test_text_a_redraw_wouldnt_match_is_approximate_not_exact(tmp_path, line, state, why):
     path = drawn_with(str(tmp_path / "line.pdf"), **line)

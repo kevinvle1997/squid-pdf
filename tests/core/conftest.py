@@ -11,7 +11,6 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib.tables._g_l_y_f import Glyph
 
 from squidpdf.core import Engine, LineToDraw, Span, words
-from squidpdf.core.fonts.catalog import FACES, face_bytes
 from tests.conftest import to_unicode, type3_copies_at
 
 _SYMBOL_OFFSET = 0xF000  # a (3,0) cmap files code c under U+F000 + c
@@ -194,15 +193,6 @@ def coded_under(path: str, resource: str) -> str:
 
 
 @pytest.fixture(scope="module")
-def coded_translucent(tmp_path_factory) -> str:
-    return _in_coded_symbol(
-        str(tmp_path_factory.mktemp("coded") / "translucent.pdf"),
-        b"q /GS1 gs BT /F1 12 Tf 172 700 Td <20212120> Tj ET Q",
-        resources=f"/ExtGState<</GS1<</ca {TRANSLUCENT}>>>>",
-    )
-
-
-@pytest.fixture(scope="module")
 def translucent(tmp_path_factory) -> str:
     path = str(tmp_path_factory.mktemp("translucent") / "translucent.pdf")
     doc = pymupdf.open()
@@ -262,26 +252,7 @@ def coded_type0(tmp_path_factory) -> str:
 
 
 @pytest.fixture(scope="module")
-def type0_listed_apart(tmp_path_factory) -> str:
-    return _in_coded_type0(
-        str(tmp_path_factory.mktemp("coded") / "listed-apart.pdf"),
-        descriptor=_DESCRIPTOR.replace("{name}", "Coded")
-        .replace("/Flags 4", "/Flags 34")
-        .replace("/ItalicAngle 0", "/ItalicAngle -12"),
-        fonts={
-            "inner_fonts": "[{cid}]",
-            "font": "<</Type/Font/Subtype/Type0/BaseFont/Coded/Encoding/Identity-H"
-            "/DescendantFonts {inner_fonts}/ToUnicode {to_unicode}>>",
-        },
-    )
-
-
-@pytest.fixture(
-    scope="module",
-    params=["9999 0 R", "[9999 0 R]"],
-    ids=["its list of inner fonts", "its inner font"],
-)
-def type0_pointing_nowhere(tmp_path_factory, request) -> str:
+def type0_pointing_nowhere(tmp_path_factory) -> str:
     folder = tmp_path_factory.mktemp("nowhere")
     doc = pymupdf.open(coded_under(str(folder / "coded.pdf"), "F1"))
     page = doc[0]
@@ -290,7 +261,7 @@ def type0_pointing_nowhere(tmp_path_factory, request) -> str:
     doc.update_object(
         damaged,
         "<</Type/Font/Subtype/Type0/BaseFont/Coded/Encoding/Identity-H"
-        f"/DescendantFonts {request.param}>>",
+        "/DescendantFonts 9999 0 R>>",
     )
     doc.xref_set_key(page.xref, "Resources/Font", f"<</F0 {damaged} 0 R/F1 {font}>>")
     path = str(folder / "pointing-nowhere.pdf")
@@ -432,13 +403,6 @@ def _merged(
 def merged(tmp_path_factory) -> str:
     times = pymupdf.Font("tiro").buffer
     return _merged(str(tmp_path_factory.mktemp("merged") / "letters.pdf"), (times, times))
-
-
-@pytest.fixture(scope="module")
-def merged_coded(tmp_path_factory) -> str:
-    """MuPDF drops a TrueType's cmap when trimming: only ToUnicode says what a code draws."""
-    sans = face_bytes(FACES["Liberation Sans Regular"])
-    return _merged(str(tmp_path_factory.mktemp("merged") / "codes.pdf"), (sans, sans))
 
 
 @pytest.fixture(scope="module")

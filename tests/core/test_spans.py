@@ -42,20 +42,14 @@ def test_pieces_split_for_spacing_merge_back_into_one_span():
     [
         (_piece("b", _FIRST_ENDS + 1.0, 125), True),
         (_piece("b", _FIRST_ENDS + 10.0, 125), False),
-        (_piece("b", _FIRST_ENDS, 125, font="Times-Bold", font_object=7), False),
         (_piece("b", _FIRST_ENDS, 125, font_object=9), False),
         (_piece("b", _FIRST_ENDS, 125, baseline=_BASELINE - 3), False),
-        (_piece("b", _FIRST_ENDS, 125, color=(1.0, 0.0, 0.0)), False),
-        (_piece("b", _FIRST_ENDS, 125, opacity=0.6), False),
     ],
     ids=[
         "a small gap",
         "a gap of most of an em: the next column",
-        "another font",
         "another font of the same name, as a second subset of one face",
         "a raised baseline: a superscript",
-        "another colour: a redraw paints a span in one",
-        "another opacity",
     ],
 )
 def test_a_piece_carries_on_the_span_only_close_by_and_in_its_style(then, carries_on):

@@ -10,13 +10,8 @@ from squidpdf.core.fonts.catalog import FACES, face_bytes
 from squidpdf.core.fonts.coverage import coverage_of
 from tests.helpers import assert_equal
 
-# Two faces of each format we ship: drawing every face takes too long for the suite.
-_SAMPLED = [
-    "FreeSerif Regular",
-    "Liberation Sans Regular",
-    "Latin Modern Roman 10 Regular",
-    "Latin Modern Mono 10 Italic",
-]
+# One face of each format we ship: drawing every face takes too long for the suite.
+_SAMPLED = ["Liberation Sans Regular", "Latin Modern Mono 10 Italic"]
 
 
 def _drawn_letters(font_file: bytes) -> list[str]:

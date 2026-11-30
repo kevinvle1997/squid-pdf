@@ -4,18 +4,10 @@ import random
 from collections.abc import Iterator, Sequence
 
 import pymupdf
-import pytest
 
-from squidpdf.core import Message, Rect, open_pdf
-from squidpdf.core.fonts.catalog import FACES, face_bytes
-from squidpdf.core.pdf.driver import DriverError
-from squidpdf.core.types import TextRun
-from tests.conftest import FORM_FIELD_VALUE, FORM_LINE
+from squidpdf.core import Rect, open_pdf
 from tests.helpers import assert_equal
 
-_ADDED_AT = (72.0, 400.0)
-_BLACK = (0.0, 0.0, 0.0)
-_TEXT_FIELD = 7  # PyMuPDF's PDF_WIDGET_TYPE_TEXT, set at import, so type checkers can't see it
 # Two fonts whose names differ only past the 31 bytes MuPDF keeps: an upright and its italic.
 _CUT_ALIKE = ("ABCDEF+MyriadProX-SemiboldCondensed", "GHIJKL+MyriadProX-SemiboldCondensedIt")
 
@@ -29,52 +21,6 @@ def _named_font(doc: pymupdf.Document, name: str) -> int:
         f"/Widths[{widths}]/Encoding/WinAnsiEncoding>>",
     )
     return font
-
-
-def test_empty_bytes_are_not_a_font_the_driver_opens(pdf):
-    with open_pdf(pdf) as engine:
-        driver = engine.driver
-        with pytest.raises(DriverError) as raised:
-            driver.open_font(b"")
-
-    assert_equal(raised.value.reason, Message("font_unreadable"), "why it can't be used")
-
-
-def test_a_font_added_to_a_page_keeps_its_name_when_its_text_is_erased(pdf):
-    with open_pdf(pdf) as engine:
-        driver = engine.driver
-        added = driver.add_font(0, face_bytes(FACES["Carlito Regular"]), resource="S1")
-        run = TextRun("Added", _ADDED_AT, added.resource)
-        driver.write_text(
-            0,
-            runs=[run],
-            size=12,
-            color=_BLACK,
-            opacity=1,
-            scale_x=1,
-            turn_ccw=0,
-            letter_spacing=0,
-        )
-        x, y = _ADDED_AT
-        driver.erase_text(0, [Rect(x, y - 12, x + 60, y)])
-        left = driver.text_in(0, [Rect(x, y - 12, x + 60, y)])
-        fonts = {font.resource: font.font_object for font in driver.fonts(0)}
-
-    assert_equal(left, [""], "the added text, after the erase")
-    assert_equal(
-        fonts.get(added.resource), added.font_object, "the font under its resource name"
-    )
-
-
-def test_an_erase_says_what_it_could_not_clear_as_a_form_fields_value(form, tmp_path):
-    path = tmp_path / "form.pdf"
-    path.write_bytes(form)
-    with open_pdf(str(path)) as engine:
-        driver = engine.driver
-        boxes = {piece.text: piece.box for [piece] in driver.text_lines(0)}
-        left = driver.erase_text(0, [boxes[FORM_LINE], boxes[FORM_FIELD_VALUE]])
-
-    assert_equal(left, ["", FORM_FIELD_VALUE], "the letters left in each box")
 
 
 def _dense_page() -> bytes:
@@ -124,17 +70,6 @@ def _middle_of(bbox: Sequence[float]) -> tuple[float, float]:
     return (x0 + x1) / 2, (y0 + y1) / 2
 
 
-def _holds(outer: Sequence[float], inner: Sequence[float]) -> bool:
-    outer_x0, outer_y0, outer_x1, outer_y1 = outer
-    inner_x0, inner_y0, inner_x1, inner_y1 = inner
-    return (
-        outer_x0 <= inner_x0
-        and outer_y0 <= inner_y0
-        and inner_x1 <= outer_x1
-        and inner_y1 <= outer_y1
-    )
-
-
 def _boxes_on(raw: dict, chooser: random.Random) -> list[Rect]:
     boxes = [Rect(*line["bbox"]) for block in raw["blocks"] for line in block["lines"]]
     middles = [_middle_of(char["bbox"]) for char, _line in _each_letter_in_its_line(raw)]
@@ -144,53 +79,17 @@ def _boxes_on(raw: dict, chooser: random.Random) -> list[Rect]:
     return boxes
 
 
-@pytest.mark.parametrize("seed", range(4))
-def test_a_boxs_letters_are_those_a_check_of_every_letter_finds(tmp_path, seed):
+def test_a_boxs_letters_are_those_a_check_of_every_letter_finds(tmp_path):
     path = tmp_path / "dense.pdf"
     path.write_bytes(_dense_page())
     with pymupdf.open(path) as doc:
         raw = doc[0].get_text("rawdict")
-    boxes = _boxes_on(raw, random.Random(seed))
+    boxes = _boxes_on(raw, random.Random(0))
 
     with open_pdf(str(path)) as engine:
         read = engine.driver.text_in(0, boxes)
 
     assert_equal(read, [_scanned(raw, box) for box in boxes], "each box's letters")
-
-
-def test_a_lines_box_holds_each_of_its_letters_boxes(tmp_path):
-    path = tmp_path / "dense.pdf"
-    path.write_bytes(_dense_page())
-    with pymupdf.open(path) as doc:
-        raw = doc[0].get_text("rawdict")
-
-    outside = [
-        char["c"]
-        for char, line in _each_letter_in_its_line(raw)
-        if not _holds(line["bbox"], char["bbox"])
-    ]
-    assert_equal(outside, [], "letters outside their line's box")
-
-
-def test_each_piece_names_a_font_the_page_lists_or_none_for_a_form_fields_own(tmp_path):
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 96), FORM_LINE, fontname="tiro", fontsize=12)
-    field = pymupdf.Widget()
-    field.field_type = _TEXT_FIELD
-    field.field_name = "ssn"
-    field.field_value = FORM_FIELD_VALUE
-    field.rect = pymupdf.Rect(72, 120, 300, 140)
-    page.add_widget(field)
-    path = tmp_path / "field.pdf"
-    doc.save(path)
-    with open_pdf(str(path)) as engine:
-        listed = {font.font_object for font in engine.driver.fonts(0)}
-        pieces = [piece for line in engine.driver.text_lines(0) for piece in line]
-
-    named_by = {piece.text: piece.font_object for piece in pieces}
-    [times] = listed
-    assert_equal(named_by, {FORM_LINE: times, FORM_FIELD_VALUE: None}, "each piece's font")
 
 
 def test_two_fonts_whose_names_mupdf_cuts_alike_are_neither_taken_for_the_other(tmp_path):

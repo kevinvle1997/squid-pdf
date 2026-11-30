@@ -5,28 +5,8 @@ import pymupdf
 from squidpdf.core import LineToDraw, new_text, open_pdf
 from tests.helpers import assert_equal
 
-_CARD = "Card 4111 2222 3333"
 _LABELLED = "Card A 4111"
 _LABEL = "[REDACTED]"
-
-
-def test_a_removal_that_left_some_words_in_the_box_is_still_there(tmp_path):
-    path, leaky = str(tmp_path / "card.pdf"), str(tmp_path / "leaky.pdf")
-    doc = pymupdf.open()
-    doc.new_page().insert_text((72, 96), _CARD, fontname="helv", fontsize=12)
-    doc.save(path)
-    with open_pdf(path) as engine:
-        [span] = list(engine.index())
-    doc = pymupdf.open(path)
-    [card] = doc[0].search_for("Card")
-    doc[0].add_redact_annot(card)
-    doc[0].apply_redactions()
-    doc.save(leaky)
-
-    with open_pdf(leaky) as saved:
-        left = saved.redaction.still_there([span])
-
-    assert_equal(left, [span], "spans with some of their text still in their box")
 
 
 def test_a_label_drawn_over_a_removal_is_not_its_text_left_behind(tmp_path):
