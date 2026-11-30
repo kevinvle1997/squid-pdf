@@ -1,4 +1,5 @@
-import { type RefObject, useCallback } from "react";
+import { type RefObject, useMemo } from "react";
+import { mergeRefs } from "react-aria";
 import { FileTrigger } from "react-aria-components";
 import type { PageInfo, SpanInfo } from "../../api/types";
 import { Button } from "../../ui/Button";
@@ -52,13 +53,7 @@ export function Chip({ span, fieldEndPt, info, trouble, verdict, setting, value,
   const mutes = lineNote === undefined ? [shown] : lineNote.fonts;
   const ways = setting.offered.map((id) => ({ id, label: sentences.options[id]?.label ?? id }));
   const { slipRef, style } = useSlipPlace(span.bbox, { page: info, endPt: fieldEndPt });
-  const placed = useCallback(
-    (element: HTMLDivElement | null) => {
-      chip.current = element;
-      return slipRef(element);
-    },
-    [chip, slipRef],
-  );
+  const placed = useMemo(() => mergeRefs<HTMLDivElement>(chip, slipRef), [chip, slipRef]);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it hears only the presses its controls don't take, to keep focus
     <div ref={placed} className={styles.chip} data-slip="" style={style} onMouseDown={keepFocusOnPress}>
