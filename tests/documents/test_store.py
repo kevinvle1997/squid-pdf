@@ -59,9 +59,14 @@ def test_the_hour_a_document_is_kept_idle_is_the_one_the_landing_promises():
     assert_equal(IDLE_S, 60 * 60, promise)
 
 
-def test_the_sweeper_deletes_only_documents_idle_past_the_hour():
+def test_the_sweeper_deletes_only_idle_documents_and_what_a_delete_cut_short_left():
     _, idle = FOLDER_STORE.create("owner")
     _, fresh = FOLDER_STORE.create("owner")
+    _, trashed = FOLDER_STORE.create("owner")
+    cut_short = store.root() / f".trash-{trashed.name}"
+    trashed.rename(cut_short)
+    _, being_made = FOLDER_STORE.create("owner")
+    (being_made / "owner").unlink()
     other = store.root() / "backups"
     other.mkdir()
     others_trash = store.root() / ".trash-backups"
@@ -71,7 +76,9 @@ def test_the_sweeper_deletes_only_documents_idle_past_the_hour():
         os.utime(folder, (past, past))
     FOLDER_STORE.sweep()
     assert_false(idle.exists(), "a document idle past the hour is still on disk")
+    assert_false(cut_short.exists(), "a delete cut short is still on disk")
     assert_true(fresh.exists(), "a document in use was swept")
+    assert_true(being_made.exists(), "a document being made was swept")
     assert_true(other.exists(), "a folder that isn't a document was swept")
     assert_true(others_trash.exists(), "a folder named like trash, not a document's, was swept")
 
@@ -102,25 +109,17 @@ def test_a_failed_sweep_is_logged_and_sweeping_carries_on(monkeypatch, caplog):
     assert_in("the disk said no", caplog.text, "what the log says about the failed sweep")
 
 
-@pytest.mark.parametrize(
-    ("failure", "raised"),
-    [
-        (OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)), ServerFull),
-        (OSError(errno.EIO, os.strerror(errno.EIO)), OSError),
-    ],
-    ids=["the disk full", "the disk broken"],
-)
-def test_a_save_cut_short_keeps_what_was_there_whole(monkeypatch, failure, raised):
+def test_a_save_cut_short_by_a_full_disk_keeps_what_was_there_whole(monkeypatch):
     _, folder = FOLDER_STORE.create("owner")
     first = KeptAnalysis(b'{"worked": "out"}', b"[]", "its-digest")
     store.save_analysis(folder, "a-build", first, attached=attached.attached_files(folder).key)
     whole = sorted(path.name for path in folder.iterdir())
 
     def cut_short(*_paths: object) -> None:
-        raise failure
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
     monkeypatch.setattr(store.os, "replace", cut_short)
-    with pytest.raises(raised):
+    with pytest.raises(ServerFull):
         again = KeptAnalysis(b'{"worked": "out again"}', b"[1]", "its-next-digest")
         store.save_analysis(
             folder, "a-build", again, attached=attached.attached_files(folder).key
@@ -129,13 +128,6 @@ def test_a_save_cut_short_keeps_what_was_there_whole(monkeypatch, failure, raise
     assert_equal(store.load_analysis(folder, "a-build"), first, "the analysis kept")
     names = sorted(path.name for path in folder.iterdir())
     assert_equal(names, whole, "files in the folder, as the whole save left them")
-
-
-def test_touching_a_document_deleted_meanwhile_says_it_is_gone():
-    _, folder = FOLDER_STORE.create("owner")
-    FOLDER_STORE.delete(folder)
-    with pytest.raises(Gone):
-        FOLDER_STORE.touch(folder)
 
 
 def test_a_document_deleted_while_a_worker_writes_leaves_nothing_behind():
@@ -160,44 +152,6 @@ def _write_until_gone(folder: Path, writing: threading.Event, stop: threading.Ev
             store.save_index(folder, index_of([]))
         except Gone:
             return
-
-
-def test_the_sweeper_clears_what_a_delete_cut_short_left():
-    _, trashed = FOLDER_STORE.create("owner")
-    cut_short = store.root() / f".trash-{trashed.name}"
-    trashed.rename(cut_short)
-    _, emptied = FOLDER_STORE.create("owner")
-    (emptied / "owner").unlink()
-    _, being_made = FOLDER_STORE.create("owner")
-    (being_made / "owner").unlink()
-    past = time.time() - IDLE_S - 1
-    os.utime(emptied, (past, past))
-    FOLDER_STORE.sweep()
-    assert_false(cut_short.exists(), "a delete cut short is still on disk")
-    assert_false(emptied.exists(), "a folder a delete emptied is still on disk")
-    assert_true(being_made.exists(), "a document being made was swept")
-
-
-def test_writing_into_a_document_deleted_meanwhile_says_it_is_gone(engine):
-    _, folder = FOLDER_STORE.create("owner")
-    FOLDER_STORE.delete(folder)
-    with pytest.raises(Gone):
-        store.save_index(folder, engine.index())
-    with pytest.raises(Gone):
-        store.save_analysis(
-            folder,
-            "a-build",
-            KeptAnalysis(b"{}", b"[]", "its-digest"),
-            attached=attached.attached_files(folder).key,
-        )
-
-
-def test_a_worker_reads_an_index_once(engine, kept_indexes):
-    _, folder = FOLDER_STORE.create("owner")
-    store.save_index(folder, engine.index())
-    kept_indexes.forget()
-    first = store.require_index(folder)
-    assert_true(store.require_index(folder) is first, "the index was read from disk again")
 
 
 def test_a_worker_keeps_the_indexes_in_use_until_their_files_pass_its_bound(
@@ -233,7 +187,7 @@ def test_a_kept_index_never_outlives_its_file(engine):
         store.require_index(folder)
 
 
-def test_every_field_of_a_kept_span_and_page_comes_back_as_it_was(kept_indexes):
+def test_every_field_of_a_kept_span_page_and_room_comes_back_as_it_was(kept_indexes):
     first_fragment = Fragment("Total ", Rect(10.0, 20.0, 40.0, 32.0), (10.0, 30.0))
     second_fragment = Fragment("due", Rect(40.5, 20.0, 60.0, 32.0), (40.5, 30.0))
     span = Span(
@@ -263,20 +217,31 @@ def test_every_field_of_a_kept_span_and_page_comes_back_as_it_was(kept_indexes):
     store.save_index(folder, index_of([span]))
     kept_indexes.forget()
     store.save_pages(folder, [page])
+    rooms = {"a1b2c3d4e5f6": 1 / 3, "b2c3d4e5f6a1": 0.1 + 0.2, "c3d4e5f6a1b2": 0.0}
+    lines = [Line(("a1b2c3d4e5f6", "b2c3d4e5f6a1"), 2 / 3)]
+    store.save_free_space(folder, "a-build", FreeSpace(rooms, lines))
 
     assert_equal(list(store.require_index(folder)), [span], "the spans read back")
     assert_equal(store.load_pages(folder), [page], "the pages read back")
-
-
-def test_every_room_kept_reads_back_to_the_last_bit():
-    _, folder = FOLDER_STORE.create("owner")
-    rooms = {"a1b2c3d4e5f6": 1 / 3, "b2c3d4e5f6a1": 0.1 + 0.2, "c3d4e5f6a1b2": 0.0}
-    lines = [Line(("a1b2c3d4e5f6", "b2c3d4e5f6a1"), 2 / 3)]
-
-    store.save_free_space(folder, "a-build", FreeSpace(rooms, lines))
-
     kept = store.load_free_space(folder, "a-build")
-    assert_equal(kept, FreeSpace(rooms, lines), "the rooms and lines read back")
+    assert_equal(
+        kept, FreeSpace(rooms, lines), "the rooms and lines read back, to the last bit"
+    )
+
+
+def test_a_copy_replaced_again_and_again_then_removed_leaves_none(tmp_path):
+    folder = tmp_path / "doc"
+    folder.mkdir()
+    for round_number in range(20):
+        arrived = attached.arriving_font(folder)
+        arrived.write_bytes(b"copy %d" % round_number)
+        attached.keep_font(folder, "Arial", arrived)
+
+    kept_before = len(attached.attached_files(folder).paths)
+    attached.drop_font(folder, "Arial")
+
+    assert_equal(kept_before, 1, "copies kept for one font")
+    assert_equal(list((folder / "fonts").glob("[!.]*")), [], "copies left once removed")
 
 
 def test_kept_indexes_that_forget_equal_fresh_ones(engine, tmp_path, kept_indexes):

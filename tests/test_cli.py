@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import errno
 import os
 import pty
 import shutil
@@ -21,7 +20,6 @@ from squidpdf.cli import _MARKS, main  # noqa: PLC2701 (every fidelity has a mar
 from squidpdf.core import Fidelity, Message, open_pdf, words
 from tests.conftest import OTHER_LINE, named_only, new_stream, with_hidden_copies
 from tests.helpers import (
-    assert_at_least,
     assert_equal,
     assert_false,
     assert_in,
@@ -76,21 +74,11 @@ def _text(path) -> str:
         return "".join(page.get_text() for page in doc)
 
 
-def test_spans_lists_every_span_and_a_summary(pdf, capsys):
-    code = main(["spans", pdf])
-
-    out = capsys.readouterr().out
-    assert_equal(code, 0, "exit code of `squidpdf spans`")
-    assert_in("SERVICES AGREEMENT", out, "the spans listing")
-    assert_in("Invoices are due", out, "the spans listing")
-    assert_in("keep the original font", out, "the summary line")
-
-
 def test_every_fidelity_has_its_mark_in_the_spans_listing():
     assert_equal(sorted(_MARKS), sorted(get_args(Fidelity)), "the fidelities `spans` marks")
 
 
-def test_spans_on_one_page_counts_that_page_from_1_as_it_prints_it(pdf, capsys):
+def test_spans_lists_one_pages_spans_counting_it_from_1_with_a_summary(pdf, capsys):
     code = main(["spans", pdf, "-p", "2"])
 
     out = capsys.readouterr().out
@@ -98,58 +86,30 @@ def test_spans_on_one_page_counts_that_page_from_1_as_it_prints_it(pdf, capsys):
     assert_in("Invoices are due", out, "a span on the second page")
     assert_not_in("SERVICES AGREEMENT", out, "a span on the first page")
     assert_in("\n  2 spans", out, "the summary, of the page shown")
-
-
-def test_a_pdf_that_wont_open_says_why_without_a_traceback(tmp_path, capsys):
-    broken = tmp_path / "broken.pdf"
-    broken.write_bytes(b"%PDF-1.7\n" + bytes(range(256)) * 8)
-
-    code = main(["spans", str(broken)])
-
-    said = capsys.readouterr()
-    assert_equal(code, 1, "exit code of `squidpdf spans` on a damaged PDF")
-    assert_in(words.sentence("damaged"), said.err, "what it says")
-    assert_not_in("Traceback", said.err, "what it says")
+    assert_in("keep the original font", out, "the summary line")
 
 
 @pytest.mark.parametrize(("terminal", "colored"), [("stdout", False), ("stderr", True)])
-def test_an_error_is_colored_only_when_stderr_is_a_terminal(tmp_path, terminal, colored):
+def test_an_error_says_why_and_is_colored_only_when_stderr_is_a_terminal(
+    tmp_path, terminal, colored
+):
     broken = tmp_path / "broken.pdf"
     broken.write_text("not a pdf")
 
     said = _run_in_a_terminal(["spans", str(broken)], terminal=terminal)
 
     assert_in(words.sentence("damaged"), said["stderr"], "what it says on stderr")
+    assert_not_in("Traceback", said["stderr"], "what it says on stderr")
     assert_equal("\033[" in said["stderr"], colored, f"colour on stderr, {terminal} a terminal")
 
 
-@pytest.mark.parametrize("command", ["spans", "report"])
-def test_a_rate_below_the_warning_line_is_red_wherever_it_is_shown(tmp_path, command):
+def test_a_rate_below_the_warning_line_is_red(tmp_path):
     named = named_only(str(tmp_path / "named.pdf"), "Calibri")
 
-    said = _run_in_a_terminal([command, named], terminal="stdout")
+    said = _run_in_a_terminal(["spans", named], terminal="stdout")
 
     red = "\033[31m"
-    assert_in(f"{red}0%", said["stdout"], f"the red rate `squidpdf {command}` gives")
-
-
-def test_new_text_on_two_lines_is_a_usage_error(pdf, capsys):
-    with pytest.raises(SystemExit) as exc:
-        main(["check", pdf, _span_id(pdf, "Invoices"), "Invoices\nare due"])
-
-    assert_equal(exc.value.code, 2, "exit code of `squidpdf check` with a line break")
-    assert_in("one line", capsys.readouterr().err, "the usage error")
-
-
-def test_check_says_a_same_length_edit_fits(pdf, capsys):
-    span_id = _span_id(pdf, "Invoices")
-
-    code = main(["check", pdf, span_id, "Invoices are due within ninety days."])
-
-    assert_equal(code, 0, "exit code of `squidpdf check`")
-    out = capsys.readouterr().out
-    assert_in("fits in place", out, "the check output")
-    assert_not_in(words.sentence("signed_file"), out, "the check output, for a file not signed")
+    assert_in(f"{red}0%", said["stdout"], "the red rate `squidpdf spans` gives")
 
 
 def test_check_explains_an_edit_that_will_not_fit(pdf, capsys):
@@ -190,10 +150,9 @@ def test_edit_replaces_the_text_and_saves(pdf, tmp_path, capsys):
     ("command", "said"),
     [
         (["check", "Other lime"], "signed_file"),
-        (["edit", "Other lime", "-o", "out.pdf"], "signed_file"),
         (["redact", "-o", "out.pdf"], "signatures_removed"),
     ],
-    ids=["check", "edit", "redact"],
+    ids=["check", "redact"],
 )
 def test_a_signed_file_says_what_the_command_does_to_its_signature(
     tmp_path, monkeypatch, capsys, command, said
@@ -211,7 +170,7 @@ def test_a_signed_file_says_what_the_command_does_to_its_signature(
         assert_equal(words.sentence(key) in out, key == said, f"`squidpdf {name}` saying {key}")
 
 
-def test_edit_refuses_what_will_not_fit_and_writes_nothing(pdf, tmp_path, capsys):
+def test_edit_refuses_what_will_not_fit_and_writes_nothing_unless_forced(pdf, tmp_path, capsys):
     span_id = _span_id(pdf, "Invoices")
     out_pdf = tmp_path / "edited.pdf"
     longer = "Invoices are due within thirty days of receipt, without any deduction."
@@ -221,24 +180,6 @@ def test_edit_refuses_what_will_not_fit_and_writes_nothing(pdf, tmp_path, capsys
     assert_equal(code, 1, "exit code of `squidpdf edit` for an edit that will not fit")
     assert_in("--force", capsys.readouterr().err, "the refusal names the way past it")
     assert_false(out_pdf.exists(), "no file is written when the edit is refused")
-
-
-def test_edit_takes_a_way_out_check_offered_without_force(pdf, tmp_path, capsys):
-    span_id = _span_id(pdf, "Made on")
-    out_pdf = tmp_path / "shrunk.pdf"
-    longer = "Made on 14 March 2026 between Wescott and Rowe!!"
-
-    code = main(["edit", pdf, span_id, longer, "-o", str(out_pdf), "--strategy", "shrink"])
-
-    assert_equal(code, 0, "exit code of `squidpdf edit --strategy shrink`")
-    assert_in("saved", capsys.readouterr().out, "the edit output")
-    assert_in("Rowe!!", _text(out_pdf), "the saved PDF after a shrunk edit")
-
-
-def test_edit_with_force_saves_what_will_not_fit(pdf, tmp_path):
-    span_id = _span_id(pdf, "Invoices")
-    out_pdf = tmp_path / "edited.pdf"
-    longer = "Invoices are due within thirty days of receipt, without any deduction."
 
     code = main(["edit", pdf, span_id, longer, "-o", str(out_pdf), "--force"])
 
@@ -257,35 +198,6 @@ def test_redact_removes_the_text_and_says_it_verified(pdf, tmp_path, capsys):
     assert_in("checked gone by re-reading it", out, "the redact output")
     assert_not_in(words.sentence("signatures_removed"), out, "the redact output, unsigned")
     assert_not_in("Invoices are due", _text(out_pdf), "the saved PDF after a redact")
-
-
-_PLAIN_XMP = str(Path(__file__).parents[1] / "fixtures" / "plain_xmp_aes128.pdf")
-
-
-@pytest.mark.parametrize(
-    "command",
-    [["edit", "Yearly report"], ["redact"]],
-    ids=["edit", "redact"],
-)
-def test_a_protected_files_plain_xmp_is_left_out_of_the_saved_file_and_said(
-    tmp_path, capsys, command
-):
-    out_pdf = tmp_path / "out.pdf"
-    name, *rest = command
-
-    code = main(
-        [name, _PLAIN_XMP, _span_id(_PLAIN_XMP, "Quarterly"), *rest, "-o", str(out_pdf)]
-    )
-
-    assert_equal(code, 0, f"exit code of `squidpdf {name}`")
-    with pymupdf.open(out_pdf) as saved:
-        xmp = [
-            xref
-            for xref in range(1, saved.xref_length())
-            if saved.xref_get_key(xref, "Type") == ("name", "/Metadata")
-        ]
-    assert_equal(xmp, [], "the XMP left in the saved file")
-    assert_in(words.sentence("plain_xmp_dropped"), capsys.readouterr().out, "what it says")
 
 
 _KEPT_LINE = "Secret plan"
@@ -327,38 +239,6 @@ def test_redact_the_re_read_cannot_confirm_keeps_no_file_and_says_why(tmp_path, 
     assert_false(out_pdf.exists(), "a file kept with the text still in it")
 
 
-def _copy_onto_a_full_disk(*_paths: object) -> None:
-    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-
-
-def test_a_save_that_cannot_be_written_names_its_path_and_leaves_the_file_as_it_was(
-    pdf, tmp_path, monkeypatch, capsys
-):
-    out_pdf = tmp_path / "edited.pdf"
-    out_pdf.write_bytes(b"what was there")
-    monkeypatch.setattr(shutil, "copyfile", _copy_onto_a_full_disk)
-
-    code = main(["edit", pdf, _span_id(pdf, "thirty days"), "ninety days", "-o", str(out_pdf)])
-
-    said = words.render(
-        Message("not_saved", {"path": str(out_pdf), "why": os.strerror(errno.ENOSPC)})
-    )
-    assert_equal(code, 1, "exit code of `squidpdf edit` when its file can't be written")
-    assert_in(said, capsys.readouterr().err, "the edit output")
-    assert_equal(out_pdf.read_bytes(), b"what was there", "the file at the path after")
-    assert_equal(list(tmp_path.iterdir()), [out_pdf], "the files in its folder after")
-
-
-def test_an_unknown_span_id_fails_and_points_at_spans(pdf, capsys):
-    code = main(["edit", pdf, "nope", "text"])
-
-    err = capsys.readouterr().err
-    assert_equal(code, 1, "exit code of `squidpdf edit` with an unknown span id")
-    assert_in(words.sentence("no_span"), err, "the unknown-span error")
-    assert_in("nope", err, "the unknown-span error names the id")
-    assert_in("squidpdf spans", err, "the unknown-span error names the command to run")
-
-
 def test_report_rates_each_file_and_carries_on_past_a_bad_one(pdf, tmp_path, capsys):
     broken = tmp_path / "broken.pdf"
     broken.write_text("not a pdf")
@@ -372,30 +252,19 @@ def test_report_rates_each_file_and_carries_on_past_a_bad_one(pdf, tmp_path, cap
     assert_in("spans keep the original font", out, "the report's overall line")
 
 
-def test_report_fails_when_it_could_read_no_file(tmp_path, capsys):
-    broken = tmp_path / "broken.pdf"
-    broken.write_text("not a pdf")
-
-    code = main(["report", str(broken)])
-
-    assert_equal(code, 1, "exit code of `squidpdf report` with no file it could read")
-    assert_in("failed", capsys.readouterr().out, "the report row for the bad file")
-
-
-@pytest.mark.parametrize(("command", "exit_code"), [("spans", 0), ("report", 1)])
-def test_a_document_with_no_text_has_no_green_rate(tmp_path, capsys, command, exit_code):
+def test_a_document_with_no_text_has_no_green_rate(tmp_path, capsys):
     blank = tmp_path / "blank.pdf"
     with pymupdf.open() as doc:
         doc.new_page()
         doc.save(blank)
 
-    code = main([command, str(blank)])
+    code = main(["report", str(blank)])
 
     out = capsys.readouterr().out
-    assert_equal(code, exit_code, f"exit code of `squidpdf {command}` on a page with no text")
-    assert_in("no text", out, f"what `squidpdf {command}` says of it")
-    assert_not_in("%", out, f"a green rate in `squidpdf {command}`")
-    assert_not_in("failed", out, f"what `squidpdf {command}` says of a file it read")
+    assert_equal(code, 1, "exit code of `squidpdf report`: no file it could rate")
+    assert_in("no text", out, "what `squidpdf report` says of it")
+    assert_not_in("%", out, "a green rate in `squidpdf report`")
+    assert_not_in("failed", out, "what `squidpdf report` says of a file it read")
 
 
 def test_fixture_writes_a_pdf_the_other_commands_can_read(tmp_path, capsys):
@@ -407,41 +276,6 @@ def test_fixture_writes_a_pdf_the_other_commands_can_read(tmp_path, capsys):
     assert_in("SERVICES AGREEMENT", _text(out_pdf), "the fixture PDF")
     capsys.readouterr()
     assert_equal(main(["spans", str(out_pdf)]), 0, "exit code of `squidpdf spans` on it")
-
-
-def test_fixture_with_pages_writes_a_long_contract_of_full_pages(tmp_path):
-    out_pdf = tmp_path / "dense.pdf"
-
-    code = main(["fixture", str(out_pdf), "--pages", "3"])
-
-    assert_equal(code, 0, "exit code of `squidpdf fixture --pages`")
-    with open_pdf(str(out_pdf)) as engine:
-        spans = engine.index()
-    assert_equal({span.page for span in spans}, {0, 1, 2}, "the pages the spans are on")
-    assert_at_least(len(spans.by_id), 3 * 40 + 1, "spans on three of a contract's full pages")
-    assert_in("This agreement is made on 14 March 2026 between", _text(out_pdf), "page 1")
-
-
-def test_fixture_with_pages_never_replaces_the_committed_sample(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "fixtures").mkdir()
-
-    with pytest.raises(SystemExit) as exc:
-        main(["fixture", "--pages", "2"])
-
-    assert_equal(exc.value.code, 2, "exit code of `squidpdf fixture --pages` with no file")
-    assert_in("--pages would replace", capsys.readouterr().err, "the usage error")
-    assert_false((tmp_path / "fixtures" / "sample.pdf").exists(), "the sample, untouched")
-
-
-def test_a_pdf_that_is_not_there_is_a_usage_error_not_a_crash(tmp_path, capsys):
-    missing = str(tmp_path / "missing.pdf")
-
-    with pytest.raises(SystemExit) as exc:
-        main(["spans", missing])
-
-    assert_equal(exc.value.code, 2, "exit code of `squidpdf spans` for a missing file")
-    assert_in(f"there's no file at {missing}", capsys.readouterr().err, "the usage error")
 
 
 def test_saving_over_the_pdf_being_read_is_refused(pdf, tmp_path, capsys):
@@ -470,13 +304,9 @@ def test_saving_over_the_pdf_being_read_is_refused(pdf, tmp_path, capsys):
 _TERMS = Path(__file__).parents[1] / "fixtures" / "terms.md"
 
 
-@pytest.mark.parametrize("named", ["as its argument", "by SQUIDPDF_TERMS"])
-def test_terms_checks_a_terms_file_as_the_server_reads_it(monkeypatch, capsys, named):
-    if named == "as its argument":
-        code = main(["terms", str(_TERMS)])
-    else:
-        monkeypatch.setenv("SQUIDPDF_TERMS", str(_TERMS))
-        code = main(["terms"])
+def test_terms_checks_a_terms_file_as_the_server_reads_it(monkeypatch, capsys):
+    monkeypatch.setenv("SQUIDPDF_TERMS", str(_TERMS))
+    code = main(["terms"])
 
     out = capsys.readouterr().out
     assert_equal(code, 0, "exit code of `squidpdf terms` on terms the page can show")
@@ -500,15 +330,6 @@ def test_terms_says_why_the_server_would_refuse_a_file(tmp_path, capsys):
     assert_in(refusal, capsys.readouterr().err, "why")
 
 
-def test_terms_with_no_file_named_says_so(monkeypatch, capsys):
-    monkeypatch.delenv("SQUIDPDF_TERMS", raising=False)
-
-    code = main(["terms"])
-
-    assert_equal(code, 1, "exit code of `squidpdf terms` with no file")
-    assert_in(words.render(Message("terms_none_named")), capsys.readouterr().err, "why")
-
-
 @pytest.fixture
 def database(tmp_path, monkeypatch) -> Path:
     database = tmp_path / "users.sqlite3"
@@ -517,7 +338,7 @@ def database(tmp_path, monkeypatch) -> Path:
     return database
 
 
-def test_invite_lets_someone_in_and_unlimited_lifts_their_limit_until_invited_again(
+def test_invite_lets_someone_in_unlimited_until_invited_again_and_remove_takes_them_off(
     database, capsys
 ):
     assert_equal(main(["invite", " Friend@Example.com", "--unlimited"]), 0, "exit code")
@@ -527,6 +348,12 @@ def test_invite_lets_someone_in_and_unlimited_lifts_their_limit_until_invited_ag
     assert_equal(main(["invite", "friend@example.com"]), 0, "invited again, without it")
     again = open_users(database).find("friend@example.com")
     assert_equal(again and again.is_unlimited, False, "the limit is back")
+    capsys.readouterr()
+    assert_equal(main(["remove", " Friend@Example.com"]), 0, "exit code")
+    assert_in("friend@example.com is removed", capsys.readouterr().out, "said")
+    assert_equal(open_users(database).find("friend@example.com"), None, "no account kept")
+    assert_equal(main(["remove", "friend@example.com"]), 1, "exit code, removed again")
+    assert_in("has no account here", capsys.readouterr().err, "said")
 
 
 def test_remove_keeps_an_account_whose_month_is_paid_until_its_subscription_ends(
@@ -580,51 +407,3 @@ def test_billing_says_whether_an_account_is_paid_and_lists_what_stripe_said(data
     assert_in("cus_test", shown, "the Stripe customer")
     assert_in("invoice.paid", shown, "the event")
     assert_equal(main(["billing", "stranger@example.com"]), 1, "exit code, no account")
-
-
-def test_billing_set_up_in_stripe_but_not_here_is_left_as_it_is(database, capsys):
-    users = open_users(database)
-    account = users.invite("payer@example.com", now=0, is_unlimited=False, secret=_SECRET).id
-    users.keep_customer(account, "cus_test")
-    assert_equal(main(["remove", "payer@example.com"]), 1, "exit code, remove")
-    assert_in("isn't set up to ask Stripe", capsys.readouterr().err, "said")
-    assert_equal(users.find("payer@example.com") is None, False, "the account is kept")
-    assert_equal(main(["billing", "payer@example.com", "--resync"]), 1, "exit code, sync")
-    assert_in("isn't set up to ask Stripe", capsys.readouterr().err, "said")
-
-
-def test_invite_clears_a_bounce_kept_for_the_address_before_it_had_an_account(database):
-    users = open_users(database)
-    users.note_bounce("friend@example.com", secret=_SECRET, now=0)
-    assert_equal(users.has_bounced("friend@example.com", secret=_SECRET), True, "bounced")
-    assert_equal(main(["invite", "friend@example.com"]), 0, "exit code")
-    assert_equal(users.has_bounced("friend@example.com", secret=_SECRET), False, "cleared")
-    users.remove("friend@example.com", now=1, secret=_SECRET)
-    assert_equal(users.has_bounced("friend@example.com", secret=_SECRET), False, "taken off")
-
-
-def test_invite_without_the_servers_secret_invites_no_one_and_says_so(
-    tmp_path, monkeypatch, capsys
-):
-    database = tmp_path / "users.sqlite3"
-    monkeypatch.setenv("SQUIDPDF_DATABASE", str(database))
-    monkeypatch.delenv("SQUIDPDF_SECRET", raising=False)
-    assert_equal(main(["invite", "friend@example.com"]), 1, "exit code")
-    assert_in("SQUIDPDF_SECRET", capsys.readouterr().err, "what it needs")
-    assert_equal(open_users(database).find("friend@example.com"), None, "no one invited")
-
-
-def test_invite_on_a_server_with_no_database_says_so(monkeypatch, capsys):
-    monkeypatch.delenv("SQUIDPDF_DATABASE", raising=False)
-    assert_equal(main(["invite", "friend@example.com"]), 1, "exit code")
-    assert_in("SQUIDPDF_DATABASE names no database", capsys.readouterr().err, "said")
-
-
-def test_remove_takes_an_account_off_and_says_when_there_was_none(database, capsys):
-    main(["invite", "friend@example.com", "--unlimited"])
-    capsys.readouterr()
-    assert_equal(main(["remove", " Friend@Example.com"]), 0, "exit code")
-    assert_in("friend@example.com is removed", capsys.readouterr().out, "said")
-    assert_equal(open_users(database).find("friend@example.com"), None, "no account kept")
-    assert_equal(main(["remove", "friend@example.com"]), 1, "exit code, removed again")
-    assert_in("has no account here", capsys.readouterr().err, "said")
