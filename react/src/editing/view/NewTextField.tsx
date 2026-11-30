@@ -7,7 +7,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { mergeRefs } from "react-aria";
 import { Input, TextField } from "react-aria-components";
@@ -44,8 +43,8 @@ import styles from "./Chip.module.css";
 import { SlipLayerContext, useEditor, useEditorState } from "./context";
 import fieldStyles from "./EditField.module.css";
 import { useFaceOnPage } from "./faceOnPage";
+import { useFieldScale } from "./fieldScale";
 import {
-  fieldScaleOf,
   newTextFieldWidthPt,
   newTextSlipLineOf,
   newTextStyleOf,
@@ -64,7 +63,7 @@ export function NewTextField({ info }: { info: PageInfo }) {
   const insert = draft === null ? null : insertOf(draft);
   const face = insert === null ? null : newTextFaceOf(layout, insert);
   useFaceOnPage(face);
-  const scaled = useFieldScale(draft?.style.size ?? 0, info);
+  const scaled = useFieldScale<HTMLInputElement>(draft?.style.size ?? 0, info);
   const takeFocus = useFocusSent(editor, "field");
   const fieldRef = useMemo(() => mergeRefs<HTMLInputElement>(scaled.ref, takeFocus), [scaled.ref, takeFocus]);
   const slip = useRef<HTMLDivElement>(null);
@@ -139,26 +138,6 @@ export function NewTextField({ info }: { info: PageInfo }) {
         )}
     </>
   );
-}
-
-function useFieldScale(sizePt: number, info: PageInfo) {
-  const field = useRef<HTMLInputElement>(null);
-  const [scale, setScale] = useState(1);
-  const ref = useCallback(
-    (input: HTMLInputElement | null) => {
-      field.current = input;
-      const layer = input?.offsetParent;
-      if (input == null || !(layer instanceof HTMLElement)) return;
-      const resized = new ResizeObserver(() => {
-        const fontPx = parseFloat(getComputedStyle(input).fontSize);
-        setScale(fieldScaleOf(sizePt, { pageWidthPt: info.width, shownPx: layer.clientWidth, fontPx }));
-      });
-      resized.observe(layer);
-      return () => resized.disconnect();
-    },
-    [sizePt, info.width],
-  );
-  return { field, ref, scale };
 }
 
 function useFocusSent(editor: Editor, part: "field" | "faces") {

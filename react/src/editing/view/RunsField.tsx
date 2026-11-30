@@ -5,10 +5,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { isFileDropItem, useDrop } from "react-aria";
+import { isFileDropItem, mergeRefs, useDrop } from "react-aria";
 import { createPortal, flushSync } from "react-dom";
 import type { PageInfo } from "../../api/types";
 import { selectionAcross } from "../caret";
@@ -26,7 +27,8 @@ import { asOneLine, fieldFocused, lineNoteOf, spanDraftOf, stepTyping, troublesI
 import { Chip } from "./Chip";
 import { SlipLayerContext, useEditor, useEditorState } from "./context";
 import { fieldKeyDown, typingStepOf } from "./fieldKeys";
-import { boxOf, fieldPartOf, fieldScaleOf, points, runTextStyle } from "./geometry";
+import { useFieldScale } from "./fieldScale";
+import { boxOf, fieldPartOf, points, runTextStyle } from "./geometry";
 import { useLeaveTyping } from "./leaveTyping";
 import {
   rangeEditedIn,
@@ -102,12 +104,11 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
   const selected = useRef<readonly [number, number]>([0, 0]);
   const composedOver = useRef<readonly [number, number]>([0, 0]);
   const [drawing, setDrawing] = useState(0);
-  const field = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
   const slipLayer = useContext(SlipLayerContext);
-  const [scale, setScale] = useState(1);
   const basePt = line.spans[0]?.size ?? 1;
+  const { field, ref: scaledRef, scale } = useFieldScale<HTMLDivElement>(basePt, info);
   const leave = useLeaveTyping();
 
   const stepField = useCallback(
@@ -162,9 +163,8 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
     [editor, stepField],
   );
 
-  const watch = useCallback(
+  const listen = useCallback(
     (element: HTMLDivElement | null) => {
-      field.current = element;
       if (element === null) return;
       element.addEventListener("beforeinput", beforeInput);
       if (refocus === null && !placed.current) element.focus();
@@ -173,20 +173,11 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
         element.focus();
         selectIn(element, ...selected.current);
       }
-      const layer = element.offsetParent;
-      const resized = new ResizeObserver(() => {
-        const fontPx = parseFloat(getComputedStyle(element).fontSize);
-        const shownPx = layer?.clientWidth ?? 0;
-        setScale(fieldScaleOf(basePt, { pageWidthPt: info.width, shownPx, fontPx }));
-      });
-      if (layer instanceof HTMLElement) resized.observe(layer);
-      return () => {
-        resized.disconnect();
-        element.removeEventListener("beforeinput", beforeInput);
-      };
+      return () => element.removeEventListener("beforeinput", beforeInput);
     },
-    [beforeInput, basePt, info.width, refocus, editor],
+    [beforeInput, refocus, editor],
   );
+  const watch = useMemo(() => mergeRefs(scaledRef, listen), [scaledRef, listen]);
 
   function place(event: FocusEvent<HTMLDivElement>) {
     if (editor.store.get().focusTo !== null) focusMoved(editor);
