@@ -22,12 +22,9 @@ class Problem(Exception):
     def message(self) -> Message:
         return Message(self.type, dict(self.fill))
 
-    def sentence_in(self, language: str) -> str:
-        return words.render(self.message, language)
-
     @property
     def detail(self) -> str:
-        return self.sentence_in(words.ENGLISH)
+        return words.render(self.message)
 
     def __reduce__(self) -> tuple[Any, ...]:
         """Pickled whole from a worker: `fill` isn't in `args`."""
@@ -94,11 +91,8 @@ class ErrorController:
         return claimed
 
     def problem_if_claimed(self, exc: Exception) -> Problem | None:
-        claiming = (row for row in self.rows if isinstance(exc, row.raised))
-        row = next(claiming, None)
-        if row is None:
-            return None
-        return row.problem_of(exc)
+        row = next((row for row in self.rows if isinstance(exc, row.raised)), None)
+        return None if row is None else row.problem_of(exc)
 
     def result_of[T](self, task: Callable[[], T]) -> T:
         """A library's exception may hold a pointer and not cross processes; its meaning can."""
