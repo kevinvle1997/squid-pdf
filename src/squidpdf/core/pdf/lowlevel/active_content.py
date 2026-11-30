@@ -1,18 +1,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pymupdf
 
 from squidpdf.core.pdf.lowlevel.errors import MUPDF_ERRORS
-from squidpdf.core.pdf.lowlevel.objects import (
-    items_of,
-    keys_of,
-    pdf_of,
-    values_of,
-)
+from squidpdf.core.pdf.lowlevel.objects import dictionaries_in, keys_of, pdf_of
 
 _DROPPED_KEYS = (
     "AA",
@@ -64,8 +58,9 @@ class ActiveContent:
             held = mu.pdf_resolve_indirect(mu.pdf_new_indirect(pdf, number, 0))
             outside = _OUTSIDE_STREAM_KEYS if is_stream else ()
             dropped |= _dropped_from(held, outside)
-            for inner in _inner_dictionaries(held):
-                dropped |= _dropped_from(inner, ())
+            # The walk meets `held` first again, with nothing left on it to drop.
+            for dictionary in dictionaries_in(held):
+                dropped |= _dropped_from(dictionary, ())
         return dropped
 
     def _may_name(self, number: int, named: re.Pattern[str]) -> bool:
@@ -107,19 +102,3 @@ def _is_harmless(action: pymupdf.mupdf.PdfObj) -> bool:
         return True
     address = mu.pdf_to_text_string(mu.pdf_dict_gets(action, "URI")).strip().lower()
     return kind == "URI" and address.startswith(_WEB_SCHEMES)
-
-
-def _inner_dictionaries(held: pymupdf.mupdf.PdfObj) -> Iterator[pymupdf.mupdf.PdfObj]:
-    mu = pymupdf.mupdf
-    waiting = values_of(held) if mu.pdf_is_dict(held) else [held]
-    while waiting:
-        node = waiting.pop()
-        if mu.pdf_is_indirect(node):
-            continue
-        if mu.pdf_is_array(node):
-            waiting += items_of(node)
-            continue
-        if not mu.pdf_is_dict(node):
-            continue
-        yield node
-        waiting += values_of(node)
