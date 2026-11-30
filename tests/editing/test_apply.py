@@ -63,6 +63,7 @@ from tests.conftest import (
     cannot_cut,
     each_span,
     named_only,
+    not_erasing,
     saved_as,
     write_runs,
 )
@@ -752,25 +753,9 @@ def _three_pages(path: str) -> str:
     return path
 
 
-@dataclass(frozen=True, slots=True)
-class _NotErasingDriver:
-    driver: PdfDriver
-
-    def erase_text(self, page: int, boxes: list[Rect]) -> list[str]:
-        return ["" for _box in boxes]
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.driver, name)
-
-
-def _not_erasing(path: str) -> PdfDriver:
-    # A PdfDriver through __getattr__, which mypy reads and ty doesn't yet.
-    return cast(PdfDriver, _NotErasingDriver(open_driver(path)))
-
-
 def test_the_redaction_check_reads_each_span_where_the_page_order_put_it(tmp_path):
     path, out = _three_pages(str(tmp_path / "three.pdf")), str(tmp_path / "out.pdf")
-    with open_pdf(path, driver_factory=_not_erasing) as engine:
+    with open_pdf(path, driver_factory=not_erasing) as engine:
         index = engine.index()
         [secret] = [span for span in index if span.text.startswith("SECRET")]
         resolved = _resolved(engine, index, [Redact(secret.id)])
