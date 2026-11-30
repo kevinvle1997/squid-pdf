@@ -4,19 +4,17 @@ import {
   type FocusEvent,
   useCallback,
   useContext,
-  useEffect,
-  useReducer,
+  useMemo,
   useRef,
-  useState,
 } from "react";
-import { isFileDropItem, useDrop } from "react-aria";
+import { isFileDropItem, mergeRefs, useDrop } from "react-aria";
 import { Input, Text, TextField } from "react-aria-components";
 import { createPortal } from "react-dom";
 import type { PageInfo, SpanInfo } from "../../api/types";
 import { selectionAt } from "../caret";
 import { carriesFiles } from "../dropped";
 import { focusMoved } from "../editor";
-import { addFaces, DEFAULT_FACE, previewFaceOf } from "../faces";
+import { DEFAULT_FACE, previewFaceOf } from "../faces";
 import { fitOf, runsPast, settingOf } from "../fit";
 import { attachDropped } from "../fonts";
 import { editableValueIn } from "../formattedValues";
@@ -28,8 +26,10 @@ import { fieldFocused, spanDraftOf, troublesIn, typeInto } from "../typing";
 import { Chip } from "./Chip";
 import { SlipLayerContext, useEditor, useEditorState } from "./context";
 import styles from "./EditField.module.css";
+import { useFaceOnPage } from "./faceOnPage";
 import { fieldKeyDown } from "./fieldKeys";
-import { boxOf, fieldPartOf, fieldScaleOf, fieldWidthPt, points, spanTextStyle } from "./geometry";
+import { useFieldScale } from "./fieldScale";
+import { boxOf, fieldPartOf, fieldWidthPt, points, spanTextStyle } from "./geometry";
 import { useLeaveTyping } from "./leaveTyping";
 
 export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
@@ -41,7 +41,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
   const ranges = redactedRangesOf(reading);
   const sentences = useEditorState((state) => state.doc.sentences);
   const face = font === undefined ? DEFAULT_FACE : previewFaceOf(span, { font, text });
-  useEffect(() => addFaces([face]), [face]);
+  useFaceOnPage(face);
   const placed = useRef(false);
   const glyphs = font?.glyphs ?? {};
   const rules = useEditorState((state) => state.doc.fit);
@@ -65,36 +65,20 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
     const { focusTo } = state;
     return focusTo !== null && "spanId" in focusTo && focusTo.spanId === span.id ? focusTo : null;
   });
-  const field = useRef<HTMLInputElement>(null);
+  const { field, ref: scaledRef, scale } = useFieldScale<HTMLInputElement>(span.size, info);
   const chip = useRef<HTMLDivElement>(null);
   const slipLayer = useContext(SlipLayerContext);
-  const [scale, setScale] = useState(1);
-  const [, measureAgain] = useReducer((times: number) => times + 1, 0);
   const leave = useLeaveTyping();
-  const watchPage = useCallback(
+  const takeRefocus = useCallback(
     (input: HTMLInputElement | null) => {
-      field.current = input;
-      if (refocus !== null && input !== null) {
-        // Sent back while it has focus already: no focus event comes to take it, so it's taken here.
-        if (input === document.activeElement) focusMoved(editor);
-        else input.focus();
-      }
-      const layer = input?.offsetParent;
-      if (input == null || !(layer instanceof HTMLElement)) return;
-      const resized = new ResizeObserver(() => {
-        const fontPx = parseFloat(getComputedStyle(input).fontSize);
-        setScale(fieldScaleOf(span.size, { pageWidthPt: info.width, shownPx: layer.clientWidth, fontPx }));
-      });
-      resized.observe(layer);
-      // A face that loads once the field is open draws its letters wider or narrower than first measured.
-      document.fonts.addEventListener("loadingdone", measureAgain);
-      return () => {
-        resized.disconnect();
-        document.fonts.removeEventListener("loadingdone", measureAgain);
-      };
+      if (refocus === null || input === null) return;
+      // Sent back while it has focus already: no focus event comes to take it, so it's taken here.
+      if (input === document.activeElement) focusMoved(editor);
+      else input.focus();
     },
-    [span.size, info.width, refocus, editor],
+    [refocus, editor],
   );
+  const watchPage = useMemo(() => mergeRefs(scaledRef, takeRefocus), [scaledRef, takeRefocus]);
   const { dropProps } = useDrop({
     ref: field,
     onDrop: (event) => {
