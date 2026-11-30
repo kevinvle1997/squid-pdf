@@ -40,10 +40,6 @@ export function unionOf(spans: readonly SpanInfo[]): Box {
   };
 }
 
-export function startsALine(lines: ReadonlyMap<string, Line>, span: SpanInfo): boolean {
-  return (lines.get(span.id)?.id ?? span.id) === span.id;
-}
-
 export function runsEdited(
   runs: readonly string[],
   { start, end, typed }: { start: number; end: number; typed: string },

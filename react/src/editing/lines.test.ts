@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { aBoldSentence, aDoc, aSpan, RULES } from "../fixtures";
-import { deletedBy, lineDrawnAs, linesBySpan, runsEdited, runsRedrawn, runTypedInto, startsALine } from "./lines";
+import { deletedBy, lineDrawnAs, linesBySpan, runsEdited, runsRedrawn, runTypedInto } from "./lines";
 import { fontsByObject } from "./spanFonts";
 
 const before = aSpan({ id: "before", text: "Text is grouped into ", bbox: { x0: 72, y0: 100, x1: 160, y1: 112 } });
@@ -25,12 +25,8 @@ test("each span of a line finds the one line, its spans left to right, the box t
   expect(lines.get("after")).toBe(line);
 });
 
-test("a span on no line of more than one is on none listed, and starts its own", () => {
-  const lines = linesBySpan(doc);
-  expect(lines.has("heading")).toBe(false);
-  expect(startsALine(lines, heading)).toBe(true);
-  expect(startsALine(lines, before)).toBe(true);
-  expect(startsALine(lines, bold)).toBe(false);
+test("a span on no line of more than one is on none listed", () => {
+  expect(linesBySpan(doc).has("heading")).toBe(false);
 });
 
 test("a line naming a span the document lacks is no line", () => {
