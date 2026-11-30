@@ -21,15 +21,9 @@
 /* The page never themes, so neither do the caret and the selection on it, in either theme. */
 .field ::selection, .troubleField ::selection { background: var(--sheet-rule); color: var(--sheet-ink); }
 .troubleField { box-shadow: inset 0 -2px 0 var(--mark-warn), 0 0 0 1px var(--mark-warn-soft); }
-.roomEnds {
-  position: absolute; z-index: var(--z-field);
-  margin-block: calc(-1 * var(--s1)); padding-block: var(--s1);
-  border-inline-start: 2px dashed var(--mark-warn);
-  pointer-events: none;
-}
+.roomEnds { composes: roomEnds from "./EditField.module.css"; }
 .valueRing { composes: valueRing from "./EditField.module.css"; }
 @media (forced-colors: active) {
   .field { outline: 2px solid Highlight; }
   .troubleField { outline: 2px dashed CanvasText; }
-  .roomEnds { border-color: CanvasText; }
 }
