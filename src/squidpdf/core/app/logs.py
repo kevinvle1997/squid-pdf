@@ -160,13 +160,16 @@ class LogController:
         /,
         *,
         level: _Level | None = None,
-        **fields: _Field,
+        **fields: _Field | None,
     ) -> None:
         facts = event.value
         if (failure is not None) != (facts.outcome is _FAILED):
             raise TypeError(f"{facts.written}: what failed goes with a failed event, and only")
         words = [f"{facts.outcome:<{_OUTCOME_WIDTH}}", self.module, facts.written]
-        words += [f"{key}={_written(value)}" for key, value in fields.items()]
+        # A field that's None is a fact this line lacks: left out, not written as a word.
+        words += [
+            f"{key}={_written(value)}" for key, value in fields.items() if value is not None
+        ]
         if isinstance(failure, Problem):
             words.append(f"problem={failure.type}")
         request_id = _REQUEST_ID.get()
