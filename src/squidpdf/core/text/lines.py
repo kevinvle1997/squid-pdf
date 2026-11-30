@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
+from itertools import pairwise
 
 import squidpdf.core.constants as constants
 from squidpdf.core.types import Rect, Span
@@ -53,7 +54,7 @@ def _each_baseline(spans: list[Span]) -> Iterator[list[Span]]:
 
 def _chains(baseline: list[Span]) -> Iterator[list[Span]]:
     chain = baseline[:1]
-    for previous, span in zip(baseline, baseline[1:], strict=False):
+    for previous, span in pairwise(baseline):
         if not _reads_on(previous, span):
             yield chain
             chain = []
