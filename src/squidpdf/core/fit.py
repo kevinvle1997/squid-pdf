@@ -76,7 +76,7 @@ class LineFit:
         letters = {} if pooled is None else pooled.every_letter()
         copies = {ch: copy.widths[ch] for ch, copy in letters.items()}
         try:
-            listed = self.fonts.listed_widths(span)
+            listed = self.fonts.listed_widths(span) or {}
         except DriverError:
-            listed = None
-        return ({} if listed is None else listed) | copies
+            listed = {}
+        return listed | copies
