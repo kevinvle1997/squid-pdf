@@ -7,7 +7,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from functools import cache, partial
+from functools import cache, partial, reduce
 from itertools import chain, count
 from typing import Any
 
@@ -105,6 +105,8 @@ _PICTURE_KINDS = ("fill-image", "fill-imgmask", "fill-shade")
 _TEXT_FIELD_KINDS = ("Text", "ComboBox", "ListBox")
 
 _STRIP_PAD_PT = 0.1
+# A line's height or so: the letter before a box's first is read too, as a whole page reads it.
+_READ_AROUND_PT = 12.0
 # Every font's glyph boxes reach just above the baseline; few reach the next line's.
 _STRIP_LIFTS = (0.05, 0.2)
 
@@ -301,9 +303,15 @@ class _MuPDFDriver:
         ]
 
     def _letters(
-        self, page: int, *, near: list[Rect], flags: int = _TEXT_FLAGS
+        self,
+        page: int,
+        *,
+        near: list[Rect],
+        flags: int = _TEXT_FLAGS,
+        within: Rect | None = None,
     ) -> _PageLetters:
-        blocks = self.doc[page].get_text("rawdict", flags=flags)["blocks"]
+        clip = None if within is None else (within.x0, within.y0, within.x1, within.y1)
+        blocks = self.doc[page].get_text("rawdict", flags=flags, clip=clip)["blocks"]
         lines = (line for line in _each_line(blocks) if _meets_any(line["bbox"], near))
         return _page_letters(list(_each_letter(lines)))
 
@@ -407,7 +415,8 @@ class _MuPDFDriver:
         changed = self._changed_page(page)
         named = dict(zip(changed.mark_names(len(boxes)), boxes, strict=True))
         changed.keep_places(self.file.redraw_places.mark(page, named))
-        letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS)
+        # Read around the boxes alone: it only finds each strip; the read after is the check.
+        letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS, within=_around(boxes))
         with self.file.redaction.links_kept(page):
             self.file.redaction.redact(
                 page, [_strip_along(letters.inside(box)) or box for box in boxes]
@@ -832,6 +841,14 @@ def _meets(line_box: tuple[float, float, float, float], box: Rect) -> bool:
 def _middle_of(bbox: tuple[float, float, float, float]) -> tuple[float, float]:
     x0, y0, x1, y1 = bbox
     return (x0 + x1) / 2, (y0 + y1) / 2
+
+
+def _around(boxes: list[Rect]) -> Rect | None:
+    """None for no boxes, or one with no edges to read within: the whole page then."""
+    edges = [edge for box in boxes for edge in (box.x0, box.y0, box.x1, box.y1)]
+    if not boxes or not all(map(math.isfinite, edges)):
+        return None
+    return reduce(Rect.union, boxes).grown(_READ_AROUND_PT)
 
 
 def _strip_along(letters: list[_Letter]) -> Rect | None:
