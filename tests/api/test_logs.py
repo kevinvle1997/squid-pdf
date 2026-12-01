@@ -4,6 +4,8 @@ import hashlib
 from pathlib import Path
 from typing import get_args
 
+import pymupdf
+
 from squidpdf.core import Fidelity
 from squidpdf.editing.export import _TALLY_OF  # noqa: PLC2701 (every fidelity has a tally)
 from tests.api.conftest import (
@@ -57,6 +59,23 @@ def _substitute_lines(lines: list[str]) -> list[dict[str, str]]:
 
 def _replaced(span: dict, text: str) -> dict:
     return {"kind": "replace", "span_id": span["id"], "text": text}
+
+
+def test_an_export_with_a_redaction_gives_mupdf_nothing_to_say(
+    app, browser, pdf_bytes, monkeypatch
+):
+    # In the test's own process: what MuPDF says, it writes to its process's output, the log.
+    monkeypatch.setattr(app.state, "pool", InProcess())
+    mine = browser()
+    doc = upload(mine, pdf_bytes).json()
+    made = span_starting(doc, 0, "Made")
+    pymupdf.TOOLS.reset_mupdf_warnings()
+
+    body = {"edits": [{"kind": "redact", "span_id": made["id"]}]}
+    response = mine.post(f"/api/documents/{doc['id']}/export", json=body)
+
+    assert_equal(response.status_code, 200, "the export's status")
+    assert_equal(pymupdf.TOOLS.mupdf_warnings(), "", "what MuPDF said on the way")
 
 
 def test_an_export_counts_its_edits_by_whether_they_kept_their_font_and_names_each_substitute(
