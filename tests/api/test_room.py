@@ -4,7 +4,7 @@ import pymupdf
 import pytest
 
 from squidpdf.core import Message, words
-from tests.api.conftest import span_starting, upload
+from tests.api.conftest import around, span_starting, upload
 from tests.helpers import assert_at_least, assert_close, assert_equal
 
 _SIZE = 10
@@ -94,7 +94,7 @@ def test_an_edit_into_its_room_fits_and_one_past_it_says_how_far_past(mine, room
 
     def fit_of(text: str) -> dict:
         edit = {"kind": "replace", "span_id": span["id"], "text": text}
-        body = {"edits": [edit], "scale": 2, "regions": []}
+        body = {"edits": [edit], "scale": 2, "regions": [around(span)]}
         return mine.post(url, json=body).json()["fits"][span["id"]]
 
     fits_in_room = fit_of(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import assert_never
 
@@ -397,24 +397,33 @@ def new_text_turns(engine: Engine, resolved: Resolved) -> list[QuarterTurn]:
     ]
 
 
-def fits_of(engine: Engine, resolved: Resolved) -> EditFits:
-    """Call it before `run`: erasing can drop the fonts it measures with."""
+def fits_of(
+    engine: Engine, resolved: Resolved, *, pages: Collection[int] | None = None
+) -> EditFits:
+    """Of the edits on `pages` alone, where given. Before `run`: erasing can drop a font."""
     fits = {
         edited_span.span.id: _fit_of(
             engine, edited_span, room_pt=resolved.rooms[edited_span.span.id]
         )
         for edited_span in resolved.span_edits
+        if _is_on(pages, edited_span.span.page)
     }
-    lines = {cut.key: _line_fit_of(engine, cut) for cut in resolved.line_edits}
+    line_edits = [cut for cut in resolved.line_edits if _is_on(pages, cut.edited.line[0].page)]
+    lines = {cut.key: _line_fit_of(engine, cut) for cut in line_edits}
     return EditFits(
         replaces={span_id: fit for span_id, fit in fits.items() if fit is not None},
         lines=lines,
-        redraws=_redraws_of(engine, resolved.line_edits, lines),
+        redraws=_redraws_of(engine, line_edits, lines),
         inserts={
             position: insert_fit(engine, insert)
             for position, insert in resolved.inserts.items()
+            if _is_on(pages, insert.page)
         },
     )
+
+
+def _is_on(pages: Collection[int] | None, page: int) -> bool:
+    return pages is None or page in pages
 
 
 def _fit_of(engine: Engine, edited_span: _EditedSpan, *, room_pt: float) -> Fitted | None:

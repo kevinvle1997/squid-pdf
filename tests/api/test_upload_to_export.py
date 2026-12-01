@@ -54,7 +54,7 @@ def test_a_fix_checked_before_it_is_made_downloads_in_the_documents_own_font(
 
     text = delivery["text"].replace("14 March", "2 March")
     replace = {"kind": "replace", "span_id": delivery["id"], "text": text}
-    body = {"edits": [replace], "scale": _SCALE, "regions": []}
+    body = {"edits": [replace], "scale": _SCALE, "regions": [around(delivery)]}
     fit = mine.post(f"/api/documents/{doc['id']}/render", json=body).json()["fits"]
     fit = fit[delivery["id"]]
     assert_at_most(fit["delta_pt"], TOLERANCE_PT, "points past the original")
@@ -63,7 +63,7 @@ def test_a_fix_checked_before_it_is_made_downloads_in_the_documents_own_font(
     changed = preview != _strip(mine, doc, [], delivery)
     assert_true(changed, "the strip over the line shows the fix")
     accented = {**replace, "text": text.replace("March", "Mars é")}
-    body = {"edits": [accented], "scale": _SCALE, "regions": []}
+    body = {"edits": [accented], "scale": _SCALE, "regions": [around(delivery)]}
     said = mine.post(f"/api/documents/{doc['id']}/render", json=body).json()["fits"]
     assert_in(own["look_alike"], said[delivery["id"]]["message"], "the face that draws é")
 
