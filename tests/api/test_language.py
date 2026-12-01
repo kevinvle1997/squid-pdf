@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from squidpdf.core import words
-from tests.api.conftest import NOT_A_PDF
+from tests.api.conftest import NOT_A_PDF, around
 from tests.conftest import PSEUDO, pseudo_sentence
 from tests.helpers import assert_equal, assert_in, assert_problem
 
@@ -109,7 +109,7 @@ def test_render_says_what_went_wrong_in_the_language_asked_for(pseudo, mine, doc
         {"kind": "replace", "span_id": "nosuchspan00", "text": "x"},
         {"kind": "replace", "span_id": span["id"], "text": span["text"] + "!!"},
     ]
-    body = {"edits": edits, "scale": 2, "regions": []}
+    body = {"edits": edits, "scale": 2, "regions": [around(span)]}
     response = mine.post(f"/api/documents/{doc['id']}/render", json=body, headers=_in(PSEUDO))
     assert_equal(response.headers["content-language"], PSEUDO, "the language it's in")
     assert_in("Accept-Language", response.headers["vary"], "what the answer varies by")

@@ -127,7 +127,8 @@ def _draw_regions(
     free_space = kept_free_space(documents, folder, index)
     with documents.open_original(folder) as engine:
         resolved = resolve(engine, index, free_space=free_space, edits=edits)
-        fits = fits_of(engine, resolved)
+        # Only the drawn pages': a fit reads its page, and the browser keeps no other page's.
+        fits = fits_of(engine, resolved, pages=strips.keys())
         steps = plan(engine, resolved, fits, strips=strips)
         redactions = redactions_of(
             engine, resolved, redacted_by(steps), edited=edited_by(steps)

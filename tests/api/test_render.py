@@ -103,7 +103,7 @@ def test_a_replace_too_long_says_by_how_much_and_a_way_out_taken_says_nothing(mi
     span = span_starting(doc, 0, "Made")
     edit = {"kind": "replace", "span_id": span["id"], "text": span["text"] + _LONGER}
 
-    fit = render(mine, doc, [edit], []).json()["fits"][span["id"]]
+    fit = render(mine, doc, [edit], [around(span)]).json()["fits"][span["id"]]
 
     past_tolerance = math.nextafter(TOLERANCE_PT, math.inf)
     assert_at_least(fit["delta_pt"], past_tolerance, "points past the original")
@@ -117,7 +117,8 @@ def test_a_replace_too_long_says_by_how_much_and_a_way_out_taken_says_nothing(mi
     assert_close(
         percent, fit["delta_pt"] / wide * 100, 1, "how far past, as a share of the line"
     )
-    shrunk = render(mine, doc, [{**edit, "strategy": "shrink"}], []).json()["fits"][span["id"]]
+    shrunk_edit = {**edit, "strategy": "shrink"}
+    shrunk = render(mine, doc, [shrunk_edit], [around(span)]).json()["fits"][span["id"]]
     assert_equal((shrunk["strategy"], shrunk["message"]), ("shrink", None), "a way out taken")
 
 
@@ -351,6 +352,32 @@ def test_an_edits_fit_says_how_it_is_drawn_as_its_export_counts_it(
     assert_equal(upload_verdict, expected, "the span, judged on its own text, its copy usable")
     assert_equal((fit["fidelity"], fit["substitute"]), verdict, "the edit, as render says it")
     assert_equal(counts, {counted: "1"}, "the edit, as its export counts it")
+
+
+def test_a_render_says_the_fit_of_each_edit_on_the_pages_it_draws_and_of_no_other(mine, doc):
+    title = span_starting(doc, 0, "SERVICES")
+    made = span_starting(doc, 0, "Made")
+    elsewhere = next(span for span in doc["spans"] if span["page"] == 1)
+    edits = [
+        {"kind": "replace", "span_id": title["id"], "text": "SERVICE AGREEMENT"},
+        {"kind": "replace", "span_id": made["id"], "text": made["text"] + " too"},
+        {"kind": "replace", "span_id": elsewhere["id"], "text": elsewhere["text"] + " too"},
+        _INSERT,
+        {**_INSERT, "page": 1},
+    ]
+
+    # Only the title's rows are drawn: the line under it is fitted too, being on the page.
+    first_page = render(mine, doc, edits, [around(title)]).json()
+    both_pages = render(mine, doc, edits, [around(title), {"page": 1}]).json()
+
+    def fitted(rendered: dict) -> tuple[list[str], list[int]]:
+        return sorted(rendered["fits"]), [fit["edit"] for fit in rendered["insert_fits"]]
+
+    on_first = sorted([title["id"], made["id"]])
+    assert_equal(fitted(first_page), (on_first, [3]), "the first page's edits alone")
+    every_span = sorted([title["id"], made["id"], elsewhere["id"]])
+    assert_equal(fitted(both_pages), (every_span, [3, 4]), "both pages' edits")
+    assert_equal(first_page["skipped"], [], "no edit is skipped for its page not being drawn")
 
 
 _PAGE_FONT = "the page's"
