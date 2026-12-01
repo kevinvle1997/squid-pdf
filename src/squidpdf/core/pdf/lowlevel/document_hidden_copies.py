@@ -281,6 +281,8 @@ class DocumentHiddenCopies:
         held = (
             mu.pdf_resolve_indirect(mu.pdf_new_indirect(pdf, number, 0))
             for number in range(1, mu.pdf_xref_len(pdf))
+            # A number whose object is gone, as a redraw's mark is: asked for, MuPDF logs it.
+            if mu.pdf_object_exists(pdf, number)
         )
         for value in chain([mu.pdf_trailer(pdf)], held):
             for dictionary in dictionaries_in(value):
