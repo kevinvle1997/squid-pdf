@@ -106,7 +106,7 @@ _TEXT_FIELD_KINDS = ("Text", "ComboBox", "ListBox")
 
 _STRIP_PAD_PT = 0.1
 # A line's height or so: the letter before a box's first is read too, as a whole page reads it.
-_READ_AROUND_PT = 12.0
+_READ_PAD_PT = 12.0
 # Every font's glyph boxes reach just above the baseline; few reach the next line's.
 _STRIP_LIFTS = (0.05, 0.2)
 
@@ -416,7 +416,7 @@ class _MuPDFDriver:
         named = dict(zip(changed.mark_names(len(boxes)), boxes, strict=True))
         changed.keep_places(self.file.redraw_places.mark(page, named))
         # Read around the boxes alone: it only finds each strip; the read after is the check.
-        letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS, within=_around(boxes))
+        letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS, within=_box_around(boxes))
         with self.file.redaction.links_kept(page):
             self.file.redaction.redact(
                 page, [_strip_along(letters.inside(box)) or box for box in boxes]
@@ -843,12 +843,13 @@ def _middle_of(bbox: tuple[float, float, float, float]) -> tuple[float, float]:
     return (x0 + x1) / 2, (y0 + y1) / 2
 
 
-def _around(boxes: list[Rect]) -> Rect | None:
+def _box_around(boxes: list[Rect]) -> Rect | None:
     """None for no boxes, or one with no edges to read within: the whole page then."""
     edges = [edge for box in boxes for edge in (box.x0, box.y0, box.x1, box.y1)]
-    if not boxes or not all(map(math.isfinite, edges)):
+    has_edges = bool(boxes) and all(map(math.isfinite, edges))
+    if not has_edges:
         return None
-    return reduce(Rect.union, boxes).grown(_READ_AROUND_PT)
+    return reduce(Rect.union, boxes).grown(_READ_PAD_PT)
 
 
 def _strip_along(letters: list[_Letter]) -> Rect | None:
