@@ -14,7 +14,7 @@ import pymupdf
 
 from squidpdf.core.pdf.lowlevel.lexing import lexer_of, tokens_in
 from squidpdf.core.pdf.lowlevel.objects import pdf_of
-from squidpdf.core.pdf.lowlevel.pages import to_pdf_matrix, unturned
+from squidpdf.core.pdf.lowlevel.pages import as_pymupdf_rect, to_pdf_matrix, unturned
 from squidpdf.core.types import Rect
 
 # A marked-content point (`MP`), which draws nothing and every reader skips.
@@ -48,7 +48,9 @@ class RedrawPlaces:
         # A mark reaches the filter's output only as content run through it: each a stream.
         streams = {name: _stream_of(pdf, _MARK.format(name=name)) for name in boxes}
         marks = _Marks(
-            unmarked={name: _edges_of(_pdf_rect(box) * in_pdf) for name, box in boxes.items()},
+            unmarked={
+                name: _edges_of(as_pymupdf_rect(box) * in_pdf) for name, box in boxes.items()
+            },
             streams=streams,
         )
         options = mu.PdfFilterOptions()
@@ -194,10 +196,6 @@ def _stream_of(pdf: pymupdf.mupdf.PdfDocument, content: str) -> pymupdf.mupdf.Pd
     return mu.pdf_add_stream(
         pdf, mu.fz_new_buffer_from_copied_data(content.encode()), mu.PdfObj(), 0
     )
-
-
-def _pdf_rect(box: Rect) -> pymupdf.Rect:
-    return pymupdf.Rect(box.x0, box.y0, box.x1, box.y1)
 
 
 def _edges_of(box: pymupdf.Rect) -> _Edges:

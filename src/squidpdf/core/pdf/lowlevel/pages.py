@@ -5,6 +5,12 @@ from contextlib import contextmanager
 
 import pymupdf
 
+from squidpdf.core.types import Rect
+
+
+def as_pymupdf_rect(box: Rect) -> pymupdf.Rect:
+    return pymupdf.Rect(box.x0, box.y0, box.x1, box.y1)
+
 
 def to_pdf_matrix(doc: pymupdf.Document, page: int) -> pymupdf.Matrix:
     mu = pymupdf.mupdf

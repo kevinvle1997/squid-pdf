@@ -15,7 +15,7 @@ from squidpdf.core.pdf.lowlevel.objects import (
     text_of,
     values_of,
 )
-from squidpdf.core.pdf.lowlevel.pages import to_pdf_matrix, unturned
+from squidpdf.core.pdf.lowlevel.pages import as_pymupdf_rect, to_pdf_matrix, unturned
 from squidpdf.core.types import Rect
 
 
@@ -83,7 +83,7 @@ class PageRedaction:
     ) -> None:
         """From Annots: PyMuPDF's links leave out what MuPDF can't follow, as a script."""
         listed = _listed_annotations(self.doc, page)
-        boxes_shown = [pymupdf.Rect(box.x0, box.y0, box.x1, box.y1) for box in boxes]
+        boxes_shown = list(map(as_pymupdf_rect, boxes))
         for link in _links_on(self.doc, page):
             over = any(link.area.intersects(box) for box in boxes_shown)
             held = holding is None or any(map(holding, _texts_of_link(link.annotation)))

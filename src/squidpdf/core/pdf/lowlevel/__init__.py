@@ -14,6 +14,7 @@ from squidpdf.core.pdf.lowlevel.objects import (
     PDF_REFERENCE as PDF_REFERENCE,
     object_number as object_number,
 )
+from squidpdf.core.pdf.lowlevel.pages import as_pymupdf_rect as as_pymupdf_rect
 from squidpdf.core.pdf.lowlevel.redraw_places import (
     RedrawPlace as RedrawPlace,
     mark_name as mark_name,

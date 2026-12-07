@@ -27,6 +27,7 @@ from squidpdf.core.pdf.lowlevel import (
     PDF_REFERENCE,
     PdfFile,
     RedrawPlace,
+    as_pymupdf_rect,
     mark_name,
     object_number,
     pdf_file,
@@ -226,10 +227,7 @@ class _MuPDFDriver:
         """Cut from the whole page: a clip changes how MuPDF draws pictures, showing a seam."""
         drawn = _drawn(self.doc[page], scale)
         to_pixels = pymupdf.Matrix(scale, scale)
-        return [
-            _cut(drawn, (pymupdf.Rect(box.x0, box.y0, box.x1, box.y1) * to_pixels).irect)
-            for box in boxes
-        ]
+        return [_cut(drawn, (as_pymupdf_rect(box) * to_pixels).irect) for box in boxes]
 
     def text_lines(self, page: int) -> list[list[TextPiece]]:
         """Text names a font only by name: two fonts read as one name give the first."""
@@ -310,7 +308,7 @@ class _MuPDFDriver:
         flags: int = _TEXT_FLAGS,
         within: Rect | None = None,
     ) -> _PageLetters:
-        clip = None if within is None else (within.x0, within.y0, within.x1, within.y1)
+        clip = None if within is None else as_pymupdf_rect(within)
         blocks = self.doc[page].get_text("rawdict", flags=flags, clip=clip)["blocks"]
         lines = (line for line in _each_line(blocks) if _meets_any(line["bbox"], near))
         return _page_letters(list(_each_letter(lines)))
