@@ -97,7 +97,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
   const newTextNotes = keepMarks ? newTexts : NO_NEW_TEXTS;
   const paper = useBarePaper(index, info);
   const [landedSrc, setLandedSrc] = useState<string | null>(null);
-  const quickSrc = quickSrcShown(page, { landedSrc });
+  const quickSrc = quickSrcShown(page, landedSrc);
   const exactLanded = (image: HTMLImageElement) => {
     imageLoaded(editor, index);
     if (page.quickSrc === null) return;
