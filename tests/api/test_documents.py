@@ -55,10 +55,8 @@ class _CountingPool:
     sent: int = 0
     at_work: int = 0
     most_at_work: int = 0
-
-    @property
-    def worker_count(self) -> int:
-        return self.pool.worker_count
+    # Shared out as on a host with this many, whatever this one's cores: its pool runs them.
+    worker_count: int = 3
 
     async def run[T](self, timeout: float, task: Callable[[], T]) -> T:
         self.sent += 1
@@ -158,7 +156,7 @@ def test_a_long_upload_shared_out_downloads_no_copy_of_a_font_that_lacks_no_lett
     downloads = tmp_path / "downloads"
     documents = replace(FOLDER_STORE, google_download=partial(_poppins_noting, log=downloads))
     monkeypatch.setattr(constants, "SPANS_PER_SHARE", 1)
-    with own_app.started(WORKERS=3) as server:
+    with own_app.started() as server:
         monkeypatch.setattr(own_app.app.state, "documents", documents)
         counting = _CountingPool(own_app.app.state.pool)
         monkeypatch.setattr(own_app.app.state, "pool", counting)
