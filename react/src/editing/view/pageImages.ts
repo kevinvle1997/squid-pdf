@@ -12,10 +12,10 @@ const PAGES_AHEAD = 2;
 /** On their way before the editor is drawn, at the address its pages then ask, which take them. */
 export function askForFirstPages(doc: Document): AskedAhead {
   const addresses = doc.pages.slice(0, PAGES_AHEAD).map((_, page) => pageUrl(doc, page, SCREEN_SCALE));
-  return new Map(addresses.map((address) => [address, askedAhead(address)]));
+  return new Map(addresses.map((address) => [address, imageAskedAhead(address)]));
 }
 
-function askedAhead(address: string): Promise<Blob> {
+function imageAskedAhead(address: string): Promise<Blob> {
   const image = pageImage(address);
   // Not yet a failure to report: the page that takes it says it.
   image.catch(() => undefined);

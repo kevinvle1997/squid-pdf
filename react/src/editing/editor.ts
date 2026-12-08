@@ -153,7 +153,7 @@ export interface EditorState {
   readonly focusFont: string | null;
   readonly shownMismatches: ReadonlySet<string>;
   readonly mutedFonts: ReadonlySet<string>;
-  readonly images: ReadonlyMap<number, FailedImage>;
+  readonly failedImages: ReadonlyMap<number, FailedImage>;
   readonly heldImages: ReadonlyMap<number, HeldImage>;
   readonly find: FindState;
   readonly shortcutsOpen: boolean;
@@ -168,7 +168,7 @@ export interface Editor {
   readonly reopener: Reopener;
   readonly queue: RenderQueue;
   readonly near: Set<number>;
-  readonly asking: Set<string>; // page images on their way, by address
+  readonly imagesOnTheirWay: Set<string>; // by address
   readonly askedAhead: Map<string, Promise<Blob>>;
   readonly retries: Map<number, ReturnType<typeof setTimeout>>;
   readonly finding: { timer?: ReturnType<typeof setTimeout> };
@@ -257,7 +257,7 @@ export function createEditor(file: File, opened: Document, scale: number): Edito
     focusFont: null,
     shownMismatches: new Set(),
     mutedFonts: new Set(),
-    images: new Map(),
+    failedImages: new Map(),
     heldImages: new Map(),
     find: FIND_CLOSED,
     shortcutsOpen: false,
@@ -280,7 +280,7 @@ export function createEditor(file: File, opened: Document, scale: number): Edito
     reopener,
     queue,
     near,
-    asking: new Set(),
+    imagesOnTheirWay: new Set(),
     askedAhead: new Map(),
     retries: new Map(),
     finding: {},
