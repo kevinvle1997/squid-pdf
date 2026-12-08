@@ -72,7 +72,7 @@ export function pageState(state: EditorState, index: number): PageState {
     changed: state.shownMismatches.size > 0 && changedWordsCount(state) > 0,
     disagreement: state.disagreements.get(index),
     src: state.heldImages.get(index)?.src,
-    image: state.images.get(index),
+    image: state.failedImages.get(index),
     typingIn: state.draft?.kind === "span" && state.draft.page === index ? state.draft.spanId : null,
     newTextAt: newTextDraftOn(state, index)?.origin ?? null,
     newTextTypedAgain: newTextDraftOn(state, index)?.of?.newTextId ?? null,

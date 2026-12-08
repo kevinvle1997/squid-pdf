@@ -40,19 +40,19 @@ afterEach(() => {
 test("a page image that fails says why on its page, heard once for every page, and is asked for again after a wait that doubles", async () => {
   editor.near.add(0).add(1);
   await askForImage(editor, 0);
-  expect(editor.store.get().images.get(0)).toEqual({ tries: 0, failed: BUSY });
+  expect(editor.store.get().failedImages.get(0)).toEqual({ tries: 0, failed: BUSY });
   expect(editor.store.get().announcement.text).toBe(BUSY);
   const { announcement } = editor.store.get();
   await askForImage(editor, 1);
-  expect(editor.store.get().images.get(1)?.failed).toBe(BUSY);
+  expect(editor.store.get().failedImages.get(1)?.failed).toBe(BUSY);
   expect(editor.store.get().announcement).toBe(announcement);
 
   await vi.advanceTimersByTimeAsync(IMAGE_RETRY_FIRST_MS);
-  expect(editor.store.get().images.get(0)?.tries).toBe(1);
+  expect(editor.store.get().failedImages.get(0)?.tries).toBe(1);
   await vi.advanceTimersByTimeAsync(IMAGE_RETRY_FIRST_MS);
-  expect(editor.store.get().images.get(0)?.tries).toBe(1);
+  expect(editor.store.get().failedImages.get(0)?.tries).toBe(1);
   await vi.advanceTimersByTimeAsync(IMAGE_RETRY_FIRST_MS);
-  expect(editor.store.get().images.get(0)?.tries).toBe(2);
+  expect(editor.store.get().failedImages.get(0)?.tries).toBe(2);
   expect(pageImage).toHaveBeenCalledTimes(6);
   expect(editor.store.get().announcement).toBe(announcement);
 });
@@ -85,7 +85,7 @@ test("a page image that doesn't draw is let go, its page waits blank, with nothi
   expect(updates).toHaveBeenCalledOnce();
   expect(revoked).toHaveBeenCalledWith(held?.src);
   expect(editor.store.get().heldImages.has(0)).toBe(false);
-  expect(editor.store.get().images.get(0)).toEqual({ tries: 0, failed: null });
+  expect(editor.store.get().failedImages.get(0)).toEqual({ tries: 0, failed: null });
   expect(editor.store.get().announcement).toBe(announcement);
   await vi.advanceTimersByTimeAsync(IMAGE_RETRY_FIRST_MS);
   expect(pageImage).toHaveBeenCalledTimes(2);
@@ -165,5 +165,5 @@ test("a page image the server says is gone, of a document really gone, opens it 
     ]),
   );
   expect(upload).toHaveBeenCalledOnce();
-  expect(editor.store.get().images.size).toBe(0);
+  expect(editor.store.get().failedImages.size).toBe(0);
 });

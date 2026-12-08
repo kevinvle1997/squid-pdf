@@ -25,15 +25,15 @@ export function takeAskedAhead(editor: Editor, asked: AskedAhead): void {
 export async function askForImage(editor: Editor, page: number): Promise<void> {
   const { doc, scale, heldImages } = editor.store.get();
   const address = pageUrl(doc, page, scale);
-  if (heldImages.get(page)?.address === address || editor.asking.has(address)) return;
-  editor.asking.add(address);
+  if (heldImages.get(page)?.address === address || editor.imagesOnTheirWay.has(address)) return;
+  editor.imagesOnTheirWay.add(address);
   try {
     const image = await (editor.askedAhead.get(address) ?? pageImage(address));
     hold(editor, page, { address, image });
   } catch (error) {
-    await imageFailed(editor, page, { error, askedOf: doc.id });
+    await imageFailed(editor, page, { error, docId: doc.id });
   } finally {
-    editor.asking.delete(address);
+    editor.imagesOnTheirWay.delete(address);
     editor.askedAhead.delete(address);
   }
 }
@@ -44,7 +44,7 @@ export function askForNearImages(editor: Editor): void {
 
 export function letGoOfImages(editor: Editor): void {
   for (const { src } of editor.store.get().heldImages.values()) URL.revokeObjectURL(src);
-  editor.asking.clear();
+  editor.imagesOnTheirWay.clear();
   editor.askedAhead.clear();
   editor.store.set({ heldImages: new Map() });
 }
@@ -52,7 +52,7 @@ export function letGoOfImages(editor: Editor): void {
 function hold(editor: Editor, page: number, { address, image }: { address: string; image: Blob }): void {
   const { doc, scale, heldImages } = editor.store.get();
   // The editor closed since, zoomed, or read or opened its document again: this address is no longer the page's.
-  if (!editor.asking.has(address) || address !== pageUrl(doc, page, scale)) return;
+  if (!editor.imagesOnTheirWay.has(address) || address !== pageUrl(doc, page, scale)) return;
   const held = new Map(heldImages);
   // Let go first, so the page is held anew as the last to arrive.
   letGo(held, page);
@@ -79,7 +79,7 @@ function letGo(held: Map<number, HeldImage>, page: number): void {
 async function imageFailed(
   editor: Editor,
   page: number,
-  { error, askedOf }: { error: unknown; askedOf: string },
+  { error, docId }: { error: unknown; docId: string },
 ): Promise<void> {
   const { reopener } = editor;
   if (isGone(error)) {
@@ -92,7 +92,7 @@ async function imageFailed(
       return;
     }
     // Opened again: the near pages are asked for at their new address as it opens.
-    if (reopener.doc.id !== askedOf) return;
+    if (reopener.doc.id !== docId) return;
   }
   failedOnPage(editor, page, { why: sentenceOf(error) });
 }
@@ -107,17 +107,17 @@ export function imageUnreadable(editor: Editor, page: number): void {
 }
 
 export function imageLoaded(editor: Editor, page: number): void {
-  const { images } = editor.store.get();
-  if (!images.has(page)) return;
+  const { failedImages } = editor.store.get();
+  if (!failedImages.has(page)) return;
   clearTimeout(editor.retries.get(page));
   editor.retries.delete(page);
-  const rest = new Map(images);
+  const rest = new Map(failedImages);
   rest.delete(page);
-  editor.store.set({ images: rest });
+  editor.store.set({ failedImages: rest });
 }
 
 export function retryImages(editor: Editor): void {
-  for (const page of editor.store.get().images.keys()) askAgain(editor, page);
+  for (const page of editor.store.get().failedImages.keys()) askAgain(editor, page);
 }
 
 function failedOnPage(
@@ -125,12 +125,12 @@ function failedOnPage(
   page: number,
   { why, also = {} }: { why: string | null; also?: Partial<EditorState> },
 ): void {
-  const { images } = editor.store.get();
-  const image = images.get(page) ?? { tries: 0, failed: null };
-  const elsewhere = [...images].some(([other, { failed }]) => other !== page && failed === why);
+  const { failedImages } = editor.store.get();
+  const image = failedImages.get(page) ?? { tries: 0, failed: null };
+  const elsewhere = [...failedImages].some(([other, { failed }]) => other !== page && failed === why);
   const heard = why !== null && why !== image.failed && !elsewhere;
   editor.store.set({
-    images: new Map(images).set(page, { ...image, failed: why ?? image.failed }),
+    failedImages: new Map(failedImages).set(page, { ...image, failed: why ?? image.failed }),
     ...(heard && { announcement: announcing(why) }),
     ...also,
   });
@@ -145,10 +145,10 @@ function failedOnPage(
 function askAgain(editor: Editor, page: number): void {
   clearTimeout(editor.retries.get(page));
   editor.retries.delete(page);
-  const { images } = editor.store.get();
-  const image = images.get(page);
+  const { failedImages } = editor.store.get();
+  const image = failedImages.get(page);
   if (image === undefined) return;
-  editor.store.set({ images: new Map(images).set(page, { ...image, tries: image.tries + 1 }) });
+  editor.store.set({ failedImages: new Map(failedImages).set(page, { ...image, tries: image.tries + 1 }) });
   // A page far off is asked for again as it comes near.
   if (editor.near.has(page)) void askForImage(editor, page);
 }
