@@ -249,16 +249,17 @@ class DocumentFonts:
             if lent is not None:
                 yield lent
 
-    def google_copies_cached(self, spans: Iterable[Span]) -> bool:
+    def fetched_google_copies(self, spans: Iterable[Span]) -> bool:
+        """Only where `_lenders` asks: an own copy lacking a letter someone could type."""
         if self.google is None:
             return True
-        first_span_of_font: dict[int, Span] = {}
-        for span in spans:
-            if span.font_object is not None:
-                first_span_of_font.setdefault(span.font_object, span)
-        page_fonts = (self._page_font(span) for span in first_span_of_font.values())
+        one_span_each = {
+            span.font_object: span for span in spans if span.font_object is not None
+        }
+        pools = (pool for pool in map(self.own, one_span_each.values()) if pool is not None)
+        asked = (pool.own.font for pool in pools if lacks_a_keyboard_letter(pool.own.widths))
         # Stops at the first it can't fetch: one engine then judges, fetching as it goes.
-        return all(self.google.copy_cached(font) for font in page_fonts if font is not None)
+        return all(self.google.fetched(font) for font in asked)
 
     def _opened(self, font: PageFont) -> FontCopy | FontUnusable:
         return self.cache.copy(font, partial(self._open_copy, font))

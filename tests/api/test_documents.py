@@ -142,6 +142,33 @@ def test_a_long_upload_shared_out_stands_in_line_once_and_fetches_each_font_once
     assert_equal(said, _as_any_upload_says(on_one_worker.json()), "the document, shared out")
 
 
+def _pages_in_whole_poppins(pages: int) -> bytes:
+    """Poppins embedded whole, a font Google lists: no letter is missing, so none is lent."""
+    doc = pymupdf.open()
+    for page_number in range(pages):
+        page = doc.new_page()
+        page.insert_font(fontname="own", fontbuffer=POPPINS.read_bytes())
+        page.insert_text((72, 96), f"Page {page_number} of a contract", fontname="own")
+    return doc.tobytes()
+
+
+def test_a_long_upload_shared_out_downloads_no_copy_of_a_font_that_lacks_no_letter(
+    own_app, monkeypatch, tmp_path
+):
+    downloads = tmp_path / "downloads"
+    documents = replace(FOLDER_STORE, google_download=partial(_poppins_noting, log=downloads))
+    monkeypatch.setattr(constants, "SPANS_PER_SHARE", 1)
+    with own_app.started(WORKERS=3) as server:
+        monkeypatch.setattr(own_app.app.state, "documents", documents)
+        counting = _CountingPool(own_app.app.state.pool)
+        monkeypatch.setattr(own_app.app.state, "pool", counting)
+        said = upload(server, _pages_in_whole_poppins(pages=3))
+
+    assert_equal(said.status_code, 201, "an upload's status")
+    assert_at_least(counting.sent - 1, 3, "jobs sent shared out: the index, two shares")
+    assert_equal(_lines_in(downloads), [], "downloads, cache cold")
+
+
 def _no_field_signed(kept: dict[str, str]) -> bytes:
     doc = pymupdf.open(stream=with_hidden_copies([]))
     for key, value in kept.items():

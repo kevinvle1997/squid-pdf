@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import chain, groupby
@@ -154,7 +154,7 @@ def copy_source(copy: FontCopy) -> str:
     return f"{copy.font.font_object} {copy.font.name}"
 
 
-def lacks_a_keyboard_letter(letters: Mapping[str, FontCopy]) -> bool:
+def lacks_a_keyboard_letter(letters: Container[str]) -> bool:
     keyboard = (chr(code) for block in KEYBOARD_RANGES for code in block)
     return any(ch not in letters for ch in keyboard)
 
