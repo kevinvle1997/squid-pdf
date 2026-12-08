@@ -72,20 +72,23 @@ class UploadController:
             raise
 
     async def _analysed(self, folder: Path) -> KeptAnalysis:
-        analysed = await self._enqueue_analyse_upload(folder)
+        # More than the pool has would wait for a worker, having paid for another open.
+        most_shares = min(constants.ANALYSE_WORKERS, self.workers.worker_count)
+        analysed = await self._enqueue_analyse_upload(folder, most_shares=most_shares)
         if isinstance(analysed, KeptAnalysis):
             return analysed
         judged = await self._enqueue_judge_pages(folder, analysed)
         return await asyncio.to_thread(keep_judged, folder, judged)
 
-    async def _enqueue_analyse_upload(self, folder: Path) -> KeptAnalysis | list[range]:
+    async def _enqueue_analyse_upload(
+        self, folder: Path, *, most_shares: int
+    ) -> KeptAnalysis | list[range]:
         task = partial(
             analyse_upload,
             self.documents,
             folder,
             constants.MAX_PAGES,
-            # More than the pool has would wait for a worker, having paid for another open.
-            most_shares=min(constants.ANALYSE_WORKERS, self.workers.worker_count),
+            most_shares=most_shares,
             spans_per_share=constants.SPANS_PER_SHARE,
         )
         return await self.workers.run(constants.ANALYSE_TIMEOUT_S, task)
