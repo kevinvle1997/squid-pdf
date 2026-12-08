@@ -101,7 +101,7 @@ class Engine:
         return self.driver.page_image(page, scale)
 
     def page_jpeg(self, page: int, scale: float) -> bytes:
-        return self.driver.page_jpeg(page, scale, quality=constants.JPEG_QUALITY)
+        return self.driver.page_jpeg(page, scale)
 
     def picture_shares(self, pages: range) -> dict[int, float]:
         """How much of each page its pictures cover, an overlap counted twice."""
