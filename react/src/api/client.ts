@@ -84,7 +84,6 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
   });
 }
 
-/** A document as one read sent it, with the ETag that read came with. */
 export interface Read {
   readonly doc: Document;
   readonly etag: string | null;
@@ -110,7 +109,6 @@ export async function stillThere(docId: string, etag: string | null): Promise<bo
   }
 }
 
-/** The server says not to store a read, so a read this browser has is asked after by its ETag. */
 async function read(docId: string, etag: string | null): Promise<Response> {
   return send(`/api/documents/${docId}`, etag === null ? {} : { headers: { "if-none-match": etag } });
 }
@@ -165,7 +163,6 @@ export function pageUrl(doc: Document, page: number, scale: number): string {
   return `/api/documents/${doc.id}/pages/${page}?${query}`;
 }
 
-/** The server says not to store it: the editor holds what it shows (`editing/images.ts`). */
 export async function pageImage(address: string): Promise<Blob> {
   const response = await send(address);
   return response.blob();
