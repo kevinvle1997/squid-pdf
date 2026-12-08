@@ -46,7 +46,7 @@ export function askForNearImages(editor: Editor): void {
 export function letGoOfImages(editor: Editor): void {
   for (const { src } of editor.store.get().heldImages.values()) URL.revokeObjectURL(src);
   editor.imagesOnTheirWay.clear();
-  editor.askedAhead.clear();
+  // Kept: in development StrictMode closes the editor once before it's seen, and its pages still take them.
   editor.store.set({ heldImages: new Map() });
 }
 

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { documentOf, ProblemError, pageImage, renderStrips, stillThere, upload } from "../api/client";
+import { documentOf, ProblemError, pageImage, pageUrl, renderStrips, stillThere, upload } from "../api/client";
 import type { Render, Sentences } from "../api/types";
 import { A4, aDoc, aProblem, SENTENCES } from "../fixtures";
 import { aPageImage } from "../testing";
 import { HELD_IMAGES_MOST, IMAGE_RETRY_FIRST_MS } from "./constants";
 import { closeEditor, createEditor, type Editor } from "./editor";
-import { askForImage, imageUnreadable } from "./images";
+import { askForImage, imageUnreadable, takeAskedAhead } from "./images";
 import { readStoredAgain } from "./workPersistence";
 import { zoomBy } from "./zoom";
 
@@ -105,6 +105,16 @@ test("zoomed in, each near page is asked for again at its new scale, and the ima
   expect(editor.store.get().heldImages.get(0)?.address).toContain(`scale=${editor.store.get().scale}`);
   expect(editor.store.get().scale).toBeGreaterThan(2);
   expect(revoked).toHaveBeenCalledWith(before?.src);
+});
+
+test("closed once before it's seen, as StrictMode does in development, the editor's pages still take what was asked ahead", async () => {
+  const { doc, scale } = editor.store.get();
+  takeAskedAhead(editor, new Map([[pageUrl(doc, 0, scale), Promise.resolve(aPageImage())]]));
+  closeEditor(editor);
+
+  await askForImage(editor, 0);
+  expect(editor.store.get().heldImages.get(0)?.src).toMatch(/^blob:/);
+  expect(pageImage).not.toHaveBeenCalled();
 });
 
 test("past the most it holds, the editor lets go of the page image it has held longest, never one near the screen", async () => {
