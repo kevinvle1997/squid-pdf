@@ -13,5 +13,5 @@ class Workers(Protocol):
         ...
 
     async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
-        """One turn of the caller's for them all; their results in the order of `tasks`."""
+        """Sent together, so a caller stands in line once for them all."""
         ...
