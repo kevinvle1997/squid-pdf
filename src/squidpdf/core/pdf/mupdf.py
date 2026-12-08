@@ -293,8 +293,8 @@ class _MuPDFDriver:
         return pieces + pictures
 
     def picture_boxes(self, page: int) -> list[Rect]:
-        """Read only where the page lists a picture: reading what a page draws takes a pass."""
         pdf_page = self.doc[page]
+        # Reading what it draws takes a pass, skipped where it lists none: one inline is missed.
         if not pdf_page.get_images():
             return []
         return [Rect(*box) for kind, box in pdf_page.get_bboxlog() if kind == _RASTER_KIND]
