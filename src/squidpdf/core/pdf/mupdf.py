@@ -101,8 +101,8 @@ _FILE_TYPES: dict[str, FontFileType] = {
 }
 _IDENTITY_ACROSS = "Identity-H"
 
-_PICTURE_KINDS = ("fill-image", "fill-imgmask", "fill-shade")
 _RASTER_KIND = "fill-image"
+_PICTURE_KINDS = (_RASTER_KIND, "fill-imgmask", "fill-shade")
 
 _TEXT_FIELD_KINDS = ("Text", "ComboBox", "ListBox")
 
