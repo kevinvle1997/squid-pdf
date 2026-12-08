@@ -5,9 +5,10 @@ import { learnDateLanguages } from "../dateNames";
 import "@fontsource/figtree/600.css";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
-import { pageUrl, renderStrips } from "../../api/client";
+import { renderStrips } from "../../api/client";
 import type { Render } from "../../api/types";
 import { A4, aDoc, aFont, aSpan, halfWideGlyphs, SENTENCES } from "../../fixtures";
+import { aPageImage } from "../../testing";
 import { createEditor, type Editor, undo } from "../editor";
 import { fill } from "../words";
 import { EditorContext } from "./context";
@@ -27,9 +28,8 @@ vi.mock(import("../../documents/localPersistence"), async (original) => ({
 vi.mock(import("../../api/client"), async (original) => ({
   ...(await original()),
   renderStrips: vi.fn(),
-  pageUrl: vi.fn(),
   stillThere: vi.fn(async () => true),
-  pageImage: vi.fn(async () => undefined),
+  pageImage: vi.fn(async () => aPageImage()),
 }));
 
 beforeAll(() => learnDateLanguages());
@@ -37,8 +37,6 @@ beforeAll(() => learnDateLanguages());
 const WORDS = "Due 14 March 2026";
 const due = aSpan({ id: "due", text: WORDS, size: 20, bbox: { x0: 72, y0: 100, x1: 242, y1: 124 }, room_pt: 200 });
 const DOC = aDoc({ spans: [due], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(WORDS) })] });
-const WHITE_PIXEL =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mP4DwABAQEAHLCMmQAAAABJRU5ErkJggg==";
 const NO_SEVEN = fill(SENTENCES.missing, { chars: ["7"], font: "Liberation Serif Regular" });
 const DAY_NO_SEVEN = fill(SENTENCES.not_in_font, { chars: ["7"] });
 
@@ -48,7 +46,6 @@ beforeEach(async () => {
   vi.mocked(renderStrips)
     .mockReset()
     .mockReturnValue(new Promise<Render>(() => undefined));
-  vi.mocked(pageUrl).mockReset().mockReturnValue(WHITE_PIXEL);
   editor = createEditor(new File(["%PDF-"], "invoice.pdf"), DOC, 2);
   await page.viewport(1400, 900);
 });

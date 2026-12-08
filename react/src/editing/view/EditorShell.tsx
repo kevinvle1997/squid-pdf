@@ -9,7 +9,7 @@ import { carriesFiles, pdfDropped } from "../dropped";
 import { announceOpening, closeEditor, createEditor } from "../editor";
 import { unexported } from "../export";
 import { addFaces, facesOf } from "../faces";
-import { retryImages } from "../images";
+import { type AskedAhead, retryImages, takeAskedAhead } from "../images";
 import { noticeLines } from "../notices";
 import { neverEdited } from "../page";
 import { pagesShown } from "../project";
@@ -33,13 +33,15 @@ interface Props {
   opened: Opened;
   onOpen: (file: File) => void;
   persisted?: PersistedWork<unknown> | undefined;
+  askedAhead?: AskedAhead | undefined;
 }
 
-export function EditorShell({ opened, onOpen, persisted }: Props) {
+export function EditorShell({ opened, onOpen, persisted, askedAhead }: Props) {
   const [editor] = useState(() => {
     const made = createEditor(opened.file, opened.doc, SCREEN_SCALE);
+    if (askedAhead !== undefined) takeAskedAhead(made, askedAhead);
     if (persisted !== undefined && isWork(persisted.work))
-      restorePersisted(made, { work: persisted.work, until: persisted.until });
+      restorePersisted(made, { ...persisted, work: persisted.work });
     return made;
   });
   const openDropped = useEffectEvent((files: readonly File[]) => {

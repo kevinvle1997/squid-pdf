@@ -11,6 +11,7 @@ import {
   billingPortal,
   checkout,
   ProblemError,
+  pageImage,
   signIn,
   signOut,
   terms,
@@ -28,13 +29,14 @@ import {
 } from "./documents/localPersistence";
 import { EMPTY_HISTORY, historyReducer } from "./editing/history";
 import { A4, aDoc, aFont, anAccount, aProblem, aSignedIn, aSpan, TERMS } from "./fixtures";
+import { aPageImage } from "./testing";
 
 vi.mock(import("./api/client"), async (original) => ({
   ...(await original()),
   upload: vi.fn(),
   renderStrips: vi.fn(() => new Promise<Render>(() => undefined)),
   stillThere: vi.fn(async () => true),
-  pageImage: vi.fn(async () => undefined),
+  pageImage: vi.fn(async () => aPageImage()),
   terms: vi.fn(async () => null),
   account: vi.fn(),
   askForLink: vi.fn(),
@@ -52,6 +54,9 @@ vi.mock(import("./documents/localPersistence"), async (original) => {
 
 beforeEach(async () => {
   vi.mocked(upload).mockReset();
+  vi.mocked(pageImage)
+    .mockReset()
+    .mockImplementation(async () => aPageImage());
   vi.mocked(terms).mockReset().mockResolvedValue(null);
   vi.mocked(account)
     .mockReset()
@@ -77,7 +82,7 @@ async function persistedHere(until: number) {
     edits: [{ kind: "replace", span_id: "a", text: "is a" }],
   });
   await persistFile(new File(["%PDF-"], "contract.pdf", { type: "application/pdf" }));
-  await persistState({ doc: PERSISTED_DOC, work: { history, fonts: [] }, until });
+  await persistState({ doc: PERSISTED_DOC, etag: null, work: { history, fonts: [] }, until });
 }
 
 function choose(container: HTMLElement, name: string) {
@@ -98,25 +103,28 @@ test("a bug while opening is said, and another file can be chosen", async () => 
   await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeEnabled();
 });
 
-test("a document's first pages are asked for as its upload is answered, where the editor's own images then ask", async () => {
-  const asked: string[] = [];
-  // Stands in for the browser's own image, which only asks: the editor's are elements it draws.
-  class AskedImage {
-    set src(address: string) {
-      asked.push(address);
-    }
-  }
-  vi.stubGlobal("Image", AskedImage);
-  onTestFinished(() => void vi.unstubAllGlobals());
+test("a document's first pages are asked for as its upload is answered, and the editor's pages take them", async () => {
+  let arrive: (image: Blob) => void = () => undefined;
+  const arriving = new Promise<Blob>((resolve) => (arrive = resolve));
+  vi.mocked(pageImage).mockReturnValue(arriving);
   const doc = aDoc({ id: "opened", pages: [A4, A4, A4], spans: [aSpan({ id: "a" })], fonts: [aFont("Times-Roman")] });
   vi.mocked(upload).mockResolvedValueOnce(doc);
   const screen = await render(<App />);
   choose(screen.container, "contract.pdf");
 
+  await expect.poll(() => vi.mocked(pageImage).mock.calls.map(([address]) => address)).toHaveLength(2);
+  const asked = vi.mocked(pageImage).mock.calls.map(([address]) => address);
+  expect(asked.map((address) => new URL(address, location.href).pathname)).toEqual([
+    "/api/documents/opened/pages/0",
+    "/api/documents/opened/pages/1",
+  ]);
   await expect.element(screen.getByRole("region", { name: "Page 1", exact: true })).toBeVisible();
+  arrive(aPageImage());
   const drawnOn = (name: string) => screen.getByRole("region", { name, exact: true }).element().querySelector("img");
-  await expect.poll(() => ["Page 1", "Page 2"].map((name) => drawnOn(name)?.getAttribute("src"))).toEqual(asked);
-  expect(asked).toHaveLength(2);
+  await expect
+    .poll(() => ["Page 1", "Page 2"].map((name) => drawnOn(name)?.src.startsWith("blob:")))
+    .toEqual([true, true]);
+  expect(pageImage).toHaveBeenCalledTimes(2);
 });
 
 test("the offer to open a document again goes as the server's hour runs out, and the copy kept here with it", async () => {

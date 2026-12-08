@@ -62,6 +62,9 @@ export const LAZY_MARGIN = "100% 0px";
 export const IMAGE_RETRY_FIRST_MS = 2000;
 export const IMAGE_RETRY_MOST_MS = 60_000;
 
+/** Page images the editor holds at once: far more than a window shows, few enough that a long document's don't all sit in memory. */
+export const HELD_IMAGES_MOST = 100;
+
 /** As TeX sets it. */
 export const MISSING_SPACE_EM = 0.25;
 

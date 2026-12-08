@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from squidpdf.core import BUILD, Page, Reply, Workers
+from squidpdf.core import Page, Reply, Workers
 from squidpdf.documents import constants, store
 from squidpdf.documents.errors import NoSuchPage, is_page
 from squidpdf.documents.store import DocumentStore
@@ -18,16 +18,14 @@ class PageController:
     workers: Workers
     documents: DocumentStore
 
-    async def page(self, doc: Loaded, *, page: int, scale: int, build: str) -> Reply[bytes]:
+    async def page(self, doc: Loaded, *, page: int, scale: int) -> Reply[bytes]:
         pages = await asyncio.to_thread(store.load_pages, doc.folder)
         if not is_page(page, len(pages)):
             raise NoSuchPage()
         png = await self._enqueue_draw_page(
             doc.folder, page=page, scale=page_scale(pages[page], scale)
         )
-        # An old `build` still gets the image, but not to keep: its bytes may change.
-        cache = constants.PAGE_CACHE if build == BUILD else "no-store"
-        return Reply(png, {"Cache-Control": cache})
+        return Reply(png, {"Cache-Control": constants.DOCUMENT_CACHE})
 
     async def _enqueue_draw_page(self, folder: Path, *, page: int, scale: float) -> bytes:
         task = partial(_draw_page, self.documents, folder, page=page, scale=scale)

@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { type RenderResult, render } from "vitest-browser-react";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
-import { exportPdf, fontList, ProblemError, putFont, renderStrips, stillThere } from "../../api/client";
+import { exportPdf, fontList, ProblemError, pageImage, putFont, renderStrips, stillThere } from "../../api/client";
 import type { Document, Render } from "../../api/types";
 import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapAt } from "../../browserTesting";
 import { type PersistedWork, persistState } from "../../documents/localPersistence";
@@ -23,6 +23,7 @@ import {
   halfWideGlyphs,
   SENTENCES,
 } from "../../fixtures";
+import { aPageImage } from "../../testing";
 import { LINE_BELOW_EM, NOTE_CLOSE_DELAY_MS } from "../constants";
 import { learnDateLanguages } from "../dateNames";
 import { fill } from "../words";
@@ -38,7 +39,7 @@ vi.mock(import("../../api/client"), async (original) => ({
   ...(await original()),
   renderStrips: vi.fn(),
   stillThere: vi.fn(async () => true),
-  pageImage: vi.fn(async () => undefined),
+  pageImage: vi.fn(async () => aPageImage()),
   putFont: vi.fn(),
   exportPdf: vi.fn(),
   upload: vi.fn(),
@@ -216,6 +217,7 @@ describe("finding your way", () => {
 describe("the bar", () => {
   test("says when the document couldn't be opened again, where the document's name is", async () => {
     const unreachable = "We can't work on files right now. Try again in a few minutes.";
+    vi.mocked(pageImage).mockRejectedValueOnce(new ProblemError(aProblem(404, "Gone")));
     vi.mocked(stillThere).mockRejectedValueOnce(new ProblemError(aProblem(503, unreachable)));
     const screen = await openEditor();
     await expect.element(screen.getByRole("banner").getByText(unreachable)).toBeVisible();

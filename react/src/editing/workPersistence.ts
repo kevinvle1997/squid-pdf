@@ -55,13 +55,14 @@ export function isWork(persisted: unknown): persisted is Work {
 
 export async function persistWork(editor: Editor): Promise<void> {
   const { history, doc, mutedFonts } = editor.store.get();
-  const { persistence } = editor;
+  const { persistence, reopener } = editor;
   const firstTime = !persistence.file;
   persistence.file = true;
   try {
     if (firstTime) await persistFile(editor.file);
     const fonts = await persistedFonts(editor.attached);
-    await persistState({ doc, work: { history, fonts, quietFonts: [...mutedFonts] }, until: persistence.until });
+    const work = { history, fonts, quietFonts: [...mutedFonts] };
+    await persistState({ doc, etag: reopener.etagOf(doc), work, until: persistence.until });
     persistence.history = history;
     forgetAtUntil(persistence);
   } catch {
@@ -97,7 +98,7 @@ export function wouldLoseWork(editor: Editor): boolean {
   return unexported(state) && (state.draft !== null || editor.persistence.history !== state.history);
 }
 
-export function restorePersisted(editor: Editor, { work, until }: PersistedWork<Work>): void {
+export function restorePersisted(editor: Editor, { work, until, etag }: PersistedWork<Work>): void {
   const { doc, layout } = editor.store.get();
   editor.store.set({
     history: work.history,
@@ -106,6 +107,7 @@ export function restorePersisted(editor: Editor, { work, until }: PersistedWork<
   });
   for (const [fontName, { bytes, type }] of work.fonts) editor.attached.set(fontName, new Blob([bytes], { type }));
   Object.assign(editor.persistence, { file: true, history: work.history, until });
+  editor.reopener.persistedUnder(etag);
   forgetAtUntil(editor.persistence);
 }
 

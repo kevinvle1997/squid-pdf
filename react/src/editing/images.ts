@@ -1,6 +1,6 @@
-import { pageImage } from "../api/client";
+import { isGone, pageImage, pageUrl } from "../api/client";
 import { sentenceOf } from "../bugs";
-import { IMAGE_RETRY_FIRST_MS, IMAGE_RETRY_MOST_MS } from "./constants";
+import { HELD_IMAGES_MOST, IMAGE_RETRY_FIRST_MS, IMAGE_RETRY_MOST_MS } from "./constants";
 import { announcing, type Editor } from "./editor";
 import { warn } from "./notices";
 
@@ -9,26 +9,100 @@ export interface FailedImage {
   readonly failed: string | null;
 }
 
-export async function imageFailed(editor: Editor, page: number): Promise<void> {
+/** A page's image as the editor holds it: the server says not to store one, so scrolling back would ask again. */
+export interface HeldImage {
+  readonly address: string;
+  readonly src: string; // an object URL, revoked as the image is let go
+}
+
+/** Page images asked for before the editor was drawn, by address. */
+export type AskedAhead = ReadonlyMap<string, Promise<Blob>>;
+
+export function takeAskedAhead(editor: Editor, asked: AskedAhead): void {
+  for (const [address, image] of asked) editor.askedAhead.set(address, image);
+}
+
+export async function askForImage(editor: Editor, page: number): Promise<void> {
+  const { doc, scale, heldImages } = editor.store.get();
+  const address = pageUrl(doc, page, scale);
+  if (heldImages.get(page)?.address === address || editor.asking.has(address)) return;
+  editor.asking.add(address);
+  try {
+    const image = await (editor.askedAhead.get(address) ?? pageImage(address));
+    hold(editor, page, { address, image });
+  } catch (error) {
+    await imageFailed(editor, page, { error, askedOf: doc.id });
+  } finally {
+    editor.asking.delete(address);
+    editor.askedAhead.delete(address);
+  }
+}
+
+export function askForNearImages(editor: Editor): void {
+  for (const page of editor.near) void askForImage(editor, page);
+}
+
+export function letGoOfImages(editor: Editor): void {
+  for (const { src } of editor.store.get().heldImages.values()) URL.revokeObjectURL(src);
+  editor.asking.clear();
+  editor.askedAhead.clear();
+  editor.store.set({ heldImages: new Map() });
+}
+
+function hold(editor: Editor, page: number, { address, image }: { address: string; image: Blob }): void {
+  const { doc, scale, heldImages } = editor.store.get();
+  // The editor closed since, or zoomed or opened again: this address is no longer the page's.
+  if (!editor.asking.has(address) || address !== pageUrl(doc, page, scale)) return;
+  const held = new Map(heldImages);
+  const before = held.get(page);
+  if (before !== undefined) URL.revokeObjectURL(before.src);
+  held.delete(page);
+  held.set(page, { address, src: URL.createObjectURL(image) });
+  editor.store.set({ heldImages: withinBound(held, editor.near) });
+}
+
+/** The longest held goes first, never one near the screen. */
+function withinBound(held: Map<number, HeldImage>, near: ReadonlySet<number>): Map<number, HeldImage> {
+  for (const [page, { src }] of held) {
+    if (held.size <= HELD_IMAGES_MOST) break;
+    if (near.has(page)) continue;
+    URL.revokeObjectURL(src);
+    held.delete(page);
+  }
+  return held;
+}
+
+async function imageFailed(
+  editor: Editor,
+  page: number,
+  { error, askedOf }: { error: unknown; askedOf: string },
+): Promise<void> {
   const { reopener } = editor;
-  const before = reopener.doc;
-  try {
-    await reopener.check();
-  } catch (error) {
-    const text = sentenceOf(error);
-    const { notices } = editor.store.get();
-    editor.store.set({ notices: { ...notices, reopen: warn(text) }, announcement: announcing(text) });
-    return;
+  if (isGone(error)) {
+    try {
+      await reopener.check();
+    } catch (failure) {
+      const text = sentenceOf(failure);
+      const { notices } = editor.store.get();
+      editor.store.set({ notices: { ...notices, reopen: warn(text) }, announcement: announcing(text) });
+      return;
+    }
+    // Opened again: every page has a new address, where it's asked for again.
+    if (reopener.doc.id !== askedOf) return askForImage(editor, page);
   }
-  // Opened again: every page has a new address, so its image comes again by itself.
-  if (reopener.doc !== before) return;
-  try {
-    await pageImage(reopener.doc, page, editor.store.get().scale);
-    // It answers now: asked again, after the wait all the same, in case the image itself is what fails.
-    failedOnPage(editor, page, null);
-  } catch (error) {
-    failedOnPage(editor, page, sentenceOf(error));
-  }
+  failedOnPage(editor, page, sentenceOf(error));
+}
+
+/** What the server sent doesn't draw: asked for again, after the wait all the same. */
+export function imageUnreadable(editor: Editor, page: number): void {
+  const { heldImages } = editor.store.get();
+  const held = heldImages.get(page);
+  if (held === undefined) return;
+  URL.revokeObjectURL(held.src);
+  const rest = new Map(heldImages);
+  rest.delete(page);
+  editor.store.set({ heldImages: rest });
+  failedOnPage(editor, page, null);
 }
 
 export function imageLoaded(editor: Editor, page: number): void {
@@ -69,4 +143,6 @@ function askAgain(editor: Editor, page: number): void {
   const image = images.get(page);
   if (image === undefined) return;
   editor.store.set({ images: new Map(images).set(page, { ...image, tries: image.tries + 1 }) });
+  // A page far off is asked for again as it comes near.
+  if (editor.near.has(page)) void askForImage(editor, page);
 }

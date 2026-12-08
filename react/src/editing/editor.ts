@@ -18,7 +18,7 @@ import {
   spansOf,
   touching,
 } from "./history";
-import type { FailedImage } from "./images";
+import { type FailedImage, type HeldImage, letGoOfImages } from "./images";
 import { type Line, linesBySpan } from "./lines";
 import { type Mismatches, type MismatchPlace, mismatchesOf, placeOf } from "./mismatches";
 import { focusAfterNewText, keptNewText, keptNewTexts, newTextPlaceOf } from "./newText";
@@ -154,6 +154,7 @@ export interface EditorState {
   readonly shownMismatches: ReadonlySet<string>;
   readonly mutedFonts: ReadonlySet<string>;
   readonly images: ReadonlyMap<number, FailedImage>;
+  readonly heldImages: ReadonlyMap<number, HeldImage>;
   readonly find: FindState;
   readonly shortcutsOpen: boolean;
   readonly shippedFaces: ShippedFaces;
@@ -167,6 +168,8 @@ export interface Editor {
   readonly reopener: Reopener;
   readonly queue: RenderQueue;
   readonly near: Set<number>;
+  readonly asking: Set<string>; // page images on their way, by address
+  readonly askedAhead: Map<string, Promise<Blob>>;
   readonly retries: Map<number, ReturnType<typeof setTimeout>>;
   readonly finding: { timer?: ReturnType<typeof setTimeout> };
   readonly ahead: ExportAhead;
@@ -255,6 +258,7 @@ export function createEditor(file: File, opened: Document, scale: number): Edito
     shownMismatches: new Set(),
     mutedFonts: new Set(),
     images: new Map(),
+    heldImages: new Map(),
     find: FIND_CLOSED,
     shortcutsOpen: false,
     shippedFaces: NO_SHIPPED_FACES,
@@ -276,6 +280,8 @@ export function createEditor(file: File, opened: Document, scale: number): Edito
     reopener,
     queue,
     near,
+    asking: new Set(),
+    askedAhead: new Map(),
     retries: new Map(),
     finding: {},
     ahead: {},
@@ -510,6 +516,7 @@ export function closeEditor(editor: Editor): void {
   editor.queue.stop();
   for (const retry of editor.retries.values()) clearTimeout(retry);
   editor.retries.clear();
+  letGoOfImages(editor);
   clearTimeout(editor.finding.timer);
   clearTimeout(editor.ahead.timer);
   editor.ahead.started?.ask.abort();

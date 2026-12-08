@@ -25,9 +25,8 @@ KEPT_INDEX_BYTES = 32 * _MB
 IDLE_S = 3600
 SWEEP_EVERY_S = 60
 
-# A page URL carries `build`, so its bytes never change; kept as long as the document.
-PAGE_CACHE = f"private, max-age={IDLE_S}, immutable"
-DOCUMENT_CACHE = "private, no-cache"
+# A document's pages and words: only no-store keeps a browser from storing them past the hour.
+DOCUMENT_CACHE = "no-store"
 
 # The shape of a document's reply: bump it when that changes, so an old copy gets no 304.
 REPLY_VERSION = 14
