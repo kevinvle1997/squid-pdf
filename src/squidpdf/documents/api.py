@@ -172,7 +172,7 @@ async def page(
     *,
     n: int,
     scale: Annotated[int, Query(ge=min(limits.PAGE_SCALES), le=max(limits.PAGE_SCALES))],
-    build: str,  # Unread: a later build's image gets a new address, so the browser asks again.
+    build: str,  # Unread: a later build's image gets a new address, so the app asks again.
     page_controller: Annotated[
         PageController, Depends(controller_with_workers(PageController))
     ],

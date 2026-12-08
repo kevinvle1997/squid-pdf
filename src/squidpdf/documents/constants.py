@@ -25,7 +25,7 @@ KEPT_INDEX_BYTES = 32 * _MB
 IDLE_S = 3600
 SWEEP_EVERY_S = 60
 
-# A document's pages and words: only no-store keeps a browser from storing them past the hour.
+# A document's pages and words: no-store, the one directive that forbids a browser storing them.
 DOCUMENT_CACHE = "no-store"
 
 # The shape of a document's reply: bump it when that changes, so an old copy gets no 304.
