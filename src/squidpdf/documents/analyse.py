@@ -57,10 +57,12 @@ def analyse_upload(
         for span in index:
             spans_on[span.page] += 1
         shares = _shares_of(spans_on, most=most_shares, spans_each=spans_per_share)
-        if len(shares) > 1:
+        # Each share reads the font cache alone, so none fetches what another is fetching.
+        if len(shares) > 1 and engine.google_copies_cached(index):
             return shares
-        every_page = _judged(engine, folder, index, pages=shares[0], files=files)
-    return keep_judged(folder, [every_page])
+        every_page = range(engine.page_count())
+        judged = _judged(engine, folder, index, pages=every_page, files=files)
+    return keep_judged(folder, [judged])
 
 
 def _shares_of(spans_on: list[int], *, most: int, spans_each: int) -> list[range]:
@@ -98,14 +100,19 @@ def _take_in(documents: DocumentStore, folder: Path, max_pages: int) -> None:
 
 
 def analyse(documents: DocumentStore, folder: Path) -> KeptAnalysis:
-    every_page = range(len(store.load_pages(folder)))
-    return keep_judged(folder, [judge_pages(documents, folder, every_page)])
-
-
-def judge_pages(documents: DocumentStore, folder: Path, pages: range) -> JudgedPages:
     index = store.require_index(folder)
     files = attached.attached_files(folder)
     with documents.open_to_analyse(folder, files) as engine:
+        every_page = range(engine.page_count())
+        judged = _judged(engine, folder, index, pages=every_page, files=files)
+    return keep_judged(folder, [judged])
+
+
+def judge_pages(documents: DocumentStore, folder: Path, pages: range) -> JudgedPages:
+    """One share of an upload, lent only the Google copies its index's worker cached."""
+    index = store.require_index(folder)
+    files = attached.attached_files(folder)
+    with documents.open_original(folder) as engine:
         return _judged(engine, folder, index, pages=pages, files=files)
 
 

@@ -25,7 +25,7 @@ from squidpdf.core.fonts.embedded import EmbeddedFont, FontUnusable, recalled
 from squidpdf.core.fonts.google_files import GoogleFile, google_file
 from squidpdf.core.fonts.names import strip_subset
 from squidpdf.core.fonts.pool import FontCopy, Lent, lent_widths
-from squidpdf.core.pdf.driver import DriverError, PdfDriver
+from squidpdf.core.pdf.driver import DriverError, PageFont, PdfDriver
 
 _log = LogController.for_module(__name__)
 
@@ -86,6 +86,14 @@ class GoogleFontController:
         embedded = recalled(self.fonts, file.source, partial(self._open, file))
         lent = Lent(file.source, strip_subset(own.font.name))
         return FontCopy(own.font, embedded, lent_widths(embedded), lent)
+
+    def copy_cached(self, font: PageFont) -> bool:
+        """Fetched if need be: whether an engine reading the cache alone lends as this one."""
+        try:
+            file = google_file(font.name, self.driver.font_descriptor(font.font_object))
+        except FontUnusable:
+            return True  # Google has no copy for any engine to lend
+        return self.fetch(file) is not None
 
     def _open(self, file: GoogleFile) -> EmbeddedFont:
         font_file = self.fetch(file)

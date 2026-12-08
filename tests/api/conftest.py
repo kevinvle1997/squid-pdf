@@ -124,6 +124,8 @@ def own_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> OwnApp:
 class InProcess:
     """Runs pool work in the test's own process, where a monkeypatch reaches it."""
 
+    worker_count = 1  # one task at a time, so an upload is never shared out
+
     async def run[T](self, _timeout: float, task: Callable[[], T]) -> T:
         return task()
 

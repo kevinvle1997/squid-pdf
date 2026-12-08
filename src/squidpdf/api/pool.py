@@ -6,6 +6,7 @@ A change that breaks a guarantee below changes this list in the same diff.
 - Waiting for a worker counts toward the timeout; its start doesn't, up to `WORKER_START_S`.
 - A caller who leaves drops a waiting task, and stops one timed at `STOP_WHEN_LEFT_S` or more.
 - A caller who leaves is let go once its worker is, so what counts its jobs counts it till then.
+- Tasks run at once answer in the order sent; once one fails, the rest are stopped as if left.
 - A broken pool is replaced before the next task, by just one new pool; `ready` does it too.
 - A task the pool broke under or lost before it started goes again, once; none runs twice.
 - A task it can't run, or broke under once started, is `no_workers`; the cause is logged.
@@ -29,7 +30,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from functools import partial
@@ -104,6 +105,7 @@ class WorkerPool:
     # on it, failing only once the pool is busy; checked here, another is refused at once.
     loop: asyncio.AbstractEventLoop
     slot: _ProcessSlot
+    worker_count: int
     starts: Path
     replacing: asyncio.Lock
     # Tasks wait for a worker here, not in pebble's queue: leaving from here costs nothing.
@@ -135,6 +137,16 @@ class WorkerPool:
             await asyncio.wait([job])
             raise
         return API_ERRORS.result_of(job.result)
+
+    async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
+        running = [asyncio.ensure_future(self.run(timeout, task)) for task in tasks]
+        try:
+            return await asyncio.gather(*running)
+        except BaseException:
+            for sent in running:
+                sent.cancel()
+            await asyncio.gather(*running, return_exceptions=True)
+            raise
 
     def _require_own_loop(self) -> None:
         if asyncio.get_running_loop() is not self.loop:
@@ -248,6 +260,7 @@ def start_pool() -> WorkerPool:
     return WorkerPool(
         loop,
         _ProcessSlot(_process_pool()),
+        worker_count=constants.WORKERS,
         starts=Path(tempfile.mkdtemp(prefix="squidpdf-starts-")),
         replacing=asyncio.Lock(),
         free=asyncio.Semaphore(constants.WORKERS),

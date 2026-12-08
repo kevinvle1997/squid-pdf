@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import chain, pairwise
@@ -248,6 +248,17 @@ class DocumentFonts:
                 lent = no_copy
             if lent is not None:
                 yield lent
+
+    def google_copies_cached(self, spans: Iterable[Span]) -> bool:
+        if self.google is None:
+            return True
+        first_span_of_font: dict[int, Span] = {}
+        for span in spans:
+            if span.font_object is not None:
+                first_span_of_font.setdefault(span.font_object, span)
+        page_fonts = (self._page_font(span) for span in first_span_of_font.values())
+        # Stops at the first it can't fetch: one engine then judges, fetching as it goes.
+        return all(self.google.copy_cached(font) for font in page_fonts if font is not None)
 
     def _opened(self, font: PageFont) -> FontCopy | FontUnusable:
         return self.cache.copy(font, partial(self._open_copy, font))

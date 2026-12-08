@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Annotated
@@ -85,12 +85,23 @@ class _WorkersInTurn:
     turns: Turns
     address: str
 
+    @property
+    def worker_count(self) -> int:
+        return self.workers.worker_count
+
     async def run[T](self, timeout: float, task: Callable[[], T]) -> T:
-        # The timeout starts in the pool: waiting here is the address's own doing.
-        async with self.turns.turn(
-            self.address, at_once=constants.JOBS_AT_WORK, waiting=constants.JOBS_WAITING
-        ):
+        async with self._turn():
             return await self.workers.run(timeout, task)
+
+    async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
+        async with self._turn():
+            return await self.workers.run_at_once(timeout, tasks)
+
+    def _turn(self) -> AbstractAsyncContextManager[None]:
+        # The timeout starts in the pool: waiting here is the address's own doing.
+        return self.turns.turn(
+            self.address, at_once=constants.JOBS_AT_WORK, waiting=constants.JOBS_WAITING
+        )
 
 
 async def admit_upload(request: Request) -> None:
