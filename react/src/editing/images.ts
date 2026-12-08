@@ -54,22 +54,26 @@ function hold(editor: Editor, page: number, { address, image }: { address: strin
   // The editor closed since, zoomed, or read or opened its document again: this address is no longer the page's.
   if (!editor.asking.has(address) || address !== pageUrl(doc, page, scale)) return;
   const held = new Map(heldImages);
-  const before = held.get(page);
-  if (before !== undefined) URL.revokeObjectURL(before.src);
-  held.delete(page);
+  // Let go first, so the page is held anew as the last to arrive.
+  letGo(held, page);
   held.set(page, { address, src: URL.createObjectURL(image) });
   editor.store.set({ heldImages: withinBound(held, editor.near) });
 }
 
 /** The longest held goes first, never one near the screen. */
 function withinBound(held: Map<number, HeldImage>, near: ReadonlySet<number>): Map<number, HeldImage> {
-  for (const [page, { src }] of held) {
+  for (const page of held.keys()) {
     if (held.size <= HELD_IMAGES_MOST) break;
     if (near.has(page)) continue;
-    URL.revokeObjectURL(src);
-    held.delete(page);
+    letGo(held, page);
   }
   return held;
+}
+
+function letGo(held: Map<number, HeldImage>, page: number): void {
+  const image = held.get(page);
+  if (image !== undefined) URL.revokeObjectURL(image.src);
+  held.delete(page);
 }
 
 async function imageFailed(
@@ -96,11 +100,9 @@ async function imageFailed(
 /** What the server sent doesn't draw: asked for again, after the wait all the same. */
 export function imageUnreadable(editor: Editor, page: number): void {
   const { heldImages } = editor.store.get();
-  const held = heldImages.get(page);
-  if (held === undefined) return;
-  URL.revokeObjectURL(held.src);
+  if (!heldImages.has(page)) return;
   const rest = new Map(heldImages);
-  rest.delete(page);
+  letGo(rest, page);
   failedOnPage(editor, page, { why: null, also: { heldImages: rest } });
 }
 
