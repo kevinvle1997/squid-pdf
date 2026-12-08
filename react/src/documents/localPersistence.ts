@@ -18,8 +18,8 @@ const DATABASE = "squid-pdf";
 const STORE = "kept";
 const FILE = "file";
 const STATE = "state";
-// Raised whenever a saved shape changes: what an older build saved is then dropped, never misread.
-const FORMAT = 3;
+// Raised whenever a saved shape changes so an older one would be misread: what an older build saved is then dropped.
+const FORMAT = 2;
 
 let connection: Promise<IDBDatabase> | undefined;
 
@@ -74,7 +74,8 @@ export async function persistedDocument(): Promise<Persisted<unknown> | null> {
   const whole = persistedFile?.bytes instanceof ArrayBuffer && state?.format === FORMAT;
   if (whole && state.until > Date.now()) {
     const { bytes, name, type, lastModified } = persistedFile;
-    const { doc, etag, work, until } = state;
+    // An older build saved no ETag: its read is then asked for whole.
+    const { doc, etag = null, work, until } = state;
     return { file: new File([bytes], name, { type, lastModified }), doc, etag, work, until };
   }
   if (persistedFile !== undefined || state !== undefined) await forgetPersisted();

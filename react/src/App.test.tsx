@@ -85,6 +85,19 @@ async function persistedHere(until: number) {
   await persistState({ doc: PERSISTED_DOC, etag: null, work: { history, fonts: [] }, until });
 }
 
+// As a build before the ETag was kept saved it, in the same format: the field is simply missing.
+async function withoutItsEtag() {
+  const opened = indexedDB.open("squid-pdf");
+  const db = await new Promise<IDBDatabase>((resolve) => (opened.onsuccess = () => resolve(opened.result)));
+  const store = db.transaction("kept", "readwrite").objectStore("kept");
+  const read = store.get("state");
+  await new Promise((resolve) => (read.onsuccess = resolve));
+  const { etag: _, ...earlier } = read.result;
+  const put = store.put(earlier, "state");
+  await new Promise((resolve) => (put.onsuccess = resolve));
+  db.close();
+}
+
 function choose(container: HTMLElement, name: string) {
   const input = container.querySelector("input[type=file]") as HTMLInputElement;
   const files = new DataTransfer();
@@ -133,6 +146,14 @@ test("the offer to open a document again goes as the server's hour runs out, and
   await expect.element(screen.getByRole("button", { name: "Open it again" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Open it again" })).not.toBeInTheDocument();
   expect(forgetOrSayWhy).toHaveBeenCalledExactlyOnceWith("contract.pdf");
+});
+
+test("work persisted here before the ETag was kept beside it is still offered, and opens with none", async () => {
+  await persistedHere(Date.now() + 60_000);
+  await withoutItsEtag();
+  expect(await persistedDocument()).toMatchObject({ doc: PERSISTED_DOC, etag: null });
+  const screen = await render(<App />);
+  await expect.element(screen.getByRole("button", { name: "Open it again" })).toBeVisible();
 });
 
 test("Delete it now forgets the document persisted here, file and all", async () => {
