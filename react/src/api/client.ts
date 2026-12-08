@@ -84,14 +84,14 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
   });
 }
 
-export interface Read {
+export interface DocumentRead {
   readonly doc: Document;
   readonly etag: string | null;
 }
 
 /** A 304 says `known` still holds, until the expiry the read moved. */
-export async function documentOf(docId: string, known: Read): Promise<Read> {
-  const response = await read(docId, known.etag);
+export async function documentOf(docId: string, known: DocumentRead): Promise<DocumentRead> {
+  const response = await documentResponse(docId, known.etag);
   const etag = response.headers.get("etag");
   if (response.status === NOT_MODIFIED) {
     const expiresAt = response.headers.get("squid-expires-at") ?? known.doc.expires_at;
@@ -102,14 +102,14 @@ export async function documentOf(docId: string, known: Read): Promise<Read> {
 
 export async function stillThere(docId: string, etag: string | null): Promise<boolean> {
   try {
-    await read(docId, etag);
+    await documentResponse(docId, etag);
     return true;
   } catch (error) {
     return !isGone(error);
   }
 }
 
-async function read(docId: string, etag: string | null): Promise<Response> {
+async function documentResponse(docId: string, etag: string | null): Promise<Response> {
   return send(`/api/documents/${docId}`, etag === null ? {} : { headers: { "if-none-match": etag } });
 }
 
