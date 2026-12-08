@@ -3,24 +3,28 @@ from __future__ import annotations
 import math
 import os
 import shutil
-from collections.abc import Callable
-from dataclasses import dataclass
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import pymupdf
 import pytest
 
 from squidpdf.api import constants as limits
-from squidpdf.core import BUILD, Workers, words, write_dense
+from squidpdf.api.pool import WorkerPool
+from squidpdf.core import BUILD, words, write_dense
 from squidpdf.core.fonts.catalog import FACES
 from squidpdf.documents import analyse, constants, read, replies, store
 from squidpdf.documents.constants import MAX_IMAGE_PIXELS
 from squidpdf.documents.disk import _UploadsUnderWay  # noqa: PLC2701 (a holder's forget test needs a fresh one)
 from squidpdf.documents.errors import Gone
+from squidpdf.documents.store import FOLDER_STORE
 from squidpdf.editing.constants import FONT_LIST_CACHE
 from tests.api.conftest import NOT_A_PDF, InProcess, upload
-from tests.conftest import log_lines, with_hidden_copies
+from tests.conftest import POPPINS, log_lines, with_hidden_copies
 from tests.helpers import (
     assert_at_least,
     assert_at_most,
@@ -32,6 +36,7 @@ from tests.helpers import (
 )
 
 _HUGE_PT = 3000  # a page side past the pixel limit at every scale above 1
+_GITHUB_S = 0.3  # about as long as a download takes, so two at once would overlap
 
 
 def _kept() -> int:
@@ -46,12 +51,23 @@ def _dense_contract(folder: Path) -> bytes:
 
 @dataclass(slots=True)
 class _CountingPool:
-    pool: Workers
+    pool: WorkerPool
     sent: int = 0
+
+    @property
+    def worker_count(self) -> int:
+        return self.pool.worker_count
 
     async def run[T](self, timeout: float, task: Callable[[], T]) -> T:
         self.sent += 1
         return await self.pool.run(timeout, task)
+
+    async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
+        self.sent += len(tasks)
+        return await self.pool.run_at_once(timeout, tasks)
+
+    async def close(self) -> None:
+        await self.pool.close()
 
 
 def _as_any_upload_says(doc: dict) -> dict:
@@ -74,6 +90,52 @@ def test_an_upload_judged_a_share_of_its_pages_a_worker_says_what_one_worker_wou
     assert_at_least(counting.sent - short, 3, "jobs sent shared out: the index, two shares")
     said = _as_any_upload_says(shared)
     assert_equal(said, _as_any_upload_says(on_one_worker), "the document, a share a worker")
+
+
+def _poppins_noting(url: str, *, log: Path) -> bytes:
+    with log.open("a") as noted:
+        noted.write(f"{url}\n")
+    time.sleep(_GITHUB_S)
+    return POPPINS.read_bytes()
+
+
+def _lines_in(log: Path) -> list[str]:
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def _pages_each_with_own_copy(one_page: str, *, pages: int) -> bytes:
+    """As a merged file's are: each page its own subset of a font Google lends the rest of."""
+    doc = pymupdf.open()
+    for _ in range(pages):
+        doc.insert_pdf(pymupdf.open(one_page))
+    return doc.tobytes()
+
+
+def test_a_long_upload_judged_on_several_workers_takes_one_turn_and_fetches_each_font_once(
+    own_app, poppins_subset, monkeypatch, tmp_path
+):
+    body = _pages_each_with_own_copy(poppins_subset, pages=3)
+    downloads = tmp_path / "downloads"
+    documents = replace(FOLDER_STORE, google_download=partial(_poppins_noting, log=downloads))
+    monkeypatch.setattr(constants, "SPANS_PER_SHARE", 1)
+    with own_app.started(JOBS_AT_WORK=1, JOBS_WAITING=0) as server:
+        monkeypatch.setattr(own_app.app.state, "documents", documents)
+        counting = _CountingPool(own_app.app.state.pool)
+        monkeypatch.setattr(own_app.app.state, "pool", counting)
+        shared = upload(server, body)
+        fetched_for_shares = _lines_in(downloads)
+        downloads.unlink(missing_ok=True)
+        shutil.rmtree(store.root() / "fonts", ignore_errors=True)
+        monkeypatch.setattr(constants, "SPANS_PER_SHARE", 1_000)
+        on_one_worker = upload(server, body)
+
+    assert_equal(shared.status_code, 201, "an upload's status, past one job at work")
+    assert_at_least(counting.sent - 1, 3, "jobs sent shared out: the index, two shares")
+    fetched_for_one = _lines_in(downloads)
+    assert_equal(len(fetched_for_shares), 1, "downloads for its shares, cache cold")
+    assert_equal(fetched_for_shares, fetched_for_one, "downloads for one worker, cache cold")
+    said = _as_any_upload_says(shared.json())
+    assert_equal(said, _as_any_upload_says(on_one_worker.json()), "the document, shared out")
 
 
 def _no_field_signed(kept: dict[str, str]) -> bytes:

@@ -26,6 +26,7 @@ from squidpdf.core import (
     start_request,
     tally_fields,
 )
+from squidpdf.documents.constants import ANALYSE_TIMEOUT_S
 from squidpdf.editing.constants import EXPORT_TIMEOUT_S, FONT_LIST_TIMEOUT_S, RENDER_TIMEOUT_S
 from tests.api.conftest import upload
 from tests.conftest import LOG_LINE, log_lines
@@ -321,6 +322,33 @@ def _note_pid_then_raise(folder: Path) -> None:
     _note_pid(folder)
     time.sleep(_WORK_S)
     raise ValueError("a bug in our own code")
+
+
+def _answer_after(seconds: float, answer: int) -> int:
+    time.sleep(seconds)
+    return answer
+
+
+def _die_once_noted(folder: Path) -> None:
+    _wait_until((folder / "pid").exists, _ENOUGH_S)
+    _die()
+
+
+def test_tasks_run_at_once_answer_in_order_and_once_one_fails_the_rest_are_stopped(
+    runner, pool, tmp_path
+):
+    first_finishing_last = [partial(_answer_after, _WORK_S, 1), partial(_answer_after, 0, 2)]
+    answers = runner.run(pool.run_at_once(ANALYSE_TIMEOUT_S, first_finishing_last))
+    one_fails = [partial(_note_pid_then_work, tmp_path), partial(_die_once_noted, tmp_path)]
+
+    with pytest.raises(Problem) as failed:
+        runner.run(pool.run_at_once(ANALYSE_TIMEOUT_S, one_fails))
+    other_pid = int((tmp_path / "pid").read_text())
+    _wait_until(lambda: (tmp_path / "done").exists() or _is_gone(other_pid), _ENOUGH_S)
+
+    assert_equal(answers, [1, 2], "answers, in the order sent")
+    assert_equal(failed.value.type, "damaged", "what the dying task said")
+    assert_false((tmp_path / "done").exists(), "the other ran to its end")
 
 
 def _pool_log(caplog: pytest.LogCaptureFixture) -> list[str]:

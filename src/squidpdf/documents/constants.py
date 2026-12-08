@@ -13,7 +13,7 @@ MAX_FONT_BYTES = MAX_FONT_MB * _MB
 MAX_FONTS = 20
 
 ANALYSE_TIMEOUT_S = 30
-# As many as an address has at work (`JOBS_AT_WORK`), so no share waits behind another.
+# At most: each more share opens the file and its fonts again for less, and holds a worker.
 ANALYSE_WORKERS = 3
 # Each worker opens the document and its fonts again for its share, which fewer don't repay.
 SPANS_PER_SHARE = 250

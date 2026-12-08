@@ -75,21 +75,8 @@ class UploadController:
         analysed = await self._enqueue_analyse_upload(folder)
         if isinstance(analysed, KeptAnalysis):
             return analysed
-        judged = await self._each_judged(folder, analysed)
+        judged = await self._enqueue_judge_pages(folder, analysed)
         return await asyncio.to_thread(keep_judged, folder, judged)
-
-    async def _each_judged(self, folder: Path, shares: list[range]) -> list[JudgedPages]:
-        judging = [
-            asyncio.ensure_future(self._enqueue_judge_pages(folder, pages=share))
-            for share in shares
-        ]
-        try:
-            return await asyncio.gather(*judging)
-        except BaseException:
-            for share in judging:
-                share.cancel()
-            await asyncio.gather(*judging, return_exceptions=True)
-            raise
 
     async def _enqueue_analyse_upload(self, folder: Path) -> KeptAnalysis | list[range]:
         task = partial(
@@ -97,14 +84,17 @@ class UploadController:
             self.documents,
             folder,
             constants.MAX_PAGES,
-            most_shares=constants.ANALYSE_WORKERS,
+            # More than the pool has would wait for a worker, having paid for another open.
+            most_shares=min(constants.ANALYSE_WORKERS, self.workers.worker_count),
             spans_per_share=constants.SPANS_PER_SHARE,
         )
         return await self.workers.run(constants.ANALYSE_TIMEOUT_S, task)
 
-    async def _enqueue_judge_pages(self, folder: Path, *, pages: range) -> JudgedPages:
-        task = partial(judge_pages, self.documents, folder, pages)
-        return await self.workers.run(constants.ANALYSE_TIMEOUT_S, task)
+    async def _enqueue_judge_pages(
+        self, folder: Path, shares: list[range]
+    ) -> list[JudgedPages]:
+        tasks = [partial(judge_pages, self.documents, folder, share) for share in shares]
+        return await self.workers.run_at_once(constants.ANALYSE_TIMEOUT_S, tasks)
 
 
 def _digest_of(path: Path) -> str:
