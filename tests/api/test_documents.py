@@ -4,7 +4,7 @@ import math
 import os
 import shutil
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
@@ -53,6 +53,8 @@ def _dense_contract(folder: Path) -> bytes:
 class _CountingPool:
     pool: WorkerPool
     sent: int = 0
+    at_work: int = 0
+    most_at_work: int = 0
 
     @property
     def worker_count(self) -> int:
@@ -60,11 +62,12 @@ class _CountingPool:
 
     async def run[T](self, timeout: float, task: Callable[[], T]) -> T:
         self.sent += 1
-        return await self.pool.run(timeout, task)
-
-    async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
-        self.sent += len(tasks)
-        return await self.pool.run_at_once(timeout, tasks)
+        self.at_work += 1
+        self.most_at_work = max(self.most_at_work, self.at_work)
+        try:
+            return await self.pool.run(timeout, task)
+        finally:
+            self.at_work -= 1
 
     async def close(self) -> None:
         await self.pool.close()
@@ -111,14 +114,14 @@ def _pages_each_with_own_copy(one_page: str, *, pages: int) -> bytes:
     return doc.tobytes()
 
 
-def test_a_long_upload_judged_on_several_workers_takes_one_turn_and_fetches_each_font_once(
+def test_a_long_upload_shared_out_stands_in_line_once_and_fetches_each_font_once(
     own_app, poppins_subset, monkeypatch, tmp_path
 ):
     body = _pages_each_with_own_copy(poppins_subset, pages=3)
     downloads = tmp_path / "downloads"
     documents = replace(FOLDER_STORE, google_download=partial(_poppins_noting, log=downloads))
     monkeypatch.setattr(constants, "SPANS_PER_SHARE", 1)
-    with own_app.started(JOBS_AT_WORK=1, JOBS_WAITING=0) as server:
+    with own_app.started(WORKERS=3, JOBS_AT_WORK=2, JOBS_WAITING=0) as server:
         monkeypatch.setattr(own_app.app.state, "documents", documents)
         counting = _CountingPool(own_app.app.state.pool)
         monkeypatch.setattr(own_app.app.state, "pool", counting)
@@ -129,8 +132,9 @@ def test_a_long_upload_judged_on_several_workers_takes_one_turn_and_fetches_each
         monkeypatch.setattr(constants, "SPANS_PER_SHARE", 1_000)
         on_one_worker = upload(server, body)
 
-    assert_equal(shared.status_code, 201, "an upload's status, past one job at work")
+    assert_equal(shared.status_code, 201, "an upload's status, a share past its line")
     assert_at_least(counting.sent - 1, 3, "jobs sent shared out: the index, two shares")
+    assert_equal(counting.most_at_work, 2, "jobs at work at once: its address's turns")
     fetched_for_one = _lines_in(downloads)
     assert_equal(len(fetched_for_shares), 1, "downloads for its shares, cache cold")
     assert_equal(fetched_for_shares, fetched_for_one, "downloads for one worker, cache cold")

@@ -30,7 +30,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from functools import partial
@@ -139,14 +139,7 @@ class WorkerPool:
         return API_ERRORS.result_of(job.result)
 
     async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
-        running = [asyncio.ensure_future(self.run(timeout, task)) for task in tasks]
-        try:
-            return await asyncio.gather(*running)
-        except BaseException:
-            for sent in running:
-                sent.cancel()
-            await asyncio.gather(*running, return_exceptions=True)
-            raise
+        return await answers_in_order([self.run(timeout, task) for task in tasks])
 
     def _require_own_loop(self) -> None:
         if asyncio.get_running_loop() is not self.loop:
@@ -253,6 +246,18 @@ class WorkerPool:
         self.slot.pool.stop()
         await asyncio.to_thread(self.slot.pool.join)
         shutil.rmtree(self.starts, ignore_errors=True)
+
+
+async def answers_in_order[T](runs: Sequence[Coroutine[object, object, T]]) -> list[T]:
+    """Once one fails, the rest are stopped as if their caller left."""
+    running = [asyncio.ensure_future(run) for run in runs]
+    try:
+        return await asyncio.gather(*running)
+    except BaseException:
+        for sent in running:
+            sent.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+        raise
 
 
 def start_pool() -> WorkerPool:

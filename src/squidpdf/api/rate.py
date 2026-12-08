@@ -69,11 +69,18 @@ class Turns:
 
     @asynccontextmanager
     async def turn(self, address: str, *, at_once: int, waiting: int) -> AsyncIterator[None]:
+        async with self.place(address, at_once=at_once, waiting=waiting) as turns, turns:
+            yield
+
+    @asynccontextmanager
+    async def place(
+        self, address: str, *, at_once: int, waiting: int
+    ) -> AsyncIterator[asyncio.Semaphore]:
+        """A place in the address's line, and the turns at work its jobs each take one of."""
         line = self.lines.setdefault(address, _Line(asyncio.Semaphore(at_once)))
         line.join(most=at_once + waiting)
         try:
-            async with line.turns:
-                yield
+            yield line.turns
         finally:
             if line.leave():
                 del self.lines[address]
@@ -90,16 +97,24 @@ class _WorkersInTurn:
         return self.workers.worker_count
 
     async def run[T](self, timeout: float, task: Callable[[], T]) -> T:
-        async with self._turn():
-            return await self.workers.run(timeout, task)
+        async with self._place() as turns:
+            return await self._run_in_turn(turns, timeout, task)
 
     async def run_at_once[T](self, timeout: float, tasks: Sequence[Callable[[], T]]) -> list[T]:
-        async with self._turn():
-            return await self.workers.run_at_once(timeout, tasks)
+        # One place for them all, so a line too short for each still takes them in.
+        async with self._place() as turns:
+            runs = [self._run_in_turn(turns, timeout, task) for task in tasks]
+            return await pool.answers_in_order(runs)
 
-    def _turn(self) -> AbstractAsyncContextManager[None]:
+    async def _run_in_turn[T](
+        self, turns: asyncio.Semaphore, timeout: float, task: Callable[[], T]
+    ) -> T:
         # The timeout starts in the pool: waiting here is the address's own doing.
-        return self.turns.turn(
+        async with turns:
+            return await self.workers.run(timeout, task)
+
+    def _place(self) -> AbstractAsyncContextManager[asyncio.Semaphore]:
+        return self.turns.place(
             self.address, at_once=constants.JOBS_AT_WORK, waiting=constants.JOBS_WAITING
         )
 
