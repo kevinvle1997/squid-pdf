@@ -18,7 +18,7 @@ import {
   spansOf,
   touching,
 } from "./history";
-import { type FailedImage, type HeldImage, letGoOfImages } from "./images";
+import { askForNearImages, type FailedImage, type HeldImage, letGoOfImages } from "./images";
 import { type Line, linesBySpan } from "./lines";
 import { type Mismatches, type MismatchPlace, mismatchesOf, placeOf } from "./mismatches";
 import { focusAfterNewText, keptNewText, keptNewTexts, newTextPlaceOf } from "./newText";
@@ -297,6 +297,7 @@ async function reopened(editor: Editor, doc: Document): Promise<Document> {
   const notices = { ...store.get().notices, reopen, ...(refusal !== null && { font: refusal }) };
   const heard = refusal === null ? reopen.text : `${reopen.text} ${refusal.text}`;
   store.set({ doc: judged, ...laidOutAgain(store.get(), judged), notices, announcement: announcing(heard) });
+  askForNearImages(editor);
   // Pages drawn with a copy now refused no longer show what export would give.
   if (refusal !== null) queue.redraw(store.get().reading);
   return judged;

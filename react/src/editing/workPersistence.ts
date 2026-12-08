@@ -10,6 +10,7 @@ import { announcing, type Editor, laidOutAgain, relaid, unsplitOf } from "./edit
 import { unexported } from "./export";
 import { addOwnFace } from "./faces";
 import type { History } from "./history";
+import { askForNearImages } from "./images";
 import { newlyHeard, noticeLines, openingNoticesOf, warn } from "./notices";
 import { UNEDITED } from "./project";
 
@@ -132,6 +133,7 @@ async function readAgain(editor: Editor): Promise<void> {
     const heard = newlyHeard(noticeLines(before, drawn, reading), noticeLines(notices, drawn, reading));
     const laid = laidOutAgain(store.get(), doc);
     store.set({ doc, ...laid, notices, ...(heard !== "" && { announcement: announcing(heard) }) });
+    askForNearImages(editor);
   } catch (error) {
     const said = sentenceOf(error);
     store.set({ notices: { ...store.get().notices, reopen: warn(said) }, announcement: announcing(said) });
