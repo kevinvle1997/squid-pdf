@@ -113,7 +113,7 @@ class JudgedPages:
     fonts: list[FontFacts] = field(repr=False)
     lines: list[LineInfo] = field(repr=False)
     free_space: FreeSpace | None = field(repr=False)
-    quick_images: list[int]
+    quick_image_pages: list[int]
     signed: bool
     attached: str
 
