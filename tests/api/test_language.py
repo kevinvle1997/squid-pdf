@@ -72,7 +72,7 @@ def test_a_document_s_sentences_come_in_the_language_asked_for(pseudo, mine, doc
 def test_one_language_s_etag_never_answers_for_another(pseudo, mine, doc):
     url = f"/api/documents/{doc['id']}"
     english = mine.get(url)
-    assert_equal(english.headers["cache-control"], "private, no-cache", "document caching")
+    assert_equal(english.headers["cache-control"], "no-store", "document caching")
     asked_again = {"if-none-match": english.headers["etag"]}
     same = mine.get(url, headers=asked_again)
     assert_equal(same.status_code, 304, "the same language, unchanged")

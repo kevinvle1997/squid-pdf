@@ -4,7 +4,7 @@ import { type RenderResult, render } from "vitest-browser-react";
 import "@fontsource/figtree/600.css";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
-import { pageUrl, renderStrips } from "../../api/client";
+import { renderStrips } from "../../api/client";
 import type { Document, ImageInfo, PageInfo, Render } from "../../api/types";
 import { animationsDone, colorOf, emulateTouchScreen, middleOf, tapAt } from "../../browserTesting";
 import {
@@ -20,7 +20,7 @@ import {
   halfWideGlyphs,
   SENTENCES,
 } from "../../fixtures";
-import { typeAndKeep } from "../../testing";
+import { aPageImage, typeAndKeep } from "../../testing";
 import { NOTE_CLOSE_DELAY_MS } from "../constants";
 import { createEditor, type Editor, undo } from "../editor";
 import { openFind, typeQuery } from "../find";
@@ -39,9 +39,8 @@ vi.mock(import("../../documents/localPersistence"), async (original) => ({
 vi.mock(import("../../api/client"), async (original) => ({
   ...(await original()),
   renderStrips: vi.fn(),
-  pageUrl: vi.fn(),
   stillThere: vi.fn(async () => true),
-  pageImage: vi.fn(async () => undefined),
+  pageImage: vi.fn(async () => aPageImage()),
   fontList: vi.fn(async () => aFontList()),
   putFont: vi.fn(() => new Promise<never>(() => undefined)),
 }));
@@ -75,9 +74,6 @@ const elsewhere = aSpan({ id: "s2", page: 1, text: "was there" });
 const DOC = aDoc({ spans: [span, elsewhere], fonts: [aFont("Times-Roman", { glyphs })] });
 
 const FILE = new File(["%PDF-"], "contract.pdf");
-// Every page's image: one white pixel, which loads, so no failure or retry draws the page again mid-test.
-const WHITE_PIXEL =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mP4DwABAQEAHLCMmQAAAABJRU5ErkJggg==";
 const VIEWPORT = { width: window.innerWidth, height: window.innerHeight };
 const ROOM_UNDER_FOOT = { width: 1400, height: 1400 };
 
@@ -92,7 +88,6 @@ beforeEach(() => {
   vi.mocked(renderStrips)
     .mockReset()
     .mockReturnValue(new Promise<Render>(() => undefined));
-  vi.mocked(pageUrl).mockReset().mockReturnValue(WHITE_PIXEL);
   openDocument(DOC);
 });
 

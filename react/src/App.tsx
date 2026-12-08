@@ -28,6 +28,7 @@ import { SignInScreen } from "./accounts/view/SignInScreen";
 import { forgetOrSayWhy, type Persisted, type PersistedWork, persistedDocument } from "./documents/localPersistence";
 import { type Landing, type Opened, openFile, type SignInFirst } from "./documents/open";
 import { Drop } from "./documents/view/Drop";
+import type { AskedAhead } from "./editing/images";
 import { askForFirstPages } from "./editing/view/pageImages";
 import { isTermsPath, type TermsAnswer, termsAnswer, termsHrefOf } from "./terms/terms";
 import { TermsScreen } from "./terms/view/TermsScreen";
@@ -49,7 +50,10 @@ export function App() {
   );
 }
 
-type Screen = Landing | SignInFirst | { kind: "open"; opened: Opened; persisted?: PersistedWork<unknown> };
+type Screen =
+  | Landing
+  | SignInFirst
+  | { kind: "open"; opened: Opened; persisted?: PersistedWork<unknown>; askedAhead?: AskedAhead };
 
 type Forgetting = { kind: "under way" } | { kind: "failed"; detail: string };
 
@@ -125,7 +129,7 @@ function Screens() {
     setScreen({
       kind: "open",
       opened: { file: persisted.file, doc: persisted.doc },
-      persisted: { work: persisted.work, until: persisted.until },
+      persisted: { work: persisted.work, until: persisted.until, etag: persisted.etag },
     });
     setPersisted(null);
   }
@@ -150,8 +154,7 @@ function Screens() {
     const opening = await openFile(file, (sent, total) =>
       setScreen((now) => (now.kind === "opening" ? { ...now, sent, total } : now)),
     );
-    if (opening.kind === "open") askForFirstPages(opening.opened.doc);
-    setScreen(opening);
+    setScreen(opening.kind === "open" ? { ...opening, askedAhead: askForFirstPages(opening.opened.doc) } : opening);
     if (documentsLeft(account) === null) return;
     const asked = await accountAnswer();
     if (asked.kind === "read") setAccount(asked);
@@ -195,6 +198,7 @@ function Screens() {
         opened={opened}
         onOpen={(file) => void open(file)}
         persisted={screen.persisted}
+        askedAhead={screen.askedAhead}
       />
     </Suspense>
   );

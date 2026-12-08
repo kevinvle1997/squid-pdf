@@ -1,6 +1,7 @@
-import { pageUrl } from "../../api/client";
+import { pageImage, pageUrl } from "../../api/client";
 import type { Document } from "../../api/types";
 import { MAX_SCALE, MIN_SCALE, PX_PER_PT } from "../constants";
+import type { AskedAhead } from "../images";
 
 /** The screen's own pixels per point, within what the server draws. */
 export const SCREEN_SCALE = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.ceil(window.devicePixelRatio * PX_PER_PT)));
@@ -8,11 +9,15 @@ export const SCREEN_SCALE = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.ceil(wi
 /** As many as a window opens on: a third would often be drawn for nobody. */
 const PAGES_AHEAD = 2;
 
-export function isAskedAhead(page: number): boolean {
-  return page < PAGES_AHEAD;
+/** On their way before the editor is drawn, at the address its pages then ask, which take them. */
+export function askForFirstPages(doc: Document): AskedAhead {
+  const addresses = doc.pages.slice(0, PAGES_AHEAD).map((_, page) => pageUrl(doc, page, SCREEN_SCALE));
+  return new Map(addresses.map((address) => [address, askedAhead(address)]));
 }
 
-/** On their way before the editor is drawn: its own images, at the same address, then take what has arrived. */
-export function askForFirstPages(doc: Document): void {
-  for (const page of doc.pages.keys()) if (isAskedAhead(page)) new Image().src = pageUrl(doc, page, SCREEN_SCALE);
+function askedAhead(address: string): Promise<Blob> {
+  const image = pageImage(address);
+  // Not yet a failure to report: the page that takes it says it.
+  image.catch(() => undefined);
+  return image;
 }

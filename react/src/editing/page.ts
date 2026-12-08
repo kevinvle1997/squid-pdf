@@ -1,5 +1,4 @@
 // Selected as parts compared with `shallowEqual`, each the same object until it changes, so a page redraws only then.
-import { pageUrl } from "../api/client";
 import type { FitRules, Sentences, SpanInfo } from "../api/types";
 import { NEW_TEXT_ASCENT_EM } from "./constants";
 import {
@@ -36,7 +35,7 @@ export interface PageState {
   readonly shownMismatches: ReadonlySet<string>;
   readonly changed: boolean;
   readonly disagreement: PreviewDisagreement | undefined;
-  readonly src: string;
+  readonly src: string | undefined;
   readonly image: FailedImage | undefined;
   readonly typingIn: string | null;
   readonly newTextAt: PagePoint | null;
@@ -72,7 +71,7 @@ export function pageState(state: EditorState, index: number): PageState {
     // Read only for the rows shown: with none, a first change elsewhere redraws no page.
     changed: state.shownMismatches.size > 0 && changedWordsCount(state) > 0,
     disagreement: state.disagreements.get(index),
-    src: pageUrl(state.doc, index, state.scale),
+    src: state.heldImages.get(index)?.src,
     image: state.images.get(index),
     typingIn: state.draft?.kind === "span" && state.draft.page === index ? state.draft.spanId : null,
     newTextAt: newTextDraftOn(state, index)?.origin ?? null,

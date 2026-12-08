@@ -172,12 +172,12 @@ async def page(
     *,
     n: int,
     scale: Annotated[int, Query(ge=min(limits.PAGE_SCALES), le=max(limits.PAGE_SCALES))],
-    build: str,
+    build: str,  # Unread: a later build's image gets a new address, so the browser asks again.
     page_controller: Annotated[
         PageController, Depends(controller_with_workers(PageController))
     ],
 ) -> Response:
-    reply = await page_controller.page(doc, page=n, scale=scale, build=build)
+    reply = await page_controller.page(doc, page=n, scale=scale)
     return response_of(reply, media_type="image/png")
 
 

@@ -5,11 +5,13 @@ import { sentenceOf } from "../bugs";
 export interface Persisted<Work> {
   readonly file: File;
   readonly doc: Document;
+  // The ETag the server read `doc` under: a read asked with it is answered 304 while `doc` holds.
+  readonly etag: string | null;
   readonly work: Work;
   readonly until: number;
 }
 
-export type PersistedWork<Work> = Pick<Persisted<Work>, "work" | "until">;
+export type PersistedWork<Work> = Pick<Persisted<Work>, "work" | "until" | "etag">;
 
 // Renaming one loses every user's saved work.
 const DATABASE = "squid-pdf";
@@ -17,7 +19,7 @@ const STORE = "kept";
 const FILE = "file";
 const STATE = "state";
 // Raised whenever a saved shape changes: what an older build saved is then dropped, never misread.
-const FORMAT = 2;
+const FORMAT = 3;
 
 let connection: Promise<IDBDatabase> | undefined;
 
@@ -72,8 +74,8 @@ export async function persistedDocument(): Promise<Persisted<unknown> | null> {
   const whole = persistedFile?.bytes instanceof ArrayBuffer && state?.format === FORMAT;
   if (whole && state.until > Date.now()) {
     const { bytes, name, type, lastModified } = persistedFile;
-    const { doc, work, until } = state;
-    return { file: new File([bytes], name, { type, lastModified }), doc, work, until };
+    const { doc, etag, work, until } = state;
+    return { file: new File([bytes], name, { type, lastModified }), doc, etag, work, until };
   }
   if (persistedFile !== undefined || state !== undefined) await forgetPersisted();
   return null;

@@ -122,22 +122,16 @@ def test_the_font_list_names_every_face_we_ship_and_keeps_for_good(mine, doc):
     assert_equal(old.headers["cache-control"], "no-store", "caching under an old build")
 
 
-def test_a_page_is_a_png_the_browser_keeps_for_an_hour(mine, doc):
+def test_a_page_is_a_png_no_browser_stores(mine, doc):
     response = mine.get(
         f"/api/documents/{doc['id']}/pages/0", params={"scale": 2, "build": doc["build"]}
     )
     assert_equal(response.headers["content-type"], "image/png", "page media type")
-    assert_equal(
-        response.headers["cache-control"], "private, max-age=3600, immutable", "page caching"
-    )
+    assert_equal(response.headers["cache-control"], "no-store", "page caching")
     pix = pymupdf.Pixmap(response.content)
     assert_equal((pix.width, pix.height), (595 * 2, 842 * 2), "pixels at scale 2")
     # No alpha: the page is white in both themes.
     assert_equal((pix.alpha, set(pix.pixel(0, 0))), (0, {255}), "alpha, and the margin's ink")
-
-    params = {"scale": 1, "build": "an-older-build"}
-    old = mine.get(f"/api/documents/{doc['id']}/pages/0", params=params)
-    assert_equal(old.headers["cache-control"], "no-store", "caching under an old build")
 
     params = {"scale": 2, "build": doc["build"]}
     assert_problem(

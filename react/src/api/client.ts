@@ -37,6 +37,8 @@ const UNREACHABLE: Problem = {
 };
 
 const PROBLEM_TYPES = ["application/problem+json", "application/json"];
+// Only a read asked with an ETag gets it: the browser stores no document, so it never asks one itself.
+const NOT_MODIFIED = 304;
 
 async function problemOf(response: Response): Promise<Problem> {
   const type = response.headers.get("content-type") ?? "";
@@ -54,7 +56,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ProblemError(UNREACHABLE);
   }
-  if (!response.ok) throw new ProblemError(await problemOf(response));
+  if (!response.ok && response.status !== NOT_MODIFIED) throw new ProblemError(await problemOf(response));
   return response;
 }
 
@@ -81,17 +83,35 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
   });
 }
 
-export async function documentOf(docId: string): Promise<Document> {
-  return jsonFrom(`/api/documents/${docId}`);
+/** A document as one read sent it, with the ETag that read came with. */
+export interface Read {
+  readonly doc: Document;
+  readonly etag: string | null;
 }
 
-export async function stillThere(docId: string): Promise<boolean> {
+/** A 304 says `known` still holds, until the expiry the read moved. */
+export async function documentOf(docId: string, known: Read): Promise<Read> {
+  const response = await read(docId, known.etag);
+  const etag = response.headers.get("etag");
+  if (response.status === NOT_MODIFIED) {
+    const expiresAt = response.headers.get("squid-expires-at") ?? known.doc.expires_at;
+    return { doc: { ...known.doc, expires_at: expiresAt }, etag };
+  }
+  return { doc: (await response.json()) as Document, etag };
+}
+
+export async function stillThere(docId: string, etag: string | null): Promise<boolean> {
   try {
-    await send(`/api/documents/${docId}`);
+    await read(docId, etag);
     return true;
   } catch (error) {
     return !isGone(error);
   }
+}
+
+/** The server says not to store a read, so a read this browser has is asked after by its ETag. */
+async function read(docId: string, etag: string | null): Promise<Response> {
+  return send(`/api/documents/${docId}`, etag === null ? {} : { headers: { "if-none-match": etag } });
 }
 
 export async function putFont(docId: string, fontName: string, file: Blob): Promise<Document> {
@@ -144,9 +164,10 @@ export function pageUrl(doc: Document, page: number, scale: number): string {
   return `/api/documents/${doc.id}/pages/${page}?${query}`;
 }
 
-/** Asked again only to learn why it failed. */
-export async function pageImage(doc: Document, page: number, scale: number): Promise<void> {
-  await send(pageUrl(doc, page, scale));
+/** The server says not to store it: the editor holds what it shows (`editing/images.ts`). */
+export async function pageImage(address: string): Promise<Blob> {
+  const response = await send(address);
+  return response.blob();
 }
 
 export async function renderStrips(docId: string, body: RenderBody, signal: AbortSignal): Promise<Render> {

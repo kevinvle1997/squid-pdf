@@ -194,7 +194,7 @@ function Original({
 }: {
   box: { x0: number; y0: number; x1: number; y1: number };
   info: PageInfo;
-  src: string;
+  src: string | undefined;
 }) {
   return (
     <span className={styles.original} aria-hidden="true" data-original="" style={boxOf(box, info)}>

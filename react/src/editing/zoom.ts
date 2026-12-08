@@ -1,5 +1,6 @@
 import { MAX_SCALE, PX_PER_PT, ZOOM_SKIP, ZOOM_STEPS } from "./constants";
 import type { Editor, EditorState } from "./editor";
+import { askForNearImages } from "./images";
 import { shownNumberOf } from "./project";
 
 export interface Zoom {
@@ -24,6 +25,7 @@ export function zoomBy(editor: Editor, step: 1 | -1, { pixelRatio }: { pixelRati
   const { zoom, scale } = editor.store.get();
   const asked = zoomStep(zoom.shown, step);
   editor.store.set({ zoom: { asked, shown: asked }, scale: scaleFor(asked, { pixelRatio, scale }) });
+  askForNearImages(editor);
 }
 
 export function zoomToFit(editor: Editor): void {

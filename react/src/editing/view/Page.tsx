@@ -5,7 +5,7 @@ import { classes } from "../../ui/classes";
 import { Trim } from "../../ui/Trim";
 import { Warn } from "../../ui/Warn";
 import { DOUBLE_TAP_MS, DOUBLE_TAP_REACH_PX, LAZY_MARGIN } from "../constants";
-import { imageFailed, imageLoaded } from "../images";
+import { askForImage, imageLoaded, imageUnreadable } from "../images";
 import { openNewTextAt, pointOnPage } from "../newText";
 import { type PageState, pageState, spanIn } from "../page";
 import type { NewTextReading, SpanReading } from "../project";
@@ -21,7 +21,6 @@ import { ChangeList, Margin } from "./Margin";
 import { Marks } from "./Marks";
 import styles from "./Page.module.css";
 import { NewTextPreviews, Previews, Settles } from "./Previews";
-import { isAskedAhead } from "./pageImages";
 
 const NO_CHANGES: readonly SpanReading[] = [];
 const NO_NEW_TEXTS: readonly NewTextReading[] = [];
@@ -29,8 +28,6 @@ const NO_NEW_TEXTS: readonly NewTextReading[] = [];
 function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set<number> }) {
   const editor = useEditor();
   const [near, setNear] = useState(false);
-  // Until its nearness is seen: its image was asked for as the upload answered, and may be here.
-  const [opensNear, setOpensNear] = useState(() => isAskedAhead(index));
   const [noteHeightPt, setNoteHeightPt] = useState(0);
   const ref = useCallback(
     (sheet: HTMLDivElement) => {
@@ -43,12 +40,11 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
       const nearby = new IntersectionObserver(
         ([entry]) => {
           const isNear = entry?.isIntersecting ?? false;
-          if (isNear) nearPages.add(index);
-          else nearPages.delete(index);
-          startTransition(() => {
-            setNear(isNear);
-            setOpensNear(false);
-          });
+          if (isNear) {
+            nearPages.add(index);
+            void askForImage(editor, index);
+          } else nearPages.delete(index);
+          startTransition(() => setNear(isNear));
         },
         { rootMargin: LAZY_MARGIN },
       );
@@ -71,7 +67,7 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
     },
     [editor, index, info, nearPages],
   );
-  return { ref, near, imageNear: near || opensNear, noteHeightPt };
+  return { ref, near, noteHeightPt };
 }
 
 interface Props {
@@ -120,16 +116,15 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
         pageNumber={shownNumber}
       />
       <Sheet info={info} sheetRef={sheet.ref} paperRef={paper} slipLayerRef={setSlipLayer}>
-        {sheet.imageNear && (
+        {sheet.near && (
           // Decoded off the main thread, so a page coming near doesn't hold up the scroll.
           <img
-            key={page.image?.tries ?? 0}
             className={classes(styles.image, page.image?.failed != null && styles.missing)}
             src={page.src}
             alt=""
             decoding="async"
             onLoad={() => imageLoaded(editor, index)}
-            onError={() => void imageFailed(editor, index)}
+            onError={() => imageUnreadable(editor, index)}
           />
         )}
         {page.image?.failed != null && (

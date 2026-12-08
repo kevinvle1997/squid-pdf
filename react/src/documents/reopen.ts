@@ -4,6 +4,8 @@ import type { Document } from "../api/types";
 
 export class Reopener {
   #doc: Document;
+  // The ETag of the read `#doc` came from; none for an upload's, or another reply's.
+  #etag: string | null = null;
   #reopening: Promise<Document> | null = null;
   readonly #file: Blob;
   readonly #reopened: (doc: Document) => Promise<Document>;
@@ -30,16 +32,27 @@ export class Reopener {
     }
   }
 
-  async readAgain(): Promise<Document> {
-    const fresh = await this.withDocument((doc) => documentOf(doc.id));
-    this.#doc = fresh;
-    return fresh;
+  /** The ETag `doc` was read under, if it's the copy this browser read last. */
+  etagOf(doc: Document): string | null {
+    return doc === this.#doc ? this.#etag : null;
   }
 
-  /** A page image can fail for any reason: only a document really gone opens again. */
+  /** The document it opened on is the copy this browser persisted of a read under `etag`. */
+  persistedUnder(etag: string | null): void {
+    this.#etag = etag;
+  }
+
+  async readAgain(): Promise<Document> {
+    const fresh = await this.withDocument((doc) => documentOf(doc.id, { doc, etag: this.etagOf(doc) }));
+    this.#doc = fresh.doc;
+    this.#etag = fresh.etag;
+    return fresh.doc;
+  }
+
+  /** A page image the server says is gone: only a document really gone opens again. */
   async check(): Promise<void> {
     const tried = this.#doc;
-    if (await stillThere(tried.id)) return;
+    if (await stillThere(tried.id, this.#etag)) return;
     if (tried === this.#doc) await this.#reopen();
   }
 
@@ -49,6 +62,7 @@ export class Reopener {
       .then(this.#reopened)
       .then((ready) => {
         this.#doc = ready;
+        this.#etag = null;
         return ready;
       })
       .finally(() => {
