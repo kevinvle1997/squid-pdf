@@ -225,7 +225,11 @@ class _MuPDFDriver:
         return png_of(_drawn(self.doc[page], scale))
 
     def page_jpeg(self, page: int, scale: float) -> bytes:
-        return _drawn(self.doc[page], scale).tobytes("jpg", jpg_quality=constants.JPEG_QUALITY)
+        return _jpeg_of(_drawn(self.doc[page], scale))
+
+    def jpeg_share_of_png(self, page: int, scale: float) -> float:
+        drawn = _drawn(self.doc[page], scale)
+        return len(_jpeg_of(drawn)) / len(png_of(drawn))
 
     def box_images(self, page: int, scale: float, boxes: list[Rect]) -> list[bytes]:
         """Cut from the whole page: a clip changes how MuPDF draws pictures, showing a seam."""
@@ -971,6 +975,10 @@ def _turned_back(point: tuple[float, float], turn_ccw: QuarterTurn) -> tuple[flo
 def _drawn(pdf_page: pymupdf.Page, scale: float) -> pymupdf.Pixmap:
     matrix = pdf_page.derotation_matrix * pymupdf.Matrix(scale, scale)
     return pdf_page.get_pixmap(matrix=matrix, alpha=False)
+
+
+def _jpeg_of(drawn: pymupdf.Pixmap) -> bytes:
+    return drawn.tobytes("jpg", jpg_quality=constants.JPEG_QUALITY)
 
 
 def _cut(drawn: pymupdf.Pixmap, box: pymupdf.IRect) -> bytes:
