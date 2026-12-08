@@ -146,14 +146,15 @@ def _judged(
             _line_info(line) for line in free_space.lines if line.span_ids[0] in on_pages.by_id
         ],
         free_space=free_space if kept is None else None,
-        quick_image_pages=_quick_image_pages(engine, pages),
+        quick_image_pages=_quick_image_pages(engine, folder, pages),
         signed=engine.holds_signature(),
         attached=files.key,
     )
 
 
-def _quick_image_pages(engine: Engine, pages: range) -> list[int]:
-    shares = engine.picture_shares(pages)
+def _quick_image_pages(engine: Engine, folder: Path, pages: range) -> list[int]:
+    sizes = store.load_pages(folder)
+    shares = engine.picture_shares({page: sizes[page] for page in pages})
     return [page for page, share in shares.items() if share >= constants.QUICK_IMAGE_SHARE]
 
 
