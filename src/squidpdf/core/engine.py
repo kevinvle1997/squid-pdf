@@ -103,11 +103,11 @@ class Engine:
     def page_jpeg(self, page: int, scale: float) -> bytes:
         return self.driver.page_jpeg(page, scale)
 
-    def picture_shares(self, pages: range) -> dict[int, float]:
+    def picture_shares(self, pages: Mapping[int, Page]) -> dict[int, float]:
         """How much of each page its pictures cover, an overlap counted twice."""
-        sizes = self.driver.pages()
         return {
-            page: _share_covered(self.driver.picture_boxes(page), sizes[page]) for page in pages
+            page: _share_covered(self.driver.picture_boxes(page), size)
+            for page, size in pages.items()
         }
 
     def box_images(self, page: int, scale: float, boxes: list[Rect]) -> list[bytes]:
