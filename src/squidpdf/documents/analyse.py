@@ -146,13 +146,13 @@ def _judged(
             _line_info(line) for line in free_space.lines if line.span_ids[0] in on_pages.by_id
         ],
         free_space=free_space if kept is None else None,
-        quick_images=_quick_images(engine, pages),
+        quick_image_pages=_quick_image_pages(engine, pages),
         signed=engine.holds_signature(),
         attached=files.key,
     )
 
 
-def _quick_images(engine: Engine, pages: range) -> list[int]:
+def _quick_image_pages(engine: Engine, pages: range) -> list[int]:
     shares = engine.picture_shares(pages)
     return [page for page, share in shares.items() if share >= constants.QUICK_IMAGE_SHARE]
 
@@ -170,7 +170,7 @@ def keep_judged(folder: Path, judged: list[JudgedPages]) -> KeptAnalysis:
         signed=judged[0].signed,
         fonts=list(fonts.values()),
         lines=[line for share in judged for line in share.lines],
-        quick_images={page for share in judged for page in share.quick_images},
+        quick_image_pages={page for share in judged for page in share.quick_image_pages},
     )
     kept = _kept_analysis(facts, _joined([share.spans for share in judged]))
     store.save_analysis(folder, BUILD, kept, attached=judged[0].attached)
@@ -219,7 +219,7 @@ def _document_facts(
     signed: bool,
     fonts: list[FontFacts],
     lines: list[LineInfo],
-    quick_images: set[int],
+    quick_image_pages: set[int],
 ) -> AnalysisFacts:
     return {
         "build": BUILD,
@@ -231,7 +231,7 @@ def _document_facts(
                 "width": page.width,
                 "height": page.height,
                 "turn_cw": page.turn_cw,
-                "quick_image": number in quick_images,
+                "quick_image": number in quick_image_pages,
             }
             for number, page in enumerate(store.load_pages(folder))
         ],
