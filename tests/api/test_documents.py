@@ -246,7 +246,7 @@ def _tones_at(x: int, y: int) -> bytes:
 
 
 def _photo_logo_and_text() -> bytes:
-    """A photo over most of page 1, a logo's corner of page 2, page 3 text alone."""
+    """A photo over most of page 1, a logo's corner of page 2, text alone, then a letter."""
     doc = pymupdf.open()
     photo = _smooth_tones()
     for box in (pymupdf.Rect(40, 40, 555, 700), pymupdf.Rect(40, 40, 140, 140)):
@@ -254,13 +254,24 @@ def _photo_logo_and_text() -> bytes:
         page.insert_image(box, pixmap=photo)
         page.insert_text((40, 780), "A caption under it.")
     doc.new_page().insert_text((40, 80), "A page of text alone.")
+    letter = doc.new_page()
+    letter.insert_image(letter.rect, pixmap=_flat_background())
+    for line in range(50):
+        letter.insert_text((50, 60 + 14 * line), f"Line {line} of a letter, in words.")
     return doc.tobytes()
+
+
+def _flat_background() -> pymupdf.Pixmap:
+    """One pale tone, stretched under a whole letter, as a letterhead or a design tool is."""
+    background = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 50, 50), False)
+    background.clear_with(250)
+    return background
 
 
 def test_a_page_of_pictures_has_a_quick_jpeg_on_the_pngs_pixels(mine):
     doc = upload(mine, _photo_logo_and_text()).json()
     quick_images = [page["quick_image"] for page in doc["pages"]]
-    assert_equal(quick_images, [True, False, False], "pages with a quick image")
+    assert_equal(quick_images, [True, False, False, False], "pages with a quick image")
 
     params = {"scale": 2, "build": doc["build"]}
     exact = mine.get(f"/api/documents/{doc['id']}/pages/0", params=params)

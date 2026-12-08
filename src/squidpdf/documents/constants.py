@@ -18,9 +18,14 @@ ANALYSE_WORKERS = 3
 # Each worker opens the document and its fonts again for its share, which fewer don't repay.
 SPANS_PER_SHARE = 250
 PAGE_IMAGE_TIMEOUT_S = 10
-# A page with this much of it in pictures gets a quick JPEG before its PNG: below it, a page is
-# mostly text, whose PNG is already small and whose JPEG is no smaller.
+# A page this much in pictures is drawn small, to see whether a quick JPEG repays: below it, a
+# page is mostly text, whose PNG is already small, and isn't drawn at all.
 QUICK_IMAGE_SHARE = 0.25
+# Small, so analysis pays little to draw it; its JPEG and PNG still compare as at full size.
+QUICK_TRIAL_SCALE = 0.25
+# The JPEG costs the server a second draw, so it must save most of the PNG's bytes. Drawn small,
+# a text page's JPEG can come in under half its PNG, so the bar sits lower.
+QUICK_JPEG_SHARE = 0.4
 
 # A small share of WORKER_MEMORY_BYTES once parsed, so the rest is left for a PDF's own work.
 KEPT_INDEX_BYTES = 32 * _MB

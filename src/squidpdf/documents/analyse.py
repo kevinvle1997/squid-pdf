@@ -155,7 +155,14 @@ def _judged(
 def _quick_image_pages(engine: Engine, folder: Path, pages: range) -> list[int]:
     sizes = store.load_pages(folder)
     shares = engine.picture_shares({page: sizes[page] for page in pages})
-    return [page for page, share in shares.items() if share >= constants.QUICK_IMAGE_SHARE]
+    pictured = [page for page, share in shares.items() if share >= constants.QUICK_IMAGE_SHARE]
+    return [page for page in pictured if _jpeg_repays(engine, page)]
+
+
+def _jpeg_repays(engine: Engine, page: int) -> bool:
+    """A picture's box can cover a page its pixels don't: a flat background, a clipped photo."""
+    share = engine.jpeg_share_of_png(page, constants.QUICK_TRIAL_SCALE)
+    return share <= constants.QUICK_JPEG_SHARE
 
 
 def keep_judged(folder: Path, judged: list[JudgedPages]) -> KeptAnalysis:
