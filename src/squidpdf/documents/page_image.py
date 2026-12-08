@@ -24,7 +24,6 @@ class PageController:
         return Reply(png, {"Cache-Control": constants.DOCUMENT_CACHE})
 
     async def quick_page(self, doc: Loaded, *, page: int, scale: int) -> Reply[bytes]:
-        """A JPEG, lossy, for the moment before the exact PNG lands on a page of pictures."""
         drawn_at = await _scale_asked(doc, page=page, scale=scale)
         jpeg = await self._enqueue_draw_quick_page(doc.folder, page=page, scale=drawn_at)
         return Reply(jpeg, {"Cache-Control": constants.DOCUMENT_CACHE})
