@@ -37,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("a page image that fails says why on its page, heard once for every page, and is asked for again after a wait that doubles", async () => {
+test("a page image that fails says why on its page, heard once for every page, and is asked for again after a wait that doubles, its document never checked unless the server says it's gone", async () => {
   editor.near.add(0).add(1);
   await askForImage(editor, 0);
   expect(editor.store.get().failedImages.get(0)).toEqual({ tries: 0, failed: BUSY });
@@ -54,6 +54,7 @@ test("a page image that fails says why on its page, heard once for every page, a
   await vi.advanceTimersByTimeAsync(IMAGE_RETRY_FIRST_MS);
   expect(editor.store.get().failedImages.get(0)?.tries).toBe(2);
   expect(pageImage).toHaveBeenCalledTimes(6);
+  expect(stillThere).not.toHaveBeenCalled();
   expect(editor.store.get().announcement).toBe(announcement);
 });
 
