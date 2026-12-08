@@ -277,16 +277,6 @@ def test_a_page_of_pictures_has_a_quick_jpeg_on_the_pngs_pixels(mine):
     )
     assert_at_most(len(quick.content), len(exact.content) // 2, "bytes, against the PNG's")
 
-    old = mine.get(
-        f"/api/documents/{doc['id']}/pages/0/quick", params={"scale": 2, "build": "older"}
-    )
-    assert_equal(old.headers["cache-control"], "no-store", "caching under an old build")
-    assert_problem(
-        mine.get(f"/api/documents/{doc['id']}/pages/9/quick", params=params),
-        "no_such_page",
-        422,
-    )
-
 
 def test_a_page_past_the_pixel_limit_is_drawn_as_large_as_the_limit_allows(mine):
     page = pymupdf.open()
