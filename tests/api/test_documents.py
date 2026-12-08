@@ -94,6 +94,7 @@ def test_an_upload_judged_a_share_of_its_pages_a_worker_says_what_one_worker_wou
 
 
 def _poppins_noting(url: str, *, log: Path) -> bytes:
+    """Noted in a file: it downloads in a worker, where a list of the test's never reaches."""
     with log.open("a") as noted:
         noted.write(f"{url}\n")
     time.sleep(_GITHUB_S)
