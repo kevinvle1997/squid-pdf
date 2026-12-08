@@ -87,8 +87,8 @@ class GoogleFontController:
         lent = Lent(file.source, strip_subset(own.font.name))
         return FontCopy(own.font, embedded, lent_widths(embedded), lent)
 
-    def copy_cached(self, font: PageFont) -> bool:
-        """Fetched if need be: whether an engine reading the cache alone lends as this one."""
+    def fetched(self, font: PageFont) -> bool:
+        """Fetched now if need be, so a later open finds it in the cache."""
         try:
             file = google_file(font.name, self.driver.font_descriptor(font.font_object))
         except FontUnusable:

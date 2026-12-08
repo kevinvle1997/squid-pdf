@@ -57,8 +57,9 @@ def analyse_upload(
         for span in index:
             spans_on[span.page] += 1
         shares = _shares_of(spans_on, most=most_shares, spans_each=spans_per_share)
-        # Each share reads the font cache alone, so none fetches what another is fetching.
-        if len(shares) > 1 and engine.google_copies_cached(index):
+        # Fetched here first, so no share fetches what another is fetching.
+        shared_out = len(shares) > 1 and engine.fetched_google_copies(index)
+        if shared_out:
             return shares
         every_page = range(engine.page_count())
         judged = _judged(engine, folder, index, pages=every_page, files=files)

@@ -78,8 +78,8 @@ class Engine:
     def page_count(self) -> int:
         return self.driver.page_count()
 
-    def google_copies_cached(self, index: SpanIndex) -> bool:
-        return self.fonts.google_copies_cached(index)
+    def fetched_google_copies(self, spans: Iterable[Span]) -> bool:
+        return self.fonts.fetched_google_copies(spans)
 
     def drop_active_content(self) -> bool:
         return self.driver.drop_active_content()
