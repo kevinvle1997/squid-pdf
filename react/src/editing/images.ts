@@ -51,7 +51,7 @@ export function letGoOfImages(editor: Editor): void {
 
 function hold(editor: Editor, page: number, { address, image }: { address: string; image: Blob }): void {
   const { doc, scale, heldImages } = editor.store.get();
-  // The editor closed since, or zoomed or opened again: this address is no longer the page's.
+  // The editor closed since, zoomed, or read or opened its document again: this address is no longer the page's.
   if (!editor.asking.has(address) || address !== pageUrl(doc, page, scale)) return;
   const held = new Map(heldImages);
   const before = held.get(page);
@@ -87,8 +87,8 @@ async function imageFailed(
       editor.store.set({ notices: { ...notices, reopen: warn(text) }, announcement: announcing(text) });
       return;
     }
-    // Opened again: every page has a new address, where it's asked for again.
-    if (reopener.doc.id !== askedOf) return askForImage(editor, page);
+    // Opened again: the near pages are asked for at their new address as it opens.
+    if (reopener.doc.id !== askedOf) return;
   }
   failedOnPage(editor, page, sentenceOf(error));
 }

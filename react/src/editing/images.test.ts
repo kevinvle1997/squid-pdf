@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ProblemError, pageImage, renderStrips, stillThere } from "../api/client";
-import type { Render } from "../api/types";
-import { A4, aDoc, aProblem } from "../fixtures";
+import { documentOf, ProblemError, pageImage, renderStrips, stillThere, upload } from "../api/client";
+import type { Render, Sentences } from "../api/types";
+import { A4, aDoc, aProblem, SENTENCES } from "../fixtures";
 import { aPageImage } from "../testing";
 import { HELD_IMAGES_MOST, IMAGE_RETRY_FIRST_MS } from "./constants";
 import { closeEditor, createEditor, type Editor } from "./editor";
 import { askForImage } from "./images";
+import { readStoredAgain } from "./workPersistence";
 import { zoomBy } from "./zoom";
 
 vi.mock(import("../api/client"), async (original) => ({
@@ -13,6 +14,8 @@ vi.mock(import("../api/client"), async (original) => ({
   renderStrips: vi.fn(),
   stillThere: vi.fn(),
   pageImage: vi.fn(),
+  documentOf: vi.fn(),
+  upload: vi.fn(),
 }));
 
 const BUSY = "We can't work on files right now. Try again in a few minutes.";
@@ -94,4 +97,52 @@ test("past the most it holds, the editor lets go of the page image it has held l
   expect(held).toContain(0);
   expect(held).not.toContain(1);
   expect(held).not.toContain(2);
+});
+
+test("read again under a later build, each near page is asked for at its new address, whether held or on its way", async () => {
+  let arrive: (image: Blob) => void = () => undefined;
+  vi.mocked(pageImage)
+    .mockResolvedValueOnce(aPageImage())
+    .mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    .mockImplementation(async () => aPageImage());
+  closeEditor(editor);
+  // As an older build sent it, without a sentence this one reads: so the copy persisted here is read again.
+  const { reopened: _, ...older } = SENTENCES;
+  const doc = aDoc({ pages: [A4, A4], sentences: older as Sentences });
+  editor = createEditor(new File(["%PDF-"], "contract.pdf"), doc, 2);
+  editor.near.add(0).add(1);
+  await askForImage(editor, 0);
+  const onItsWay = askForImage(editor, 1);
+  vi.mocked(documentOf).mockResolvedValue({ doc: aDoc({ pages: [A4, A4], build: "a later build" }), etag: null });
+
+  readStoredAgain(editor);
+  await vi.waitFor(() => expect(editor.store.get().doc.build).toBe("a later build"));
+  arrive(aPageImage());
+  await onItsWay;
+  await vi.waitFor(() =>
+    expect([0, 1].map((page) => editor.store.get().heldImages.get(page)?.address)).toEqual([
+      expect.stringContaining("build=a+later+build"),
+      expect.stringContaining("build=a+later+build"),
+    ]),
+  );
+});
+
+test("a page image the server says is gone, of a document really gone, opens it again and holds each near page under its new id", async () => {
+  vi.mocked(pageImage)
+    .mockRejectedValueOnce(new ProblemError(aProblem(404, "Gone")))
+    .mockRejectedValueOnce(new ProblemError(aProblem(404, "Gone")))
+    .mockImplementation(async () => aPageImage());
+  vi.mocked(stillThere).mockResolvedValue(false);
+  vi.mocked(upload).mockResolvedValue(aDoc({ id: "again", pages: [A4, A4] }));
+  editor.near.add(0).add(1);
+
+  await Promise.all([askForImage(editor, 0), askForImage(editor, 1)]);
+  await vi.waitFor(() =>
+    expect([0, 1].map((page) => editor.store.get().heldImages.get(page)?.address)).toEqual([
+      expect.stringContaining("/api/documents/again/pages/0"),
+      expect.stringContaining("/api/documents/again/pages/1"),
+    ]),
+  );
+  expect(upload).toHaveBeenCalledOnce();
+  expect(editor.store.get().images.size).toBe(0);
 });
