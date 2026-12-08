@@ -224,8 +224,8 @@ class _MuPDFDriver:
     def page_image(self, page: int, scale: float) -> bytes:
         return png_of(_drawn(self.doc[page], scale))
 
-    def page_jpeg(self, page: int, scale: float, *, quality: int) -> bytes:
-        return _drawn(self.doc[page], scale).tobytes("jpg", jpg_quality=quality)
+    def page_jpeg(self, page: int, scale: float) -> bytes:
+        return _drawn(self.doc[page], scale).tobytes("jpg", jpg_quality=constants.JPEG_QUALITY)
 
     def box_images(self, page: int, scale: float, boxes: list[Rect]) -> list[bytes]:
         """Cut from the whole page: a clip changes how MuPDF draws pictures, showing a seam."""
