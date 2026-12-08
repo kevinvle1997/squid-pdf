@@ -17,6 +17,7 @@ import pebble.pool.process
 import pytest
 from fastapi.testclient import TestClient
 
+from squidpdf.api import constants as api_constants
 from squidpdf.api.constants import WORKER_MEMORY_BYTES, WORKERS
 from squidpdf.api.pool import WorkerPool, start_pool
 from squidpdf.core import (
@@ -335,19 +336,23 @@ def _die_once_noted(folder: Path) -> None:
 
 
 def test_tasks_run_at_once_answer_in_order_and_once_one_fails_the_rest_are_stopped(
-    runner, pool, tmp_path
+    tmp_path, monkeypatch
 ):
     first_finishing_last = [partial(_answer_after, _WORK_S, 1), partial(_answer_after, 0, 2)]
-    answers = runner.run(pool.run_at_once(ANALYSE_TIMEOUT_S, first_finishing_last))
     one_fails = [partial(_note_pid_then_work, tmp_path), partial(_die_once_noted, tmp_path)]
 
-    with pytest.raises(Problem) as failed:
-        runner.run(pool.run_at_once(ANALYSE_TIMEOUT_S, one_fails))
-    other_pid = int((tmp_path / "pid").read_text())
-    _wait_until(lambda: (tmp_path / "done").exists() or _is_gone(other_pid), _ENOUGH_S)
+    async def each_run_at_once() -> tuple[list[int], Problem]:
+        async with _own_pool() as pool:
+            answers = await pool.run_at_once(ANALYSE_TIMEOUT_S, first_finishing_last)
+            with pytest.raises(Problem) as failed:
+                await pool.run_at_once(ANALYSE_TIMEOUT_S, one_fails)
+            return answers, failed.value
+
+    monkeypatch.setattr(api_constants, "WORKERS", 2)  # both at once, whatever the host's cores
+    answers, failure = asyncio.run(each_run_at_once())
 
     assert_equal(answers, [1, 2], "answers, in the order sent")
-    assert_equal(failed.value.type, "damaged", "what the dying task said")
+    assert_equal(failure.type, "damaged", "what the dying task said")
     assert_false((tmp_path / "done").exists(), "the other ran to its end")
 
 
