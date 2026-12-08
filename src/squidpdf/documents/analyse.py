@@ -110,10 +110,10 @@ def analyse(documents: DocumentStore, folder: Path) -> KeptAnalysis:
 
 
 def judge_pages(documents: DocumentStore, folder: Path, pages: range) -> JudgedPages:
-    """One share of an upload, lent only the Google copies its index's worker cached."""
+    """Fetching as analysis may, for a copy its index's worker fetched but couldn't cache."""
     index = store.require_index(folder)
     files = attached.attached_files(folder)
-    with documents.open_original(folder) as engine:
+    with documents.open_to_analyse(folder, files) as engine:
         return _judged(engine, folder, index, pages=pages, files=files)
 
 
