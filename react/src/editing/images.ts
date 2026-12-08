@@ -25,7 +25,8 @@ export function takeAskedAhead(editor: Editor, asked: AskedAhead): void {
 export async function askForImage(editor: Editor, page: number): Promise<void> {
   const { doc, scale, heldImages } = editor.store.get();
   const address = pageUrl(doc, page, scale);
-  if (heldImages.get(page)?.address === address || editor.imagesOnTheirWay.has(address)) return;
+  const heldOrOnItsWay = heldImages.get(page)?.address === address || editor.imagesOnTheirWay.has(address);
+  if (heldOrOnItsWay) return;
   editor.imagesOnTheirWay.add(address);
   try {
     const image = await (editor.askedAhead.get(address) ?? pageImage(address));
@@ -51,8 +52,9 @@ export function letGoOfImages(editor: Editor): void {
 
 function hold(editor: Editor, page: number, { address, image }: { address: string; image: Blob }): void {
   const { doc, scale, heldImages } = editor.store.get();
-  // The editor closed since, zoomed, or read or opened its document again: this address is no longer the page's.
-  if (!editor.imagesOnTheirWay.has(address) || address !== pageUrl(doc, page, scale)) return;
+  // Not if the editor closed since, zoomed, or read or opened its document again.
+  const stillThePages = editor.imagesOnTheirWay.has(address) && address === pageUrl(doc, page, scale);
+  if (!stillThePages) return;
   const held = new Map(heldImages);
   // Let go first, so the page is held anew as the last to arrive.
   letGo(held, page);
