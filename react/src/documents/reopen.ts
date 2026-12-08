@@ -37,8 +37,7 @@ export class Reopener {
     return doc === this.#doc ? this.#etag : null;
   }
 
-  /** The document it opened on is the copy this browser persisted of a read under `etag`. */
-  persistedUnder(etag: string | null): void {
+  openedFromPersisted(etag: string | null): void {
     this.#etag = etag;
   }
 
