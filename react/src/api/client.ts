@@ -56,7 +56,8 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ProblemError(UNREACHABLE);
   }
-  if (!response.ok && response.status !== NOT_MODIFIED) throw new ProblemError(await problemOf(response));
+  const answered = response.ok || response.status === NOT_MODIFIED;
+  if (!answered) throw new ProblemError(await problemOf(response));
   return response;
 }
 
