@@ -61,7 +61,7 @@ test("a read this browser persisted is asked after by its ETag: a 304 keeps it, 
   };
   vi.stubGlobal("fetch", vi.fn(read));
   onTestFinished(() => void vi.unstubAllGlobals());
-  reopener.persistedUnder('"persisted"');
+  reopener.openedFromPersisted('"persisted"');
 
   const kept = await reopener.readAgain();
   expect(kept).toEqual({ ...aDoc({ id: "first" }), expires_at: moved });

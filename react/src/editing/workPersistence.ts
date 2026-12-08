@@ -108,7 +108,7 @@ export function restorePersisted(editor: Editor, { work, until, etag }: Persiste
   });
   for (const [fontName, { bytes, type }] of work.fonts) editor.attached.set(fontName, new Blob([bytes], { type }));
   Object.assign(editor.persistence, { file: true, history: work.history, until });
-  editor.reopener.persistedUnder(etag);
+  editor.reopener.openedFromPersisted(etag);
   forgetAtUntil(editor.persistence);
 }
 
