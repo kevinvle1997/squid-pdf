@@ -5,7 +5,7 @@ import { A4, aDoc, aProblem, SENTENCES } from "../fixtures";
 import { aPageImage } from "../testing";
 import { HELD_IMAGES_MOST, IMAGE_RETRY_FIRST_MS } from "./constants";
 import { closeEditor, createEditor, type Editor } from "./editor";
-import { askForImage } from "./images";
+import { askForImage, imageUnreadable } from "./images";
 import { readStoredAgain } from "./workPersistence";
 import { zoomBy } from "./zoom";
 
@@ -69,6 +69,27 @@ test("a page image is held as it arrives, so coming back to it asks nothing, and
   closeEditor(editor);
   expect(editor.store.get().heldImages.size).toBe(0);
   expect(revoked).toHaveBeenCalledWith(held?.src);
+});
+
+test("a page image that doesn't draw is let go, its page waits blank, with nothing said, and asks for it again after the wait", async () => {
+  vi.mocked(pageImage).mockImplementation(async () => aPageImage());
+  const revoked = vi.spyOn(URL, "revokeObjectURL");
+  editor.near.add(0);
+  await askForImage(editor, 0);
+  const { heldImages, announcement } = editor.store.get();
+  const held = heldImages.get(0);
+  const updates = vi.fn();
+  editor.store.subscribe(updates);
+
+  imageUnreadable(editor, 0);
+  expect(updates).toHaveBeenCalledOnce();
+  expect(revoked).toHaveBeenCalledWith(held?.src);
+  expect(editor.store.get().heldImages.has(0)).toBe(false);
+  expect(editor.store.get().images.get(0)).toEqual({ tries: 0, failed: null });
+  expect(editor.store.get().announcement).toBe(announcement);
+  await vi.advanceTimersByTimeAsync(IMAGE_RETRY_FIRST_MS);
+  expect(pageImage).toHaveBeenCalledTimes(2);
+  expect(editor.store.get().heldImages.get(0)?.src).toMatch(/^blob:/);
 });
 
 test("zoomed in, each near page is asked for again at its new scale, and the image it held before let go", async () => {

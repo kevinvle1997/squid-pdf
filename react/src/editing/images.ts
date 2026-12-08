@@ -1,7 +1,7 @@
 import { isGone, pageImage, pageUrl } from "../api/client";
 import { sentenceOf } from "../bugs";
 import { HELD_IMAGES_MOST, IMAGE_RETRY_FIRST_MS, IMAGE_RETRY_MOST_MS } from "./constants";
-import { announcing, type Editor } from "./editor";
+import { announcing, type Editor, type EditorState } from "./editor";
 import { warn } from "./notices";
 
 export interface FailedImage {
@@ -90,7 +90,7 @@ async function imageFailed(
     // Opened again: the near pages are asked for at their new address as it opens.
     if (reopener.doc.id !== askedOf) return;
   }
-  failedOnPage(editor, page, sentenceOf(error));
+  failedOnPage(editor, page, { why: sentenceOf(error) });
 }
 
 /** What the server sent doesn't draw: asked for again, after the wait all the same. */
@@ -101,8 +101,7 @@ export function imageUnreadable(editor: Editor, page: number): void {
   URL.revokeObjectURL(held.src);
   const rest = new Map(heldImages);
   rest.delete(page);
-  editor.store.set({ heldImages: rest });
-  failedOnPage(editor, page, null);
+  failedOnPage(editor, page, { why: null, also: { heldImages: rest } });
 }
 
 export function imageLoaded(editor: Editor, page: number): void {
@@ -119,7 +118,11 @@ export function retryImages(editor: Editor): void {
   for (const page of editor.store.get().images.keys()) askAgain(editor, page);
 }
 
-function failedOnPage(editor: Editor, page: number, why: string | null): void {
+function failedOnPage(
+  editor: Editor,
+  page: number,
+  { why, also = {} }: { why: string | null; also?: Partial<EditorState> },
+): void {
   const { images } = editor.store.get();
   const image = images.get(page) ?? { tries: 0, failed: null };
   const elsewhere = [...images].some(([other, { failed }]) => other !== page && failed === why);
@@ -127,6 +130,7 @@ function failedOnPage(editor: Editor, page: number, why: string | null): void {
   editor.store.set({
     images: new Map(images).set(page, { ...image, failed: why ?? image.failed }),
     ...(heard && { announcement: announcing(why) }),
+    ...also,
   });
   clearTimeout(editor.retries.get(page));
   const wait = Math.min(IMAGE_RETRY_FIRST_MS * 2 ** image.tries, IMAGE_RETRY_MOST_MS);
