@@ -23,6 +23,14 @@ LINKS_PER_MINUTE = 3
 # Per inbox while a link works (LINK_VALID_S): a first and a resend.
 LINKS_PER_INBOX = 2
 
+# Per IP: a second thought sent on is fine; a script mailing the inbox is stopped.
+FEEDBACK_PER_MINUTE = 2
+# The whole server's: feedback shares the mailer's sending limit, which sign-in links need.
+FEEDBACK_PER_HOUR = 30
+FEEDBACK_HOUR_S = 60 * 60
+# Past the few the browser sends: a bound on a forged body, not the browser's count.
+FEEDBACK_REQUEST_IDS = 10
+
 # Per IP, checkout and portal together: each holds one of billing's few threads.
 PAYMENT_PAGES_PER_MINUTE = 5
 

@@ -58,6 +58,7 @@ class BrevoMailer:
         sender = {"email": self.sender_email} | (
             {"name": self.sender_name} if self.sender_name else {}
         )
+        reply_to = {} if letter.reply_to is None else {"replyTo": {"email": letter.reply_to}}
         sent = self.client.post(
             _SEND_URL,
             json={
@@ -65,7 +66,8 @@ class BrevoMailer:
                 "to": [{"email": letter.to}],
                 "subject": letter.subject,
                 "textContent": letter.body,
-            },
+            }
+            | reply_to,
         )
         sent.raise_for_status()
 

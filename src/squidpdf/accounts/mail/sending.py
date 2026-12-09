@@ -14,6 +14,7 @@ class Letter:
     to: str
     subject: str
     body: str
+    reply_to: str | None = None
 
 
 class Mailer(Protocol):
@@ -38,6 +39,35 @@ class MailController:
             Message("sign_in_letter", {"link": link, "minutes": minutes}), language
         )
         self.mailer.send(Letter(email, subject=subject, body=body))
+
+    def send_feedback(
+        self,
+        written: str,
+        *,
+        to: str,
+        reply_to: str | None,
+        screen: str,
+        build: str,
+        browser: str | None,
+        request_ids: list[str],
+    ) -> None:
+        """In English, the deployment's; never bounce-checked, as the address is its own."""
+        none = words.render(Message("feedback_none"))
+        subject = words.render(Message("feedback_subject", {"screen": screen}))
+        body = words.render(
+            Message(
+                "feedback_letter",
+                {
+                    "written": written,
+                    "reply_to": reply_to or none,
+                    "screen": screen,
+                    "build": build,
+                    "browser": browser or none,
+                    "request_ids": request_ids or none,
+                },
+            )
+        )
+        self.mailer.send(Letter(to, subject=subject, body=body, reply_to=reply_to))
 
     def _has_bounced(self, email: str) -> bool:
         return self.users.has_bounced(email, secret=self.secret)

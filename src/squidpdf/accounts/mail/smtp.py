@@ -31,6 +31,8 @@ class SmtpMailer:
         message["From"] = self.sender
         message["To"] = letter.to
         message["Subject"] = letter.subject
+        if letter.reply_to is not None:
+            message["Reply-To"] = letter.reply_to
         message.set_content(letter.body)
         _SMTP_FAILURES.result_of(partial(self._deliver, message))
 

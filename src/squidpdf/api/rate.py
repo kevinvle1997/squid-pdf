@@ -128,6 +128,10 @@ async def admit_link(request: Request) -> None:
     _admit(request, request.app.state.recent_links, limit=constants.LINKS_PER_MINUTE)
 
 
+async def admit_feedback(request: Request) -> None:
+    _admit(request, request.app.state.recent_feedback, limit=constants.FEEDBACK_PER_MINUTE)
+
+
 async def admit_payment_page(request: Request) -> None:
     recent = request.app.state.recent_payment_pages
     _admit(request, recent, limit=constants.PAYMENT_PAGES_PER_MINUTE)
