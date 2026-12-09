@@ -169,7 +169,7 @@ function Facts({ termsHref, feedback }: { termsHref: string | null; feedback: Fe
           {feedback !== null && (
             <>
               {" "}
-              <Feedback offer={feedback} screen="landing" placement="top">
+              <Feedback offer={feedback} screen="landing" placement="top end">
                 <AriaButton className={styles.feedback}>Feedback</AriaButton>
               </Feedback>
             </>
