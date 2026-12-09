@@ -10,6 +10,7 @@ import {
   askForLink,
   billingPortal,
   checkout,
+  feedbackLimits,
   ProblemError,
   pageImage,
   signIn,
@@ -38,6 +39,8 @@ vi.mock(import("./api/client"), async (original) => ({
   stillThere: vi.fn(async () => true),
   pageImage: vi.fn(async () => aPageImage()),
   terms: vi.fn(async () => null),
+  feedbackLimits: vi.fn(async () => null),
+  sendFeedback: vi.fn(),
   account: vi.fn(),
   askForLink: vi.fn(),
   signIn: vi.fn(),
@@ -58,6 +61,7 @@ beforeEach(async () => {
     .mockReset()
     .mockImplementation(async () => aPageImage());
   vi.mocked(terms).mockReset().mockResolvedValue(null);
+  vi.mocked(feedbackLimits).mockReset().mockResolvedValue(null);
   vi.mocked(account)
     .mockReset()
     .mockResolvedValue(anAccount({ offered: false }));

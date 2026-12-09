@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { DropZone, FileTrigger, isFileDropItem } from "react-aria-components";
 import type { DocumentsLeft } from "../../api/types";
+import { Feedback } from "../../feedback/view/Feedback";
 import { AfterDelay } from "../../ui/AfterDelay";
 import { Button } from "../../ui/Button";
 import { Num } from "../../ui/Num";
@@ -168,6 +169,11 @@ function Facts({ termsHref }: { termsHref: string | null }) {
         <Fact title="Fix any word">Click it and type.</Fact>
         <Fact title="Know before you save">We'll tell you if a change won't look the same.</Fact>
       </ul>
+      <Feedback screen="landing" placement="top start">
+        <Button variant="quiet" className={styles.feedback}>
+          Feedback
+        </Button>
+      </Feedback>
     </div>
   );
 }

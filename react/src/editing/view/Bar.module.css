@@ -25,6 +25,7 @@
 .runLong { margin-inline-start: var(--s2); }
 .actions { flex: none; display: flex; align-items: center; gap: var(--s2); margin-inline-start: auto; }
 .actions button { white-space: nowrap; }
+.feedback svg { display: block; }
 .export:not([data-disabled]) { --ink: var(--bar-act); --strip: var(--bar-act-ink); }
 @container (max-width: 1080px) {
   .status { min-width: 12em; white-space: normal; line-height: 1.3; }

@@ -2,6 +2,9 @@ import type {
   AccountState,
   Document,
   Edit,
+  Feedback,
+  FeedbackLimits,
+  FeedbackSent,
   FileNoticeInfo,
   FontList,
   LinkSent,
@@ -37,6 +40,22 @@ const UNREACHABLE: Problem = {
 };
 
 const PROBLEM_TYPES = ["application/problem+json", "application/json"];
+const REQUEST_ID = "squid-request-id";
+// Enough to find in the log what led to a problem; a longer list would only show the scrolling before it.
+const REQUEST_IDS_MOST = 5;
+const requestIds: string[] = [];
+
+/** One that asked for work or failed: a page image that came is no news to anyone reading the log. */
+function noteRequestId(id: string | null) {
+  if (id === null) return;
+  requestIds.push(id);
+  if (requestIds.length > REQUEST_IDS_MOST) requestIds.shift();
+}
+
+/** The log's ids for this browser's last few requests, oldest first: each names nothing but its lines there. */
+export function recentRequestIds(): string[] {
+  return [...requestIds];
+}
 // Only a read asked with an ETag gets it: the browser stores no document, so it never asks one itself.
 const NOT_MODIFIED = 304;
 
@@ -57,6 +76,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     throw new ProblemError(UNREACHABLE);
   }
   const answered = response.ok || response.status === NOT_MODIFIED;
+  if (init.method !== undefined || !answered) noteRequestId(response.headers.get(REQUEST_ID));
   if (!answered) throw new ProblemError(await problemOf(response));
   return response;
 }
@@ -75,6 +95,7 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
     request.responseType = "json";
     request.upload.onprogress = (event) => onProgress(event.loaded, event.total);
     request.onload = () => {
+      noteRequestId(request.getResponseHeader(REQUEST_ID));
       if (request.status === 201) return resolve(request.response as Document);
       const problem = (request.response as ProblemInfo | null) ?? { ...UNREACHABLE, status: request.status };
       reject(new ProblemError(problem));
@@ -127,6 +148,14 @@ export async function fontList(build: string): Promise<FontList> {
 
 export async function terms(): Promise<Terms | null> {
   return jsonFrom("/api/terms");
+}
+
+export async function feedbackLimits(): Promise<FeedbackLimits | null> {
+  return jsonFrom("/api/feedback");
+}
+
+export async function sendFeedback(feedback: Feedback): Promise<FeedbackSent> {
+  return jsonFrom("/api/feedback", json(feedback));
 }
 
 export async function account(): Promise<AccountState> {

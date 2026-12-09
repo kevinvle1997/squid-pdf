@@ -91,11 +91,19 @@ export function Shortcut({
 }
 
 /** A touch screen shows none: React Aria opens a tooltip only on hover and focus. */
-export function NameTip({ name, children }: { name: string; children: ReactElement }) {
+export function NameTip({
+  name,
+  placement = "end",
+  children,
+}: {
+  name: string;
+  placement?: "bottom" | "end";
+  children: ReactElement;
+}) {
   return (
     <TooltipTrigger delay={SHORTCUT_DELAY_MS}>
       {children}
-      <AriaTooltip className={styles.name} placement="end" offset={8}>
+      <AriaTooltip className={styles.name} placement={placement} offset={8}>
         {name}
       </AriaTooltip>
     </TooltipTrigger>

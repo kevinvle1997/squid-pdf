@@ -30,6 +30,8 @@ import { type Landing, type Opened, openFile, type SignInFirst } from "./documen
 import { Drop } from "./documents/view/Drop";
 import type { AskedAhead } from "./editing/images";
 import { askForFirstPages } from "./editing/view/pageImages";
+import { maxCharsOffered, offerOf } from "./feedback/feedback";
+import { FeedbackOfferContext } from "./feedback/view/offer";
 import { isTermsPath, type TermsAnswer, termsAnswer, termsHrefOf } from "./terms/terms";
 import { TermsScreen } from "./terms/view/TermsScreen";
 import { Button } from "./ui/Button";
@@ -64,6 +66,7 @@ function Screens() {
   const [terms, setTerms] = useState<TermsAnswer>({ kind: "asking" });
   const [fontLoaded, setFontLoaded] = useState(false);
   const [account, setAccount] = useState<AccountAnswer>({ kind: "asking" });
+  const [feedbackMaxChars, setFeedbackMaxChars] = useState<number | null>(null);
   const [linkToken] = useState(() => tokenIn(window.location.pathname, window.location.hash));
   const [linkFailed, setLinkFailed] = useState<string | null>(null);
   const [backFromPaying] = useState(() => isBackFromPaying(window.location.search));
@@ -73,6 +76,7 @@ function Screens() {
   useEffect(() => {
     persistedDocument().then(setPersisted, () => undefined);
     termsAnswer().then(setTerms);
+    maxCharsOffered().then(setFeedbackMaxChars);
     accountAtStart(linkToken).then((started) => {
       if (linkToken !== null || backFromPaying) window.history.replaceState(null, "", "/");
       setLinkFailed(started.linkFailed);
@@ -166,41 +170,46 @@ function Screens() {
   }
   if (mustSignIn(account)) return <SignInScreen why={INVITED_ONLY} signingIn={false} failed={linkFailed} />;
   if (screen.kind === "sign in") return <SignInScreen why={screen.detail} signingIn={false} failed={null} home />;
+  const feedbackOffer = offerOf(feedbackMaxChars, signedInAs(account));
   if (screen.kind !== "open") {
     const landing =
       screen.kind === "waiting" && linkFailed !== null ? { kind: "failed" as const, detail: linkFailed } : screen;
     return (
-      <Drop
-        landing={landing}
-        signedInAs={signedInAs(account)}
-        documentsLeft={documentsLeft(account)}
-        paidUntil={paidUntil(account)}
-        payment={paymentSaid(going, back)}
-        goingToStripe={going.kind === "under way"}
-        onPay={mayPay(account) ? () => void goToStripe(checkoutPage) : null}
-        onManageBilling={mayManageBilling(account) ? () => void goToStripe(billingPortalPage) : null}
-        onSignOut={() => void signOut()}
-        termsHref={fontLoaded ? termsHrefOf(terms) : null}
-        persisted={persisted}
-        forgetFailed={forgetting?.kind === "failed" ? forgetting.detail : null}
-        onChoose={(file) => void open(file)}
-        onReopen={reopen}
-        onForget={() => void forget()}
-      />
+      <FeedbackOfferContext value={feedbackOffer}>
+        <Drop
+          landing={landing}
+          signedInAs={signedInAs(account)}
+          documentsLeft={documentsLeft(account)}
+          paidUntil={paidUntil(account)}
+          payment={paymentSaid(going, back)}
+          goingToStripe={going.kind === "under way"}
+          onPay={mayPay(account) ? () => void goToStripe(checkoutPage) : null}
+          onManageBilling={mayManageBilling(account) ? () => void goToStripe(billingPortalPage) : null}
+          onSignOut={() => void signOut()}
+          termsHref={fontLoaded ? termsHrefOf(terms) : null}
+          persisted={persisted}
+          forgetFailed={forgetting?.kind === "failed" ? forgetting.detail : null}
+          onChoose={(file) => void open(file)}
+          onReopen={reopen}
+          onForget={() => void forget()}
+        />
+      </FeedbackOfferContext>
     );
   }
   const { opened } = screen;
   return (
-    <Suspense fallback={null}>
-      {/* Keyed: the editor takes `opened` only as it starts, so another document is another editor. */}
-      <EditorShell
-        key={opened.doc.id}
-        opened={opened}
-        onOpen={(file) => void open(file)}
-        persisted={screen.persisted}
-        askedAhead={screen.askedAhead}
-      />
-    </Suspense>
+    <FeedbackOfferContext value={feedbackOffer}>
+      <Suspense fallback={null}>
+        {/* Keyed: the editor takes `opened` only as it starts, so another document is another editor. */}
+        <EditorShell
+          key={opened.doc.id}
+          opened={opened}
+          onOpen={(file) => void open(file)}
+          persisted={screen.persisted}
+          askedAhead={screen.askedAhead}
+        />
+      </Suspense>
+    </FeedbackOfferContext>
   );
 }
 

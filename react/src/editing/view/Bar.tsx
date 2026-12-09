@@ -1,9 +1,11 @@
 import { useCallback } from "react";
 import type { Sentences } from "../../api/types";
+import { Feedback } from "../../feedback/view/Feedback";
 import { AfterDelay } from "../../ui/AfterDelay";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { ThemeToggle } from "../../ui/ThemeToggle";
-import { Shortcut } from "../../ui/Tooltip";
+import { NameTip, Shortcut } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
 import { Wordmark } from "../../ui/Wordmark";
 import { atRestSentence, changedCount, changedWordsCount, changesShown, runLongSentence, warnedCount } from "../editor";
@@ -58,6 +60,13 @@ export function Bar() {
           <FindButton />
           <Fonts />
           <Shortcuts />
+          <Feedback screen="editor" placement="bottom end">
+            <NameTip name="Feedback" placement="bottom">
+              <Button variant="quiet" className={styles.feedback} aria-label="Feedback">
+                <FeedbackMark />
+              </Button>
+            </NameTip>
+          </Feedback>
           <ThemeToggle />
           <Button
             variant="primary"
@@ -114,6 +123,14 @@ function AtRest({ mismatches, sentences }: { mismatches: Mismatches; sentences: 
     <MismatchCount changed={false}>
       <Warn>{sentence}</Warn>
     </MismatchCount>
+  );
+}
+
+function FeedbackMark() {
+  return (
+    <Icon width={16}>
+      <path d="M2.75 2.5h10.5a1.25 1.25 0 0 1 1.25 1.25v6a1.25 1.25 0 0 1-1.25 1.25H7.5l-3 2.5V11H2.75a1.25 1.25 0 0 1-1.25-1.25v-6A1.25 1.25 0 0 1 2.75 2.5Z" />
+    </Icon>
   );
 }
 
