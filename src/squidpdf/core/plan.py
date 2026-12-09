@@ -12,7 +12,7 @@ from squidpdf.core.fonts.pool import CodedRun, PooledFont
 from squidpdf.core.fonts.substitute import Substitute, face_coverage, face_letters
 from squidpdf.core.pdf.driver import FontProgram, PdfDriver
 from squidpdf.core.text.fidelity import why_approximate
-from squidpdf.core.text.spacing import Word, lacks_space, placed_words, span_gaps
+from squidpdf.core.text.spacing import Word, lacks_space, placed_words, spaced_width, span_gaps
 from squidpdf.core.types import EM, Face, FontCode, Span
 
 _WIDTH_DP = 2  # finer than any page can show
@@ -91,18 +91,23 @@ class DrawPlanner:
             return None
         if not isinstance(own_text.drawn_in, PooledFont):
             return None
-        # Spaced or stretched (letter spacing, scaling, a justified line): redraws close it up.
+        # Spaced or stretched past what a redraw sets again (a justified line): it closes up.
         redrawn = self.width_of(span, own_text, size=span.size)
         if abs(span.bbox.width - redrawn) > constants.TOLERANCE_PT:
             return why_approximate("spaced_text")
         return None
 
     def width_of(self, span: Span, plan: DrawPlan, *, size: float) -> float:
+        """As drawn on the page: the line's horizontal scaling narrows it."""
+        return self._unscaled_width_of(span, plan, size=size) * span.horizontal_scale
+
+    def _unscaled_width_of(self, span: Span, plan: DrawPlan, *, size: float) -> float:
         by_code = coded_in(plan)
         spacing = plan.letter_spacing_at(size)
         if by_code is not None:
             widths = (run.coded.letters[ch].width for run in by_code for ch in run.text)
-            return sum(widths) * size / EM + spacing * len(plan.text)
+            letters_pt = sum(widths) * size / EM
+            return spaced_width(plan.text, letters_pt=letters_pt, letter_spacing=spacing)
         font = self._program_of(plan)
         _words, width = self.words_of(span, plan.text, font=font, size=size, spacing=spacing)
         return width
@@ -120,7 +125,10 @@ class DrawPlanner:
     ) -> tuple[list[Word], float]:
         one_run = not lacks_space(font) or " " not in text
         if one_run:
-            return [Word(text, 0.0)], font.width(text, size) + spacing * len(text)
+            letters_pt = font.width(text, size)
+            return [Word(text, 0.0)], spaced_width(
+                text, letters_pt=letters_pt, letter_spacing=spacing
+            )
         gaps, usual = span_gaps(span, font), self.fonts.usual_gap(span, font)
         return placed_words(text, font=font, size=size, gaps=gaps, usual=usual, spacing=spacing)
 

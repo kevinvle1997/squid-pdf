@@ -58,6 +58,7 @@ from squidpdf.core.types import (
 )
 
 _PDF_DP = 4  # decimals written into a content stream, far below a device pixel
+_SCALE_DP = 4  # a page's horizontal scaling is a whole percent, or near one
 # As PyMuPDF writes a narrowing matrix: to 5 decimals, and nearer 0 than 1e-4 as 0.
 _MATRIX_DP = 5
 _NEAR_ZERO = 1e-4
@@ -243,6 +244,7 @@ class _MuPDFDriver:
         fonts = self.fonts(page)
         by_name = page_text_fonts(fonts)
         by_embedded_name = partial(self._by_embedded_name, fonts)
+        sizes_along = self.file.glyphs.sizes_along(page)
         return [
             [
                 _text_piece(
@@ -250,6 +252,7 @@ class _MuPDFDriver:
                     direction=line["dir"],
                     font=by_name.font_of(raw["font"], by_embedded_name),
                     font_name=_font_name(raw["font"], by_name),
+                    set_as=_set_size(raw["size"], along=sizes_along.get(raw["origin"])),
                 )
                 for raw in line["spans"]
             ]
@@ -272,7 +275,14 @@ class _MuPDFDriver:
 
     def letters_in(self, page: int, boxes: list[Rect]) -> list[list[PlacedLetter]]:
         letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS)
-        return [[_placed(letter) for letter in letters.inside(box)] for box in boxes]
+        sizes_along = self.file.glyphs.sizes_along(page)
+        return [
+            [
+                _placed(letter, along=sizes_along.get(letter.origin))
+                for letter in letters.inside(box)
+            ]
+            for box in boxes
+        ]
 
     def drawn_glyphs(self, page: int) -> list[DrawnGlyph]:
         return self.file.glyphs.drawn(page)
@@ -793,23 +803,47 @@ def _each_letter(lines: Iterable[dict]) -> Iterator[_Letter]:
                 yield _Letter(char["c"], tuple(char["bbox"]), origin, direction, piece["size"])
 
 
-def _placed(letter: _Letter) -> PlacedLetter:
-    return PlacedLetter(letter.text, Rect(*letter.box), letter.origin, size=letter.size)
+def _placed(letter: _Letter, *, along: float | None) -> PlacedLetter:
+    set_as = _set_size(letter.size, along=along)
+    return PlacedLetter(letter.text, Rect(*letter.box), letter.origin, size=set_as.size)
+
+
+@dataclass(frozen=True, slots=True)
+class _SetSize:
+    size: float
+    horizontal_scale: float
+
+
+def _set_size(size: float, *, along: float | None) -> _SetSize:
+    """MuPDF's size is the mean of a letter's sizes along and across, so `Tz` changes it too."""
+    # No trace of it, or no size to share out: as MuPDF reads it.
+    if along is None or along <= 0 or size <= 0:
+        return _SetSize(size, horizontal_scale=1.0)
+    scale = round((along / size) ** 2, _SCALE_DP)
+    if scale == 1:
+        return _SetSize(size, horizontal_scale=1.0)
+    return _SetSize(size * size / along, horizontal_scale=scale)
 
 
 def _text_piece(
-    raw: dict, *, direction: tuple[float, float], font: PageFont | None, font_name: str
+    raw: dict,
+    *,
+    direction: tuple[float, float],
+    font: PageFont | None,
+    font_name: str,
+    set_as: _SetSize,
 ) -> TextPiece:
     return TextPiece(
         text=raw["text"],
         font=font_name,
         font_object=None if font is None else font.font_object,
-        size=raw["size"],
+        size=set_as.size,
         color=_rgb(raw["color"]),
         opacity=raw["alpha"] / _BYTE_MAX,
         box=Rect(*raw["bbox"]),
         origin=(raw["origin"][0], raw["origin"][1]),
         direction=(direction[0], direction[1]),
+        horizontal_scale=set_as.horizontal_scale,
     )
 
 

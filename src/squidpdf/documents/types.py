@@ -40,6 +40,7 @@ class SpanInfo(TypedDict):
     font: str
     font_object: int | None
     size: float
+    horizontal_scale: float
     color: list[float]
     bbox: Box
     origin: list[float]

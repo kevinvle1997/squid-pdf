@@ -341,9 +341,15 @@ export function spanTextStyle(span: SpanInfo, page: PageInfo, face: string): CSS
   };
 }
 
-function setAsStyle(span: SpanInfo, page: PageInfo, { size, scaleX }: LineScale): CSSProperties {
+/** How much narrower its letters are drawn than its size: the page's own scaling, then the way out's. */
+export function scaleXOf(span: Pick<SpanInfo, "horizontal_scale">, { scaleX }: Pick<LineScale, "scaleX">): number {
+  return span.horizontal_scale * scaleX;
+}
+
+function setAsStyle(span: SpanInfo, page: PageInfo, scale: LineScale): CSSProperties {
+  const scaleX = scaleXOf(span, scale);
   const narrowed = scaleX === 1 ? {} : { transform: `scaleX(${scaleX})`, transformOrigin: "0 0" };
-  return { fontSize: points(span.size * size, page), ...narrowed };
+  return { fontSize: points(span.size * scale.size, page), ...narrowed };
 }
 
 export function previewStyleOf(
@@ -351,10 +357,12 @@ export function previewStyleOf(
   page: PageInfo,
   { face, scale }: { face: string; scale: LineScale },
 ): CSSProperties {
+  // Before it's narrowed as drawn, so it still covers the span's whole box.
+  const covered = { ...span.bbox, x1: span.bbox.x0 + (span.bbox.x1 - span.bbox.x0) / scaleXOf(span, scale) };
   return {
     ...spanTextStyle(span, page, face),
     ...setAsStyle(span, page, scale),
-    minWidth: boxOf(span.bbox, page).width,
+    minWidth: boxOf(covered, page).width,
     lineHeight: points(span.bbox.y1 - span.bbox.y0, page),
   };
 }
@@ -372,10 +380,11 @@ export function runTextStyle(
     fontSize: `${sizePt / basePt}em`,
     marginInlineStart: inEms(gapPt),
   };
-  if (scale.scaleX === 1) return set;
+  const scaleX = scaleXOf(span, scale);
+  if (scaleX === 1) return set;
   const widthPt = shownWidthPt(text, face, sizePt) + letterSpacingPt({ ...span, size: sizePt }, text);
-  const narrowed = { display: "inline-block", transform: `scaleX(${scale.scaleX})`, transformOrigin: "0 0" };
-  return { ...set, ...narrowed, marginInlineEnd: inEms(-widthPt * (1 - scale.scaleX)) };
+  const narrowed = { display: "inline-block", transform: `scaleX(${scaleX})`, transformOrigin: "0 0" };
+  return { ...set, ...narrowed, marginInlineEnd: inEms(-widthPt * (1 - scaleX)) };
 }
 
 let ruler: CanvasRenderingContext2D | null | undefined;
@@ -392,7 +401,7 @@ export function fieldWidthPt(
   { text, face, glyphs }: { text: string; face: string; glyphs: Record<string, number> },
 ): number {
   // The file's widths count a letter its font lacks as nothing, which the browser draws in a fallback.
-  const shownPt = shownWidthPt(text, face, span.size) + letterSpacingPt(span, text);
+  const shownPt = (shownWidthPt(text, face, span.size) + letterSpacingPt(span, text)) * span.horizontal_scale;
   const typedPt = Math.max(lineWidthPt(span, text, glyphs), shownPt);
   return Math.max(span.bbox.x1 - span.bbox.x0, typedPt + span.size * FIELD_SPARE_EM);
 }
@@ -404,7 +413,7 @@ export function fieldPartOf(
   const setAt = { ...span, size: span.size * scale.size };
   const widthTo = (index: number) => {
     const before = text.slice(0, index);
-    return (shownWidthPt(before, face, setAt.size) + letterSpacingPt(setAt, before)) * scale.scaleX;
+    return (shownWidthPt(before, face, setAt.size) + letterSpacingPt(setAt, before)) * scaleXOf(span, scale);
   };
   return { ...span.bbox, x0: span.bbox.x0 + widthTo(start), x1: span.bbox.x0 + widthTo(end) };
 }

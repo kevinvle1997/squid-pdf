@@ -382,11 +382,10 @@ class DocumentFonts:
         pairs = [(a, b) for a, b in pairwise(glyphs.inside(span.bbox)) if _within_a_word(a, b)]
         if not pairs:
             return 0.0
-        width_of = partial(_DrawnWidths.of(own).width, size=span.size)
-        by_widths = median(
-            (b.origin[0] - a.origin[0] - width_of(a)) / span.size for a, b in pairs
-        )
-        by_boxes = median((b.origin[0] - a.origin[0] - a.width) / span.size for a, b in pairs)
+        along = span.size_along
+        width_of = partial(_DrawnWidths.of(own).width, size=along)
+        by_widths = median((b.origin[0] - a.origin[0] - width_of(a)) / along for a, b in pairs)
+        by_boxes = median((b.origin[0] - a.origin[0] - a.width) / along for a, b in pairs)
         spaced = abs(by_widths) >= constants.LETTER_SPACING_MIN_EM
         # Narrowed, not spaced: each letter's box is as narrow as it's set apart.
         agreed = abs(by_widths - by_boxes) < constants.LETTER_SPACING_MIN_EM

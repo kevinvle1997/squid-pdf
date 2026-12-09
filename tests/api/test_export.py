@@ -1560,3 +1560,41 @@ def test_a_line_redrawn_in_a_text_object_with_its_own_settings_starts_where_it_s
 
 def _letters_of(line: dict) -> str:
     return "".join(letter["c"] for span in line["spans"] for letter in span["chars"])
+
+
+# A text setting that sets each letter where it stands: a redraw that drops it moves them.
+_SET_BY_A_SETTING = {
+    "a horizontal scaling": "BT /F 12 Tf 50 Tz 72 700 Td (Line to edit) Tj ET",
+}
+
+
+@pytest.mark.parametrize("drawing", _SET_BY_A_SETTING.values(), ids=_SET_BY_A_SETTING.keys())
+def test_a_line_redrawn_keeps_its_letters_where_its_text_settings_set_them(mine, drawing):
+    page = drawn_page(drawing)
+    doc = upload(mine, page).json()
+    line = span_starting(doc, 0, "Line to edit")
+    replace = {"kind": "replace", "span_id": line["id"], "text": "Line to edits"}
+
+    pdf = _opened(_export(mine, doc, [replace]))
+
+    before = _letters_starting(pymupdf.open(stream=page, filetype="pdf")[0], "Line")
+    after = _letters_starting(pdf[0], "Line")
+    assert_equal(_text_of(after), "Line to edits", "the line read back")
+    for was, now in zip(before, after, strict=False):
+        assert_close(now["origin"][0], was["origin"][0], 0.05, f"where {was['c']!r} starts")
+        assert_close(now["size"], was["size"], 0.05, f"the size {was['c']!r} is drawn at")
+
+
+def _letters_starting(page: pymupdf.Page, start: str) -> list[dict]:
+    """Each letter of the line, with the size its span is drawn at."""
+    [letters] = [
+        [{**letter, "size": span["size"]} for span in line["spans"] for letter in span["chars"]]
+        for block in page.get_text("rawdict")["blocks"]
+        for line in block["lines"]
+        if _letters_of(line).startswith(start)
+    ]
+    return letters
+
+
+def _text_of(letters: list[dict]) -> str:
+    return "".join(letter["c"] for letter in letters)

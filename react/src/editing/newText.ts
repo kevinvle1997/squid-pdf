@@ -147,6 +147,7 @@ function asSpanOf(insert: Insert, { font, inFile }: { font: FontInfo | undefined
     font: fontNameOf(insert),
     font_object: insert.font_object ?? null,
     size,
+    horizontal_scale: 1,
     color: [...(insert.color ?? BLACK)],
     bbox: newTextLineOf(insert),
     origin: [x, y],

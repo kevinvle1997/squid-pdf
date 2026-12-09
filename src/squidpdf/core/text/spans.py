@@ -64,6 +64,9 @@ def _continues(previous: TextPiece, piece: TextPiece) -> bool:
         return False
     if abs(previous.size - piece.size) > constants.SIZE_EPS:
         return False
+    # A span is redrawn at one scaling.
+    if previous.horizontal_scale != piece.horizontal_scale:
+        return False
     # Another colour or opacity: a span is redrawn in one.
     if previous.color != piece.color or previous.opacity != piece.opacity:
         return False
@@ -72,7 +75,7 @@ def _continues(previous: TextPiece, piece: TextPiece) -> bool:
     if abs(previous_y - y) > constants.BASELINE_EPS:
         return False
     gap = piece.box.x0 - previous.box.x1
-    return constants.KERNING_PT <= gap <= piece.size * constants.GAP_RATIO
+    return constants.KERNING_PT <= gap <= piece.size_along * constants.GAP_RATIO
 
 
 def _span_from(page: int, group: list[TextPiece], ordinal: int) -> Span:
@@ -96,6 +99,7 @@ def _span_from(page: int, group: list[TextPiece], ordinal: int) -> Span:
         origin=fragments[0].origin,
         fragments=fragments,
         direction=first.direction,
+        horizontal_scale=first.horizontal_scale,
     )
 
 

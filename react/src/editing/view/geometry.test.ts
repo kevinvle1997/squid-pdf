@@ -129,6 +129,12 @@ describe("a preview of a span's words", () => {
     const spacedStyle = previewStyleOf(spaced, A4, { face: "Liberation Serif Regular", scale: { size: 1, scaleX: 1 } });
     expect(spacedStyle.letterSpacing).toBe("0.05em");
   });
+
+  test("is narrowed by the span's own horizontal scaling and the way out's together, and still covers the span", () => {
+    const narrowed = aSpan({ id: "s", horizontal_scale: 0.5, bbox: { x0: 59.5, y0: 84.2, x1: 119, y1: 96.2 } });
+    const style = previewStyleOf(narrowed, A4, { face: "Liberation Serif Regular", scale: { size: 1, scaleX: 0.8 } });
+    expect(style).toMatchObject({ transform: "scaleX(0.4)", minWidth: "25%" });
+  });
 });
 
 describe("new text's place", () => {

@@ -281,6 +281,7 @@ def _span_info(
         "font": span.font,
         "font_object": span.font_object,
         "size": span.size,
+        "horizontal_scale": span.horizontal_scale,
         "color": list(span.color),
         "bbox": {"x0": box.x0, "y0": box.y0, "x1": box.x1, "y1": box.y1},
         "origin": list(span.origin),
