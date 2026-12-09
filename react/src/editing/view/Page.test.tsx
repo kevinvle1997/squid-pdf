@@ -437,8 +437,9 @@ describe("a page", () => {
     const drawn = field.getBoundingClientRect();
     expect(drawn.height).toBeCloseTo(spanPx(span.bbox.y1 - span.bbox.y0), 0);
     expect(drawn.left).toBeCloseTo(layer.left + spanPx(span.bbox.x0), 0);
-    const scale = new DOMMatrix(getComputedStyle(field).transform).a;
-    expect(16 * scale).toBeCloseTo(spanPx(span.size), 1);
+    const scale = () => new DOMMatrix(getComputedStyle(field).transform).a;
+    // Set once the field has measured its page, a frame or more after it opens.
+    await expect.poll(() => 16 * scale()).toBeCloseTo(spanPx(span.size), 1);
   });
 
   test("on a touch screen, a tap on a line with nothing to say edits it, the word under it selected", async () => {
