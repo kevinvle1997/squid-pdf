@@ -136,7 +136,7 @@ async def admit_payment_page(request: Request) -> None:
 async def upload_turn(request: Request) -> AsyncIterator[None]:
     uploads: Turns = request.app.state.upload_turns
     async with uploads.turn(
-        _address_of(request), at_once=constants.UPLOADS_UNDER_WAY, waiting=0
+        address_of(request), at_once=constants.UPLOADS_UNDER_WAY, waiting=0
     ):
         yield
 
@@ -144,15 +144,15 @@ async def upload_turn(request: Request) -> AsyncIterator[None]:
 def workers_in_turn(
     request: Request, workers: Annotated[Workers, Depends(pool.current)]
 ) -> Workers:
-    return _WorkersInTurn(workers, request.app.state.job_turns, _address_of(request))
+    return _WorkersInTurn(workers, request.app.state.job_turns, address_of(request))
 
 
 def _admit(request: Request, recent: RecentStarts, *, limit: int) -> None:
-    if not recent.admit(_address_of(request), now=time.monotonic(), limit=limit):
+    if not recent.admit(address_of(request), now=time.monotonic(), limit=limit):
         raise RateLimited()
 
 
-def _address_of(request: Request) -> str:
+def address_of(request: Request) -> str:
     # None only under a server that doesn't say who's calling; they then share one count.
     return _counted_as(request.client.host) if request.client is not None else ""
 

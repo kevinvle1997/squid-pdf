@@ -11,6 +11,7 @@ from fastapi.routing import APIRoute
 from squidpdf.accounts import api as accounts_api, constants as accounts_constants
 from squidpdf.accounts.deployment import deployed_accounts
 from squidpdf.accounts.metering import AccountMeters
+from squidpdf.api import constants
 from squidpdf.api.access import AccessLog
 from squidpdf.api.body import BodyLimit
 from squidpdf.api.disconnect import CancelOnDisconnect
@@ -23,6 +24,7 @@ from squidpdf.documents import api as documents_api
 from squidpdf.documents.meters import UNMETERED
 from squidpdf.documents.store import FOLDER_STORE, DocumentStore
 from squidpdf.editing import api as editing_api
+from squidpdf.feedback import api as feedback_api
 from squidpdf.terms import api as terms_api
 from squidpdf.terms.terms_file import deployed_terms
 
@@ -45,6 +47,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.recent_links = RecentStarts()
     app.state.recent_payment_pages = RecentStarts()
     app.state.recent_links_to = RecentStarts(window_s=accounts_constants.LINK_VALID_S)
+    app.state.recent_feedback = RecentStarts(window_s=constants.FEEDBACK_WINDOW_S)
     app.state.upload_turns = Turns()
     app.state.job_turns = Turns()
     sweeper = asyncio.create_task(documents_api.sweep_forever(app.state.documents))
@@ -96,8 +99,14 @@ def create_app(documents: DocumentStore = FOLDER_STORE) -> FastAPI:
 
 def _include_features(app: FastAPI) -> None:
     invited = [Depends(accounts_api.admit_invited)]
-    for router in (documents_api.router, editing_api.router, editing_api.fonts_router):
+    for router in (
+        documents_api.router,
+        editing_api.router,
+        editing_api.fonts_router,
+        feedback_api.router,
+    ):
         app.include_router(router, responses=_PROBLEM_RESPONSES, dependencies=invited)
+    app.include_router(feedback_api.limits_router, responses=_PROBLEM_RESPONSES)
     app.include_router(terms_api.router, responses=_PROBLEM_RESPONSES)
     app.include_router(accounts_api.router, responses=_PROBLEM_RESPONSES)
 

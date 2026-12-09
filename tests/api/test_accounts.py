@@ -235,6 +235,14 @@ _SET_WRONG: dict[str, tuple[dict[str, str | None], str]] = {
         "SQUIDPDF_DATABASE",
     ),
     "one number of an allowance's two": ({"SQUIDPDF_FREE_DOCUMENTS": "1"}, "neither"),
+    "feedback with no accounts": (
+        {"SQUIDPDF_DATABASE": None, "SQUIDPDF_FEEDBACK_TO": "deployer@example.com"},
+        "SQUIDPDF_DATABASE",
+    ),
+    "feedback to what is not one address": (
+        {"SQUIDPDF_FEEDBACK_TO": "Kim <deployer@example.com>"},
+        "SQUIDPDF_FEEDBACK_TO is .*, not one address",
+    ),
 }
 
 

@@ -26,6 +26,7 @@ _MAIL_FROM = "SQUIDPDF_MAIL_FROM"
 _BREVO_KEY = "SQUIDPDF_BREVO_KEY"
 _SMTP_HOST = "SQUIDPDF_SMTP_HOST"
 _BREVO_WEBHOOK_TOKEN = "SQUIDPDF_BREVO_WEBHOOK_TOKEN"
+_FEEDBACK_TO = "SQUIDPDF_FEEDBACK_TO"
 _SMTP = (
     _SMTP_HOST,
     "SQUIDPDF_SMTP_PORT",
@@ -88,6 +89,7 @@ class Accounts:
     allowance: Allowance | None
     webhook_token: bytes | None
     billing: Billing | None
+    feedback_to: str | None = None
     mail_threads: Executor = field(default_factory=_mail_threads, repr=False)
 
     async def send_mail(self, task: Callable[[], None]) -> None:
@@ -113,7 +115,7 @@ def named_secret() -> bytes:
 def deployed_accounts() -> Accounts | None:
     users = named_users()
     if users is None:
-        _refuse_metering_without_accounts()
+        _refuse_what_needs_accounts()
         return None
     _require(_SECRET, _SITE, _MAIL_FROM)
     secret = _secret_in(_SECRET)
@@ -130,6 +132,7 @@ def deployed_accounts() -> Accounts | None:
         allowance=allowance,
         webhook_token=_webhook_token(),
         billing=_billing(allowance),
+        feedback_to=_feedback_to(),
     )
 
 
@@ -156,11 +159,23 @@ def _allowance() -> Allowance | None:
     return Allowance(free, monthly)
 
 
-def _refuse_metering_without_accounts() -> None:
+def _refuse_what_needs_accounts() -> None:
     if any(os.environ.get(name) for name in _ALLOWANCE):
         raise AccountsUnset(f"metering asks for an account, so it needs {_DATABASE} too")
     if any(os.environ.get(name) for name in _STRIPE):
         raise AccountsUnset(f"an account is what pays, so payments need {_DATABASE} too")
+    if os.environ.get(_FEEDBACK_TO):
+        raise AccountsUnset(f"accounts' mailer sends feedback, so it needs {_DATABASE} too")
+
+
+def _feedback_to() -> str | None:
+    named = os.environ.get(_FEEDBACK_TO)
+    if not named:
+        return None
+    try:
+        return checked_email(named)
+    except NotAnEmail:
+        raise AccountsUnset(f"{_FEEDBACK_TO} is {named!r}, not one address") from None
 
 
 def _billing(allowance: Allowance | None) -> Billing | None:

@@ -222,6 +222,7 @@ quoted = "“{char}”"
 join_chars = " or "
 join_letters = " "
 join_items = ", "
+join_request_ids = " "
 join_parts = "; "
 join_sentences = " "
 
@@ -290,6 +291,22 @@ sign_in_letter = """Open this link to sign in to squid-pdf:
 {link}
 
 It works for {minutes} minutes. If you didn't ask for it, you can ignore this email."""
+no_feedback = "This copy of squid-pdf takes no feedback."
+feedback_too_long = "Feedback can be up to {chars} characters."
+not_a_reply_address = "That isn't an email address a reply could reach."
+feedback_not_sent = "Your feedback couldn't be sent just now. Try again later."
+feedback_limit_reached = "We can't take more feedback just now. Try again in an hour."
+feedback_sent = "Sent. Thank you."
+# Read by whoever runs this copy, never by the one who wrote in.
+feedback_subject = "squid-pdf feedback: {start}"
+feedback_letter = """{text}
+
+Reply to: {reply_to}
+Sent from: {screen}
+Browser: {browser}
+Source code: {source_code}
+Requests: {request_ids}"""
+feedback_not_given = "not given"
 free_documents_used = "You've opened the documents you can without an account. Sign in to open more: an account is free, and opens {monthly} a month."
 monthly_documents_used = "Your account has opened all {monthly} of this month's documents. More open at the start of next month."
 invited = "{email} is invited."

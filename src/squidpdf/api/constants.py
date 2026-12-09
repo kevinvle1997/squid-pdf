@@ -26,6 +26,12 @@ LINKS_PER_INBOX = 2
 # Per IP, checkout and portal together: each holds one of billing's few threads.
 PAYMENT_PAGES_PER_MINUTE = 5
 
+# Per IP an hour: room for someone with a few things to say, none for a script.
+FEEDBACK_PER_HOUR = 5
+# From everyone an hour: feedback's emails count against the mailer's limit sign-in links need.
+FEEDBACK_PER_HOUR_FROM_ALL = 60
+FEEDBACK_WINDOW_S = 60 * 60
+
 MAX_BODY_BYTES = 5 * _MB
 
 # Past those at work, the rest wait holding no worker: page images near the view ask at once.

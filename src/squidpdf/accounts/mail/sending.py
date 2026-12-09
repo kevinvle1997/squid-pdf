@@ -14,6 +14,7 @@ class Letter:
     to: str
     subject: str
     body: str
+    reply_to: str | None = None
 
 
 class Mailer(Protocol):
@@ -38,6 +39,10 @@ class MailController:
             Message("sign_in_letter", {"link": link, "minutes": minutes}), language
         )
         self.mailer.send(Letter(email, subject=subject, body=body))
+
+    def send_to_deployer(self, letter: Letter) -> None:
+        """Its address is the deployment's own, so no bounce is kept against it."""
+        self.mailer.send(letter)
 
     def _has_bounced(self, email: str) -> bool:
         return self.users.has_bounced(email, secret=self.secret)
