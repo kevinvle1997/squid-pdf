@@ -157,6 +157,7 @@ function asSpanOf(insert: Insert, { font, inFile }: { font: FontInfo | undefined
     same_widths: font?.same_widths ?? false,
     in_file: inFile,
     letter_spacing_em: 0,
+    word_spacing_em: 0,
     room_pt: 0,
     form_field: false,
     turned: false, // drawn level, as the server draws new text

@@ -34,6 +34,11 @@ test("a span's letter spacing sets each letter that much further, as the server 
   expect(fitOf(spaced, { font, text: "abcdefghijkl", rules: RULES }).deltaPt).toBe(12);
 });
 
+test("a span's word spacing sets each word that much further, as the server measures it", () => {
+  const spaced = aSpan({ id: "s", text: "abcd", size: 10, word_spacing_em: 0.2 });
+  expect(fitOf(spaced, { font, text: "ab cd", rules: RULES }).deltaPt).toBe(7);
+});
+
 test("a way out is drawn only while it's offered, else the line as typed, as the server draws it", () => {
   const long = aSpan({ id: "s2", text: "abcdefghijklmnopqrst", bbox: { x0: 0, y0: 0, x1: 100, y1: 12 } });
   const text = "abcdefghijklmnopqrstu";
@@ -59,8 +64,7 @@ describe("a line is too long only past its room, as the server says", () => {
 });
 
 describe("a line is as wide as the server sets it, on its own cases", () => {
-  test.each(shared.widths)("$what", ({ text, glyphs, size, letter_spacing_em, horizontal_scale, width_pt }) => {
-    const span = { size, letter_spacing_em, horizontal_scale };
+  test.each(shared.widths)("$what", ({ text, glyphs, width_pt, ...span }) => {
     expect(lineWidthPt(span, text, glyphs)).toBeCloseTo(width_pt, 4);
   });
 });

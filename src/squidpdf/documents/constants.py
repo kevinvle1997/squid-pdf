@@ -37,11 +37,11 @@ SWEEP_EVERY_S = 60
 DOCUMENT_CACHE = "no-store"
 
 # The shape of a document's reply: bump it when that changes, so an old copy gets no 304.
-REPLY_VERSION = 16
+REPLY_VERSION = 17
 # How an original, its span index and page list are kept: bump it when one changes. One kept
 # in another reads as gone, never indexed again, and the browser opens it again from its copy.
 DOCUMENT_FORMAT = 7
 # How an analysis is kept and judged: bump it when either changes; an old one is redone.
-ANALYSIS_FORMAT = 16
+ANALYSIS_FORMAT = 17
 
 MAX_IMAGE_PIXELS = 20_000_000  # a larger page gets a smaller scale instead

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -9,6 +10,8 @@ from itertools import chain, repeat
 
 from squidpdf.core.pdf.driver import FontProgram
 from squidpdf.core.types import Span, TextPiece
+
+_AFTER_EACH_SPACE = re.compile("(?<= )")
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,9 +24,34 @@ def lacks_space(font: FontProgram) -> bool:
     return not font.maps(" ")
 
 
-def spaced_width(text: str, *, letters_pt: float, letter_spacing: float) -> float:
-    """As a PDF sets letters, before its horizontal scaling: the spacing after every one."""
-    return letters_pt + letter_spacing * len(text)
+@dataclass(frozen=True, slots=True)
+class Spacing:
+    """In points: what a PDF adds after every letter (Tc), and after every space too (Tw)."""
+
+    letters: float
+    words: float = 0.0
+
+
+def spaced_width(text: str, *, letters_pt: float, spacing: Spacing) -> float:
+    """As a PDF sets letters, before its horizontal scaling."""
+    return letters_pt + spacing.letters * len(text) + spacing.words * text.count(" ")
+
+
+def words_set_apart(
+    text: str, *, font: FontProgram, size: float, spacing: Spacing
+) -> tuple[list[Word], float]:
+    """Each word with its space, placed by hand: Tw reaches only a one-byte code 32."""
+    words: list[Word] = []
+    pen = 0.0
+    for word in with_their_spaces(text):
+        words.append(Word(word, pen))
+        pen += spaced_width(word, letters_pt=font.width(word, size), spacing=spacing)
+    return words, pen
+
+
+def with_their_spaces(text: str) -> list[str]:
+    """Each word with the space after it, where word spacing goes."""
+    return [word for word in _AFTER_EACH_SPACE.split(text) if word]
 
 
 def _gaps_in(text: str, *, width: float, font: FontProgram, size: float) -> list[float]:

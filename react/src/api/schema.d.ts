@@ -1091,6 +1091,8 @@ export interface components {
             in_file: boolean;
             /** Letter Spacing Em */
             letter_spacing_em: number;
+            /** Word Spacing Em */
+            word_spacing_em: number;
             /** Room Pt */
             room_pt: number;
             /** Form Field */

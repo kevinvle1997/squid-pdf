@@ -35,6 +35,7 @@ from squidpdf.core.pdf.lowlevel import (
 from squidpdf.core.pdf.png import png_of
 from squidpdf.core.pdf.text_fonts import PageTextFonts, as_pymupdf_names, page_text_fonts
 from squidpdf.core.types import (
+    EM,
     QUARTER_TURNS,
     SOLID,
     CodeRun,
@@ -938,7 +939,12 @@ def _written_numbers(numbers: Iterable[float]) -> str:
 
 
 def _written_codes(run: CodeRun, *, resource: str, size: float) -> str:
-    return f"{_written_name(resource)} {_written_numbers([size])} Tf <{run.codes.hex()}> Tj"
+    font = f"{_written_name(resource)} {_written_numbers([size])} Tf"
+    if not run.gap_after:
+        return f"{font} <{run.codes.hex()}> Tj"
+    # Not Tw: it moves only after a one-byte code 32, which a font's own codes may not space.
+    gap = _written_numbers([-run.gap_after * EM / size])
+    return f"{font} [<{run.codes.hex()}> {gap}] TJ"
 
 
 def _written_placing(

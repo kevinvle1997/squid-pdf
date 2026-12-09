@@ -32,6 +32,7 @@ GAP_EM = 0.3  # not MuPDF's 0.26 guess for a missing space, nor .notdef's 0.6: a
 _ADVANCE = 600
 
 TRANSLUCENT = 0.6
+WORDS_APART_EM = 0.5  # past the space's own advance
 
 _DESCRIPTOR = (
     "<</Type/FontDescriptor/FontName/{name}/Flags 4/FontBBox[0 -200 600 800]"
@@ -151,6 +152,7 @@ def _in_coded_symbol(
     box: str | None = None,
     resources: str = "",
     resource: str = "F1",
+    widths: str = _WIDTHS,
 ) -> str:
     return _embed_by_hand(
         path,
@@ -166,7 +168,7 @@ def _in_coded_symbol(
         {
             "descriptor": _DESCRIPTOR.replace("{name}", "Coded"),
             "font": "<</Type/Font/Subtype/TrueType/BaseFont/Coded/FirstChar 32/LastChar 35"
-            f"/Widths[{_WIDTHS}]/FontDescriptor {{descriptor}}/ToUnicode {{to_unicode}}>>",
+            f"/Widths[{widths}]/FontDescriptor {{descriptor}}/ToUnicode {{to_unicode}}>>",
         },
         box=box,
         resources=resources,
@@ -189,6 +191,17 @@ def coded_under(path: str, resource: str) -> str:
         f"BT /{resource} 12 Tf 172 700 Td <20212120> Tj ET"
         f" BT /{resource} 12 Tf 172 600 Td <2120> Tj ET".encode(),
         resource=resource,
+    )
+
+
+@pytest.fixture(scope="module")
+def coded_words_apart(tmp_path_factory) -> str:
+    """Its space is code 0x22, so Tw, which moves after a code 0x20, would move its A."""
+    return _in_coded_symbol(
+        str(tmp_path_factory.mktemp("coded") / "apart.pdf"),
+        f"BT /F1 12 Tf 172 700 Td [<202122> -{WORDS_APART_EM * _EM:g} <2120>] TJ ET".encode(),
+        # As its program sets them: a box as wide as its advance tells spaced from narrowed.
+        widths=" ".join([str(_ADVANCE)] * len(_BY_FIRST_USE)),
     )
 
 

@@ -30,6 +30,7 @@ class FidelityReport:
     why: Message | None = None
     same_widths: bool = False
     letter_spacing: float = 0.0
+    word_spacing: float = 0.0
 
 
 def why_approximate(

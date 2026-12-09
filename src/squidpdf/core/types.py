@@ -136,6 +136,7 @@ class TextRun:
 class CodeRun:
     codes: bytes
     font_object: int  # its font's PDF object: the page may know it by another resource name
+    gap_after: float = 0.0  # in points, before the horizontal scaling: a word set apart
 
 
 @dataclass(frozen=True, slots=True)

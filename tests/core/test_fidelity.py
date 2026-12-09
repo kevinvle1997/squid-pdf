@@ -34,6 +34,7 @@ from tests.core.conftest import (
     LIST_MARKER,
     MERGED_TEXTS,
     TABULAR_PERIOD,
+    WORDS_APART_EM,
     coded_under,
     redraw_and_save,
 )
@@ -49,6 +50,7 @@ from tests.helpers import (
 _EM = 1000
 _SIZE = 12
 _ORIGIN_TOLERANCE_PT = 0.01
+_SPACING_EM = 0.001  # past a float's last bits
 _SERIF_FLAGS = 2 | 32
 
 _POOLED = "Yearly Hello"
@@ -252,6 +254,32 @@ def test_a_font_reached_only_by_code_is_exact_and_redraws_in_itself(coded, tmp_p
         assert_equal(
             saved.redaction.still_there([span]), [], "the old text left in the saved file"
         )
+
+
+def test_words_set_apart_in_a_font_reached_by_code_stay_apart_when_redrawn(
+    coded_words_apart, tmp_path
+):
+    out = str(tmp_path / "redrawn.pdf")
+    with open_pdf(coded_words_apart) as engine:
+        span = next(iter(engine.index()))
+        [report] = engine.assess(engine.index())
+        measured = engine.fit.measure(span, "BA AB")
+        redraw_and_save(engine, span, "BA AB", to=out)
+
+    assert_equal(report.state, "exact", "fidelity of a line its words set apart")
+    assert_close(report.word_spacing, WORDS_APART_EM, _SPACING_EM, "its word spacing, in em")
+    # Its letters all as wide, so the same ones in another order fill the line as it was.
+    assert_close(measured, span.bbox.width, _ORIGIN_TOLERANCE_PT, "measured width")
+    before = _origins_of(coded_words_apart)
+    after = _origins_of(out)
+    assert_equal(len(after), len(before), "letters drawn, the space with them")
+    for letter, (was, now) in enumerate(zip(before, after, strict=True)):
+        assert_close(now, was, _ORIGIN_TOLERANCE_PT, f"where letter {letter} starts")
+
+
+def _origins_of(path: str) -> list[float]:
+    traced = pymupdf.open(path)[0].get_texttrace()
+    return [origin[0] for run in traced for _letter, _glyph, origin, _box in run["chars"]]
 
 
 def test_a_font_whose_resource_name_has_an_escaped_byte_redraws_in_itself(tmp_path):

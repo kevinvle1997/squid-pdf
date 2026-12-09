@@ -201,6 +201,7 @@ export function aSpan(fields: Partial<SpanInfo> & Pick<SpanInfo, "id">): SpanInf
     same_widths: false,
     in_file: true,
     letter_spacing_em: 0,
+    word_spacing_em: 0,
     room_pt: 0,
     form_field: false,
     turned: false,

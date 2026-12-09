@@ -1,5 +1,5 @@
 {
-  "about": "One span and edit each, read by tests/editing/test_fit.py and, in the browser, by react/src/editing/fit.test.ts (`rules` and `cases`) and react/src/editing/verdicts.test.ts (`verdicts`): the server and the browser must give the same verdict. The rules are the server's own. Each of `verdicts` is a line in a stored copy of a font with no shape for `lacking`, or one the file only names, judged at upload as `span` says, then typed into. Each of `line_cases` is a line of runs, each where the page starts it, its own words' width and the typed words', edited as one: it's fitted by the runs that change, and `starts` is where each run is drawn, the way out in `strategy` taken where offered. Each of `widths` is a line's width as the page sets its words, `glyphs` in thousandths of `size`: letter spacing after every letter, all narrowed by its horizontal scaling.",
+  "about": "One span and edit each, read by tests/editing/test_fit.py and, in the browser, by react/src/editing/fit.test.ts (`rules` and `cases`) and react/src/editing/verdicts.test.ts (`verdicts`): the server and the browser must give the same verdict. The rules are the server's own. Each of `verdicts` is a line in a stored copy of a font with no shape for `lacking`, or one the file only names, judged at upload as `span` says, then typed into. Each of `line_cases` is a line of runs, each where the page starts it, its own words' width and the typed words', edited as one: it's fitted by the runs that change, and `starts` is where each run is drawn, the way out in `strategy` taken where offered. Each of `widths` is a line's width as the page sets its words, `glyphs` in thousandths of `size`: letter spacing after every letter, word spacing after every space too, all narrowed by its horizontal scaling.",
   "rules": {
     "tolerance_pt": 4,
     "room_slack_pt": 0.1,
@@ -351,8 +351,10 @@
     {"what": "ending at a split, running past the gap is too long, even within the tolerance a line's end is allowed", "runs": [{"x": 72, "original_pt": 100, "typed_pt": 103, "changed": true}], "room_pt": 0, "at_split": true, "strategy": "as-is", "original_pt": 100, "delta_pt": 3, "too_long_percent": 3, "options": ["shrink", "condense", "as-is"], "starts": [72]}
   ],
   "widths": [
-    {"what": "as its font sets it", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0, "horizontal_scale": 1, "width_pt": 24.5},
-    {"what": "narrowed by its horizontal scaling", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0, "horizontal_scale": 0.5, "width_pt": 12.25},
-    {"what": "letter spaced and narrowed: the spacing narrows with the letters", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0.1, "horizontal_scale": 0.5, "width_pt": 14.75}
+    {"what": "as its font sets it", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0, "word_spacing_em": 0, "horizontal_scale": 1, "width_pt": 24.5},
+    {"what": "narrowed by its horizontal scaling", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0, "word_spacing_em": 0, "horizontal_scale": 0.5, "width_pt": 12.25},
+    {"what": "letter spaced and narrowed: the spacing narrows with the letters", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0.1, "word_spacing_em": 0, "horizontal_scale": 0.5, "width_pt": 14.75},
+    {"what": "word spaced: the spacing goes after each space", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0, "word_spacing_em": 0.2, "horizontal_scale": 1, "width_pt": 26.5},
+    {"what": "letter and word spaced, and narrowed: a space takes both", "text": "ab ab", "glyphs": {"a": 500, "b": 600, " ": 250}, "size": 10, "letter_spacing_em": 0.1, "word_spacing_em": 0.2, "horizontal_scale": 0.5, "width_pt": 15.75}
   ]
 }

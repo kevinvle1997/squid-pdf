@@ -17,7 +17,7 @@ from squidpdf.core.fonts.embedded import FontUnusable, made_once, recalled
 from squidpdf.core.fonts.pool import CodedRun, FontCopy, PooledFont, copy_source
 from squidpdf.core.pdf.driver import DriverError, FontProgram, PdfDriver
 from squidpdf.core.plan import DrawPlan, DrawPlanner, coded_in
-from squidpdf.core.text.spacing import Word, spaced_width
+from squidpdf.core.text.spacing import Spacing, Word, spaced_width, with_their_spaces
 from squidpdf.core.types import (
     QUARTER_TURNS,
     CodedFont,
@@ -38,7 +38,7 @@ class Setting:
     size: float
     scale_x: float
     turn_ccw: QuarterTurn
-    letter_spacing: float
+    spacing: Spacing
 
 
 @dataclass(slots=True)
@@ -158,7 +158,7 @@ class PageWriter:
         x, y = span.origin
         cos, sin = QUARTER_TURNS[setting.turn_ccw]
         step_x, step_y = cos * setting.scale_x, -sin * setting.scale_x
-        size, spacing = setting.size, setting.letter_spacing
+        size, spacing = setting.size, setting.spacing
         words, _width = self.plans.words_of(span, text, font=font, size=size, spacing=spacing)
         offset_runs = _runs_in(words, resources=resources, font=font, setting=setting)
         runs = [
@@ -173,13 +173,19 @@ class PageWriter:
             opacity=span.opacity,
             scale_x=setting.scale_x,
             turn_ccw=setting.turn_ccw,
-            letter_spacing=setting.letter_spacing,
+            letter_spacing=setting.spacing.letters,
         )
 
     def _write_codes(self, span: Span, coded_runs: list[CodedRun], *, setting: Setting) -> None:
+        words = setting.spacing.words
         runs = [
-            CodeRun(_codes_for(run.coded, run.text), run.copy.font.font_object)
+            CodeRun(
+                _codes_for(run.coded, text),
+                run.copy.font.font_object,
+                gap_after=words if text.endswith(" ") else 0.0,
+            )
             for run in coded_runs
+            for text in _set_apart_at_spaces(run.text, words=words)
         ]
         self.driver.write_codes(
             span.page,
@@ -190,7 +196,7 @@ class PageWriter:
             opacity=span.opacity,
             scale_x=setting.scale_x,
             turn_ccw=setting.turn_ccw,
-            letter_spacing=setting.letter_spacing,
+            letter_spacing=setting.spacing.letters,
         )
 
     def _resources(self, page: int, own: PooledFont, text: str) -> dict[str, str]:
@@ -262,10 +268,13 @@ def _word_runs(
         text = "".join(letters)
         runs.append(_OffsetRun(text, start, resource))
         letters_pt = font.width(text, setting.size)
-        start += spaced_width(
-            text, letters_pt=letters_pt, letter_spacing=setting.letter_spacing
-        )
+        start += spaced_width(text, letters_pt=letters_pt, spacing=setting.spacing)
     return runs
+
+
+def _set_apart_at_spaces(text: str, *, words: float) -> list[str]:
+    """Split where words are set apart: the gap goes in after each space, by hand."""
+    return with_their_spaces(text) if words else [text]
 
 
 def _codes_for(coded: CodedFont, text: str) -> bytes:
