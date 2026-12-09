@@ -42,7 +42,7 @@ def test_a_document_s_sentences_come_in_the_language_asked_for(pseudo, mine, doc
     assert_equal(response.headers["content-language"], PSEUDO, "the language it's in")
     assert_in("Accept-Language", response.headers["vary"], "what the answer varies by")
     sentences = response.json()["sentences"]
-    for key in ("missing", "empty", "page_left_out", "how_to_fix", "new_text", "back_to"):
+    for key in ("missing", "empty", "page_left_out", "new_text", "back_to"):
         in_pseudo = pseudo_sentence(words.sentence(key))
         assert_equal(sentences[key], in_pseudo, f"a sentence the browser fills, {key}")
     changed = sentences["changed_places"]

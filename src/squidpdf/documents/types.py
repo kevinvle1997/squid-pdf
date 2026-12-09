@@ -150,10 +150,6 @@ class Sentences(TypedDict):
     export_left_out: str
     page_left_out: str
     page_put_back: str
-    how_to_fix: str
-    how_to_fix_touch: str
-    how_to_add: str
-    how_to_add_touch: str
     new_text: str
     new_text_moves: str
     new_text_moves_touch: str

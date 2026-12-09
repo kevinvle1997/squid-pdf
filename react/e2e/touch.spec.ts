@@ -67,11 +67,6 @@ test.describe("new text on a touch screen", () => {
 
   test("a double tap on bare paper opens new text there, and a single tap opens none", async ({ page }) => {
     await open(page);
-    const onScreen = (words: string) => page.getByText(words).filter({ visible: true });
-    await expect(onScreen("Tap any word to fix it.")).toHaveCount(1);
-    await expect(onScreen("Double-tap any blank spot to add text.")).toHaveCount(1);
-    await expect(page.getByText("Click any word to fix it.")).toHaveCount(0);
-    await expect(page.getByText("Double-click any blank spot to add text.")).toHaveCount(0);
     const shape = page.getByRole("region", { name: "Page 1" }).locator("[style*='aspect-ratio']");
     const sheet = await shape.first().boundingBox();
     if (sheet === null) throw new Error("the first page is drawn");

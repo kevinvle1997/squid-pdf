@@ -1166,37 +1166,3 @@ describe("new text in a face we ship", () => {
     await expect.element(screen.getByRole("dialog").getByText(/Noto Sans Bold/)).toBeVisible();
   });
 });
-
-describe("how to start", () => {
-  const shownLine = (words: string) =>
-    [...document.querySelectorAll("p > span")].find((line) => line.textContent === words && line.checkVisibility());
-  const sheetOne = (screen: RenderResult) =>
-    screen.getByRole("region", { name: "Page 1" }).element().querySelector("[style*='aspect-ratio']");
-
-  test("the first page's margin says how, before any change, and the note goes with the first edit", async () => {
-    await inWindow(1400, 900, async () => {
-      const screen = await openEditor();
-      await expect.poll(() => shownLine(SENTENCES.how_to_fix)).toBeDefined();
-      const words = shownLine(SENTENCES.how_to_add)?.getBoundingClientRect();
-      expect(words?.right).toBeLessThanOrEqual(sheetOne(screen)?.getBoundingClientRect().left ?? 0);
-
-      await changeSpan(screen, "is here");
-      await expect.poll(() => shownLine(SENTENCES.how_to_add)).toBeUndefined();
-    });
-  });
-
-  test("with a mouse it says to click and double-click; on a touch screen, to tap and double-tap", async () => {
-    await inWindow(1400, 900, async () => {
-      await openEditor();
-      await expect.poll(() => shownLine(SENTENCES.how_to_add)).toBeDefined();
-      expect(shownLine(SENTENCES.how_to_fix)).toBeDefined();
-      expect(shownLine(SENTENCES.how_to_fix_touch)).toBeUndefined();
-      expect(shownLine(SENTENCES.how_to_add_touch)).toBeUndefined();
-      await emulateTouchScreen();
-      await expect.poll(() => shownLine(SENTENCES.how_to_add_touch)).toBeDefined();
-      expect(shownLine(SENTENCES.how_to_fix_touch)).toBeDefined();
-      expect(shownLine(SENTENCES.how_to_fix)).toBeUndefined();
-      expect(shownLine(SENTENCES.how_to_add)).toBeUndefined();
-    });
-  });
-});

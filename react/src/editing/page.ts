@@ -44,7 +44,6 @@ export interface PageState {
   readonly unredacting: string | null;
   readonly focusTo: FocusSpan | null;
   readonly focusNewText: FocusNewText | null;
-  readonly howToStart: boolean;
   readonly scrollTo: ScrollTo | null;
   readonly fonts: FontsByObject;
   readonly layout: Layout;
@@ -81,7 +80,6 @@ export function pageState(state: EditorState, index: number): PageState {
     unredacting: here(state.unredacting)?.spanId ?? null,
     focusTo: here(state.focusTo !== null && "spanId" in state.focusTo ? state.focusTo : null),
     focusNewText: focusNewTextOn(state, index),
-    howToStart: index === 0 && neverEdited(state),
     scrollTo: here(state.scrollTo),
     fonts: state.layout.fonts,
     layout: state.layout,
@@ -105,10 +103,6 @@ export function quickSrcShown(page: PageState, landed: boolean): string | null {
   const waiting = !landed && page.image?.failed == null;
   const bare = page.edits === undefined;
   return waiting && bare ? page.quickSrc : null;
-}
-
-export function neverEdited(state: Pick<EditorState, "history">): boolean {
-  return state.history.next === 1;
 }
 
 export function spanIn(page: PageState, spanId: string): SpanInfo | undefined {

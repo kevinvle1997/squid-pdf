@@ -939,14 +939,6 @@ export interface components {
             page_left_out: string;
             /** Page Put Back */
             page_put_back: string;
-            /** How To Fix */
-            how_to_fix: string;
-            /** How To Fix Touch */
-            how_to_fix_touch: string;
-            /** How To Add */
-            how_to_add: string;
-            /** How To Add Touch */
-            how_to_add_touch: string;
             /** New Text */
             new_text: string;
             /** New Text Moves */
