@@ -4,7 +4,7 @@ import { type RenderResult, render } from "vitest-browser-react";
 import "@fontsource/figtree/600.css";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
-import { renderStrips } from "../../api/client";
+import { pageImage, renderStrips } from "../../api/client";
 import type { Document, ImageInfo, PageInfo, Render } from "../../api/types";
 import { animationsDone, colorOf, emulateTouchScreen, middleOf, tapAt } from "../../browserTesting";
 import {
@@ -24,6 +24,7 @@ import { aPageImage, typeAndKeep } from "../../testing";
 import { NOTE_CLOSE_DELAY_MS } from "../constants";
 import { createEditor, type Editor, undo } from "../editor";
 import { openFind, typeQuery } from "../find";
+import { askForNearImages } from "../images";
 import { openNewTextAt } from "../newText";
 import { loadShippedFaces } from "../shippedFaces";
 import { EditorContext } from "./context";
@@ -800,6 +801,21 @@ describe("a page of pictures", () => {
     decoded();
     await expect.poll(() => quickImageIn(screen)).toBeNull();
     expect(screen.container.querySelectorAll("section img")).toHaveLength(1);
+  });
+
+  test("shows no quick image again once its exact one has landed, as a zoom asks for a sharper one", async () => {
+    const screen = await photoPage();
+    const exact = () => screen.container.querySelector<HTMLImageElement>("section img:not([data-quick])");
+    await expect.poll(() => exact()?.naturalWidth).toBeGreaterThan(0);
+    await expect.poll(() => quickImageIn(screen)).toBeNull();
+    const shown = exact()?.src;
+    vi.mocked(pageImage).mockClear();
+    editor.store.set({ scale: 3 });
+    askForNearImages(editor);
+    await expect.poll(() => exact()?.src).not.toBe(shown);
+    const asked = vi.mocked(pageImage).mock.calls.map(([address]) => new URL(address, location.href).pathname);
+    expect(asked.filter((path) => path.endsWith("/quick"))).toEqual([]);
+    expect(quickImageIn(screen)).toBeNull();
   });
 
   test("drops its quick image for an edit, so strips land over the exact image, never the quick one", async () => {
