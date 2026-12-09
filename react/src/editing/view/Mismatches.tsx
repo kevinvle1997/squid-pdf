@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { Button } from "../../ui/Button";
 import { EyeToggle } from "../../ui/EyeToggle";
+import { GUTTER_PX } from "../../ui/gutter";
 import { Icon } from "../../ui/Icon";
 import { BELOW_BAR_PX } from "../constants";
 import { changedMismatches } from "../editor";
@@ -27,7 +28,7 @@ export function MismatchCount({ changed, children }: { changed: boolean; childre
         {showing && <ShownMark />}
         <Chevron />
       </Button>
-      <Popover placement="bottom end" offset={BELOW_BAR_PX} className={styles.popover}>
+      <Popover placement="bottom end" offset={BELOW_BAR_PX} containerPadding={GUTTER_PX} className={styles.popover}>
         <Dialog aria-label="Where edits won't match" className={styles.dialog}>
           {({ close }) => (changed ? <ChangedGroups shown={close} /> : <AtRestGroups shown={close} />)}
         </Dialog>

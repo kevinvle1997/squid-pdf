@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { Button } from "../../ui/Button";
+import { GUTTER_PX } from "../../ui/gutter";
 import { Icon } from "../../ui/Icon";
 import { coarsePointer, onPointerChange } from "../../ui/pointer";
 import { Shortcut } from "../../ui/Tooltip";
@@ -39,7 +40,7 @@ export function Shortcuts() {
           <KeyboardMark />
         </Button>
       </Shortcut>
-      <Popover placement="bottom end" offset={BELOW_BAR_PX} className={styles.popover}>
+      <Popover placement="bottom end" offset={BELOW_BAR_PX} containerPadding={GUTTER_PX} className={styles.popover}>
         <Dialog aria-labelledby="shortcuts-heading" className={styles.dialog}>
           <Heading id="shortcuts-heading" level={2} className={styles.heading}>
             Keyboard shortcuts
