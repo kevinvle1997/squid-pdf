@@ -1,11 +1,14 @@
 import { useCallback } from "react";
 import type { Sentences } from "../../api/types";
+import type { FeedbackOffer } from "../../feedback/feedback";
+import { FeedbackButton } from "../../feedback/view/Feedback";
 import { AfterDelay } from "../../ui/AfterDelay";
 import { Button } from "../../ui/Button";
 import { ThemeToggle } from "../../ui/ThemeToggle";
 import { Shortcut } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
 import { Wordmark } from "../../ui/Wordmark";
+import { BELOW_BAR_PX } from "../constants";
 import { atRestSentence, changedCount, changedWordsCount, changesShown, runLongSentence, warnedCount } from "../editor";
 import { exportAhead, exportIntended, exportNow, exportUnintended } from "../export";
 import { openFind } from "../find";
@@ -19,7 +22,7 @@ import { COMMAND } from "./keys";
 import { MismatchCount } from "./Mismatches";
 import { Shortcuts } from "./Shortcuts";
 
-export function Bar() {
+export function Bar({ feedback }: { feedback: FeedbackOffer | null }) {
   const editor = useEditor();
   const changed = useEditorState(changedCount);
   // A page's delete changes no words, so the whole document's forecast stays until a word changes.
@@ -58,6 +61,7 @@ export function Bar() {
           <FindButton />
           <Fonts />
           <Shortcuts />
+          {feedback !== null && <FeedbackButton offer={feedback} offset={BELOW_BAR_PX} />}
           <ThemeToggle />
           <Button
             variant="primary"

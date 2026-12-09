@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { PersistedWork } from "../../documents/localPersistence";
 import type { Opened } from "../../documents/open";
+import type { FeedbackOffer } from "../../feedback/feedback";
 import { Notice } from "../../ui/Notice";
 import { SkipLink } from "../../ui/SkipLink";
 import { Status } from "../../ui/Status";
@@ -34,9 +35,10 @@ interface Props {
   onOpen: (file: File) => void;
   persisted?: PersistedWork<unknown> | undefined;
   askedAhead?: AskedAhead | undefined;
+  feedback?: FeedbackOffer | null;
 }
 
-export function EditorShell({ opened, onOpen, persisted, askedAhead }: Props) {
+export function EditorShell({ opened, onOpen, persisted, askedAhead, feedback = null }: Props) {
   const [editor] = useState(() => {
     const made = createEditor(opened.file, opened.doc, SCREEN_SCALE);
     if (askedAhead !== undefined) takeAskedAhead(made, askedAhead);
@@ -102,7 +104,7 @@ export function EditorShell({ opened, onOpen, persisted, askedAhead }: Props) {
       <SkipLink to="pages">Skip to the document</SkipLink>
       <Title />
       <div className={styles.top}>
-        <Bar />
+        <Bar feedback={feedback} />
         <FindBar />
         <PageList />
         <div className={styles.notices}>

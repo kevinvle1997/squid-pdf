@@ -2,6 +2,9 @@ import type {
   AccountState,
   Document,
   Edit,
+  FeedbackBody,
+  FeedbackSent,
+  FeedbackState,
   FileNoticeInfo,
   FontList,
   LinkSent,
@@ -37,6 +40,20 @@ const UNREACHABLE: Problem = {
 };
 
 const PROBLEM_TYPES = ["application/problem+json", "application/json"];
+const REQUEST_ID = "squid-request-id";
+// Sent with feedback, so the log's lines for what went wrong can be found: the last few are enough.
+const REQUEST_IDS_KEPT = 5;
+const recentRequestIds: string[] = [];
+
+function noteRequestId(requestId: string | null): void {
+  if (requestId === null) return;
+  recentRequestIds.push(requestId);
+  if (recentRequestIds.length > REQUEST_IDS_KEPT) recentRequestIds.shift();
+}
+
+export function lastRequestIds(): string[] {
+  return [...recentRequestIds];
+}
 // Only a read asked with an ETag gets it: the browser stores no document, so it never asks one itself.
 const NOT_MODIFIED = 304;
 
@@ -56,6 +73,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ProblemError(UNREACHABLE);
   }
+  noteRequestId(response.headers.get(REQUEST_ID));
   const answered = response.ok || response.status === NOT_MODIFIED;
   if (!answered) throw new ProblemError(await problemOf(response));
   return response;
@@ -75,6 +93,7 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
     request.responseType = "json";
     request.upload.onprogress = (event) => onProgress(event.loaded, event.total);
     request.onload = () => {
+      noteRequestId(request.getResponseHeader(REQUEST_ID));
       if (request.status === 201) return resolve(request.response as Document);
       const problem = (request.response as ProblemInfo | null) ?? { ...UNREACHABLE, status: request.status };
       reject(new ProblemError(problem));
@@ -127,6 +146,14 @@ export async function fontList(build: string): Promise<FontList> {
 
 export async function terms(): Promise<Terms | null> {
   return jsonFrom("/api/terms");
+}
+
+export async function feedbackState(): Promise<FeedbackState> {
+  return jsonFrom("/api/feedback");
+}
+
+export async function sendFeedback(feedback: FeedbackBody): Promise<FeedbackSent> {
+  return jsonFrom("/api/feedback", json(feedback));
 }
 
 export async function account(): Promise<AccountState> {

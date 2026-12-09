@@ -39,3 +39,6 @@ export type DocumentsLeft = Schemas["DocumentsLeft"];
 export type AccountState = Schemas["AccountState"];
 export type PaymentPage = Schemas["PaymentPage"];
 export type LinkSent = Schemas["LinkSent"];
+export type FeedbackState = Schemas["FeedbackState"];
+export type FeedbackBody = Schemas["FeedbackBody"];
+export type FeedbackSent = Schemas["FeedbackSent"];
