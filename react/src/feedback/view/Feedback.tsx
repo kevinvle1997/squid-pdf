@@ -11,6 +11,7 @@ import {
   TextField,
 } from "react-aria-components";
 import { Button } from "../../ui/Button";
+import { GUTTER_PX } from "../../ui/gutter";
 import { Icon } from "../../ui/Icon";
 import { NameTip } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
@@ -63,7 +64,7 @@ export function Feedback({ offer, screen, placement, offset, children }: Props) 
   return (
     <DialogTrigger>
       {children}
-      <Popover placement={placement} offset={offset} className={styles.popover}>
+      <Popover placement={placement} offset={offset} containerPadding={GUTTER_PX} className={styles.popover}>
         <Dialog aria-labelledby={headingId} className={styles.dialog}>
           <Heading id={headingId} level={2} className={styles.heading}>
             Feedback
