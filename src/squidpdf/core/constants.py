@@ -59,7 +59,7 @@ PNG_COLOR_LEVEL = 6  # the usual level, MuPDF's own: lower made some photos larg
 JPEG_QUALITY = 75
 
 # Bump it when what's drawn or judged changes, so nothing older is reused.
-LIBRARY_VERSION = "11"
+LIBRARY_VERSION = "12"
 
 # Part of `build`: a new pin judges every document again.
 GOOGLE_FONTS_COMMIT = "23e54b51ddffbc7713c583748e3bd86f62b1fa4a"

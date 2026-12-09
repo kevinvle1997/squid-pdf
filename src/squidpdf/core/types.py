@@ -87,6 +87,11 @@ class TextPiece:
     box: Rect
     origin: tuple[float, float]
     direction: tuple[float, float] = _LEVEL
+    horizontal_scale: float = 1.0
+
+    @property
+    def size_along(self) -> float:
+        return self.size * self.horizontal_scale
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +174,13 @@ class Span:
     origin: tuple[float, float]
     fragments: tuple[Fragment, ...]
     direction: tuple[float, float] = _LEVEL
+    # PDF's Tz, as a share: at 0.5 each letter is set half as wide as `size` draws it.
+    horizontal_scale: float = 1.0
+
+    @property
+    def size_along(self) -> float:
+        """Its em along the line, what its letters' widths are measured in."""
+        return self.size * self.horizontal_scale
 
     @property
     def merged(self) -> bool:

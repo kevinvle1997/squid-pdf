@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import shared from "../../../tests/editing/fit_cases.json";
 import type { Strategy } from "../api/types";
 import { aFont, aSpan, halfWideGlyphs, RULES, SENTENCES as sentences } from "../fixtures";
-import { fitOf, missingIn, optionsFor, runsLaidOut, settingOf, troublesOf, wayDrawn } from "./fit";
+import { fitOf, lineWidthPt, missingIn, optionsFor, runsLaidOut, settingOf, troublesOf, wayDrawn } from "./fit";
 import { rulesFor } from "./lines";
 import { fill } from "./words";
 
@@ -55,6 +55,13 @@ describe("a line is too long only past its room, as the server says", () => {
     const expected = too_long_percent === null ? [] : [fill(sentences.too_long, { percent: String(too_long_percent) })];
     expect(troublesOf(fit, { ...TROUBLE_WORDING, rules: shared.rules })).toEqual(expected);
     expect(optionsFor(delta_pt, { originalPt: original_pt, roomPt: room_pt, rules: shared.rules })).toEqual(options);
+  });
+});
+
+describe("a line is as wide as the server sets it, on its own cases", () => {
+  test.each(shared.widths)("$what", ({ text, glyphs, size, letter_spacing_em, horizontal_scale, width_pt }) => {
+    const span = { size, letter_spacing_em, horizontal_scale };
+    expect(lineWidthPt(span, text, glyphs)).toBeCloseTo(width_pt, 4);
   });
 });
 

@@ -21,6 +21,11 @@ def lacks_space(font: FontProgram) -> bool:
     return not font.maps(" ")
 
 
+def spaced_width(text: str, *, letters_pt: float, letter_spacing: float) -> float:
+    """As a PDF sets letters, before its horizontal scaling: the spacing after every one."""
+    return letters_pt + letter_spacing * len(text)
+
+
 def _gaps_in(text: str, *, width: float, font: FontProgram, size: float) -> list[float]:
     """Kerning goes in too, so a redraw without it ends where the piece did."""
     spaces = text.count(" ")
@@ -34,7 +39,9 @@ def span_gaps(span: Span, font: FontProgram) -> list[float]:
     return [
         gap
         for fragment in span.fragments
-        for gap in _gaps_in(fragment.text, width=fragment.bbox.width, font=font, size=span.size)
+        for gap in _gaps_in(
+            fragment.text, width=fragment.bbox.width, font=font, size=span.size_along
+        )
     ]
 
 
@@ -42,7 +49,7 @@ def usual_gap(pieces: Iterable[TextPiece], *, font: FontProgram) -> float:
     gaps = [
         gap
         for piece in pieces
-        for gap in _gaps_in(piece.text, width=piece.box.width, font=font, size=piece.size)
+        for gap in _gaps_in(piece.text, width=piece.box.width, font=font, size=piece.size_along)
     ]
     return statistics.median(gaps) if gaps else font.advance(" ")
 

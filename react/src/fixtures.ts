@@ -191,6 +191,7 @@ export function aSpan(fields: Partial<SpanInfo> & Pick<SpanInfo, "id">): SpanInf
     font: "Times-Roman",
     font_object: null,
     size: 10,
+    horizontal_scale: 1,
     color: [0, 0, 0],
     bbox: { x0: 72, y0: 100, x1: 200, y1: 112 },
     origin: [72, 110],

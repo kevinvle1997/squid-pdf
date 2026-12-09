@@ -203,6 +203,7 @@ def test_every_field_of_a_kept_span_page_and_room_comes_back_as_it_was(kept_inde
         origin=(10.0, 30.0),
         fragments=(first_fragment, second_fragment),
         direction=(0.0, -1.0),
+        horizontal_scale=0.5,
     )
     blank_span = new_text(0, origin=(0.0, 0.0), text="", size=1.0, font="")
     assert_every_field_filled(span, blank_span, "the span kept")

@@ -1070,6 +1070,8 @@ export interface components {
             font_object: number | null;
             /** Size */
             size: number;
+            /** Horizontal Scale */
+            horizontal_scale: number;
             /** Color */
             color: number[];
             bbox: components["schemas"]["Box"];

@@ -39,8 +39,11 @@ export function widthPt(text: string, glyphs: Record<string, number>, size: numb
 
 type SpacedBy = Pick<SpanInfo, "size" | "letter_spacing_em">;
 
-export function lineWidthPt(span: SpacedBy, text: string, glyphs: Record<string, number>): number {
-  return widthPt(text, glyphs, span.size) + letterSpacingPt(span, text);
+export type SetBy = SpacedBy & Pick<SpanInfo, "horizontal_scale">;
+
+/** As the page sets it: its horizontal scaling narrows the letters and their spacing alike. */
+export function lineWidthPt(span: SetBy, text: string, glyphs: Record<string, number>): number {
+  return (widthPt(text, glyphs, span.size) + letterSpacingPt(span, text)) * span.horizontal_scale;
 }
 
 export function letterSpacingPt(span: SpacedBy, text: string): number {

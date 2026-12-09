@@ -15,6 +15,7 @@ from squidpdf.core import (
     reason_of,
     words,
 )
+from squidpdf.core.text.spacing import spaced_width
 from squidpdf.documents.replies import document_json
 from squidpdf.documents.types import AnalysisFacts, KeptAnalysis
 from squidpdf.editing import (
@@ -107,6 +108,19 @@ def test_a_line_edited_as_one_is_fitted_by_the_runs_it_changes_as_the_browser_sa
     assert_equal([option.name for option in report.options], case["options"], "the ways out")
     for start, expected in zip(laid_out.starts, case["starts"], strict=True):
         assert_close(start, expected, 0.0001, "where a run starts")
+
+
+@pytest.mark.parametrize("case", _SHARED["widths"], ids=lambda case: case["what"])
+def test_a_lines_width_is_the_one_the_browser_works_out(case):
+    size = case["size"]
+    letters_pt = sum(case["glyphs"][letter] for letter in case["text"]) * size / 1000
+
+    spaced = spaced_width(
+        case["text"], letters_pt=letters_pt, letter_spacing=case["letter_spacing_em"] * size
+    )
+
+    drawn_pt = spaced * case["horizontal_scale"]
+    assert_close(drawn_pt, case["width_pt"], 0.0001, "the line's width on the page")
 
 
 _TURNED: QuarterTurn = 90

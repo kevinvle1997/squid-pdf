@@ -372,6 +372,8 @@ def test_every_way_a_span_can_be_approximate_has_its_sentence():
 
 # 1250 in Arabic digits: numbers, yet they read back reversed.
 _ARABIC_DIGITS = {"text": "١٢٥٠", "face": "FreeSerif Regular"}
+# Under the least letter spacing a redraw copies, yet closed up it ends a few points short.
+_FAINTLY_SPACED = {"setting": "0.15 Tc", "text": "Terms of payment are thirty days net"}
 
 
 def test_letter_spaced_text_is_exact_and_a_redraw_sets_its_letters_as_far_apart(tmp_path):
@@ -397,11 +399,18 @@ def test_letter_spaced_text_is_exact_and_a_redraw_sets_its_letters_as_far_apart(
     ("line", "state", "why"),
     [
         ({}, "exact", None),
-        ({"setting": "80 Tz"}, "approximate", "spaced_text"),
+        ({"setting": "80 Tz"}, "exact", None),
+        (_FAINTLY_SPACED, "approximate", "spaced_text"),
         ({"rotate": 90}, "approximate", "turned_text"),
         (_ARABIC_DIGITS, "approximate", "right_to_left_text"),
     ],
-    ids=["as its font sets it", "narrowed", "turned to read upward", "in Arabic digits"],
+    ids=[
+        "as its font sets it",
+        "narrowed, as a redraw narrows it again",
+        "spaced too little to copy, over a long line",
+        "turned to read upward",
+        "in Arabic digits",
+    ],
 )
 def test_text_a_redraw_wouldnt_match_is_approximate_not_exact(tmp_path, line, state, why):
     path = drawn_with(str(tmp_path / "line.pdf"), **line)

@@ -262,11 +262,15 @@ class Engine:
         scale_x: float = 1.0,
         turn_ccw: QuarterTurn = 0,
     ) -> DrawReport:
+        """`scale_x` narrows it past the horizontal scaling the page set it at."""
         planned = self.plans.plan_for(span, text) if plan is None else plan
         drawn_size = span.size if size is None else size
         spacing = planned.letter_spacing_at(drawn_size)
         setting = Setting(
-            drawn_size, scale_x=scale_x, turn_ccw=turn_ccw, letter_spacing=spacing
+            drawn_size,
+            scale_x=scale_x * span.horizontal_scale,
+            turn_ccw=turn_ccw,
+            letter_spacing=spacing,
         )
         return self.writer.draw(span, text, plan=planned, setting=setting)
 

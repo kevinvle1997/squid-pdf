@@ -3,7 +3,7 @@ import { halfWideGlyphs } from "../fixtures";
 import { letterAt, selectionAcross, selectionAt } from "./caret";
 
 const glyphs = halfWideGlyphs("abcdefghijklmnopqrstuvwxyz ");
-const TEN_PT = { size: 10, letter_spacing_em: 0 };
+const TEN_PT = { size: 10, horizontal_scale: 1, letter_spacing_em: 0 };
 
 test("a click's caret goes in the gap nearest it, a double tap selects the word, and a letter outside the basic plane counts two units", () => {
   const caretAt = (atPt: number) => selectionAt("was here", { atPt, selects: "caret" }, { glyphs, span: TEN_PT });

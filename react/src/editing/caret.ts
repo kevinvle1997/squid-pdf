@@ -1,12 +1,12 @@
 import type { SpanInfo } from "../api/types";
-import { lineWidthPt } from "./fit";
+import { lineWidthPt, type SetBy } from "./fit";
 
 export interface Press {
   readonly atPt: number;
   readonly selects: "caret" | "word";
 }
 
-type Measure = { glyphs: Record<string, number>; span: Pick<SpanInfo, "size" | "letter_spacing_em"> };
+type Measure = { glyphs: Record<string, number>; span: SetBy };
 
 export function pressOf(
   span: Pick<SpanInfo, "bbox">,

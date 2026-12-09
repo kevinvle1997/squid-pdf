@@ -17,6 +17,19 @@ class PageGlyphs:
     doc: pymupdf.Document
 
     def drawn(self, page: int) -> list[DrawnGlyph]:
+        return list(_each_traced_glyph(self._traced(page)))
+
+    def sizes_along(self, page: int) -> dict[tuple[float, float], float]:
+        """By where each letter starts, how long its em is along its line: Tz shortens it."""
+        sizes: dict[tuple[float, float], float] = {}
+        for run in self._traced(page):
+            for _letter, _glyph, origin, _box in run["chars"]:
+                # The first drawn there wins: a letter drawn twice over is the same size.
+                sizes.setdefault((origin[0], origin[1]), run["size"])
+        return sizes
+
+    def _traced(self, page: int) -> list[dict[str, Any]]:
+        """PyMuPDF's text trace: a run's `size` is how long its em is along the line."""
         mu = pymupdf.mupdf
         runs: list[dict[str, Any]] = []
         with unturned(self.doc, page):
@@ -25,7 +38,7 @@ class PageGlyphs:
             device.ptm = mu.FzMatrix(1, 0, 0, -1, 0, mu.fz_bound_page(drawn).y1)
             mu.fz_run_page_contents(drawn, device, mu.FzMatrix(), mu.FzCookie())
             mu.fz_close_device(device)
-        return list(_each_traced_glyph(runs))
+        return runs
 
     def boxes(self, page: int) -> list[_GlyphBox]:
         """The text trace sizes a letter by its width alone, every letter of a font alike."""

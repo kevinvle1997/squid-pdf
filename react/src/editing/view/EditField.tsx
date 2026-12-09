@@ -20,7 +20,7 @@ import { useFaceOnPage } from "./faceOnPage";
 import { fieldKeyDown } from "./fieldKeys";
 import { useFieldScale } from "./fieldScale";
 import { useFontDrop } from "./fontDrop";
-import { boxOf, fieldPartOf, fieldWidthPt, points, spanTextStyle } from "./geometry";
+import { boxOf, fieldPartOf, fieldWidthPt, points, scaleXOf, spanTextStyle } from "./geometry";
 import { useLeaveTyping } from "./leaveTyping";
 
 export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
@@ -113,7 +113,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
             "--field-height": height,
             "--field-scale": scale,
             "--field-shrink": setting.size,
-            "--field-narrow": setting.scaleX,
+            "--field-narrow": scaleXOf(span, setting),
           }}
         />
         {ranges.length > 0 && (

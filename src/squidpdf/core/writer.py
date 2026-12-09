@@ -17,7 +17,7 @@ from squidpdf.core.fonts.embedded import FontUnusable, made_once, recalled
 from squidpdf.core.fonts.pool import CodedRun, FontCopy, PooledFont, copy_source
 from squidpdf.core.pdf.driver import DriverError, FontProgram, PdfDriver
 from squidpdf.core.plan import DrawPlan, DrawPlanner, coded_in
-from squidpdf.core.text.spacing import Word
+from squidpdf.core.text.spacing import Word, spaced_width
 from squidpdf.core.types import (
     QUARTER_TURNS,
     CodedFont,
@@ -261,7 +261,10 @@ def _word_runs(
     for resource, letters in groupby(word.text, key=lambda ch: resources[ch]):
         text = "".join(letters)
         runs.append(_OffsetRun(text, start, resource))
-        start += font.width(text, setting.size) + setting.letter_spacing * len(text)
+        letters_pt = font.width(text, setting.size)
+        start += spaced_width(
+            text, letters_pt=letters_pt, letter_spacing=setting.letter_spacing
+        )
     return runs
 
 

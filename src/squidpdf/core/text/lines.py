@@ -65,7 +65,7 @@ def _chains(baseline: list[Span]) -> Iterator[list[Span]]:
 
 def _reads_on(previous: Span, span: Span) -> bool:
     gap = span.bbox.x0 - previous.bbox.x1
-    word_space = max(previous.size, span.size) * constants.GAP_RATIO
+    word_space = max(previous.size_along, span.size_along) * constants.GAP_RATIO
     return constants.KERNING_PT <= gap <= word_space
 
 
