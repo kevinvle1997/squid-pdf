@@ -96,18 +96,18 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
   const notes = keepMarks ? changes : NO_CHANGES;
   const newTextNotes = keepMarks ? newTexts : NO_NEW_TEXTS;
   const paper = useBarePaper(index, info);
-  const [landedSrc, setLandedSrc] = useState<string | null>(null);
-  const quickSrc = quickSrcShown(page, landedSrc);
+  // Set once: a zoom's sharper image then loads over the exact one already shown, never a quick one.
+  const [landed, setLanded] = useState(false);
+  const quickSrc = quickSrcShown(page, landed);
   const exactLanded = (image: HTMLImageElement) => {
     imageLoaded(editor, index);
     if (page.quickSrc === null) return;
-    const src = page.src ?? null;
     // Once decoded: the quick image goes only when this one can cover it, so the page never blinks.
-    const landed = () => {
-      setLandedSrc(src);
+    const covers = () => {
+      setLanded(true);
       quickImageCovered(editor, index);
     };
-    image.decode().then(landed, landed);
+    image.decode().then(covers, covers);
   };
 
   return (

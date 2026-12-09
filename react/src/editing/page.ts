@@ -101,8 +101,8 @@ function focusNewTextOn(state: EditorState, index: number): FocusNewText | null 
 }
 
 /** Never under an edit: strips, previews and the page's own pixels beside them are the exact image's. */
-export function quickSrcShown(page: PageState, landedSrc: string | null): string | null {
-  const waiting = landedSrc !== page.src && page.image?.failed == null;
+export function quickSrcShown(page: PageState, landed: boolean): string | null {
+  const waiting = !landed && page.image?.failed == null;
   const bare = page.edits === undefined;
   return waiting && bare ? page.quickSrc : null;
 }

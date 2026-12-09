@@ -22,10 +22,10 @@ test("a page of pictures shows its quick image until its exact one lands or fail
   const held = (src: string) => new Map([[0, { address: src, src }]]);
   editor.store.set({ quickImages: held("blob:quick"), heldImages: held("blob:exact") });
 
-  expect(quickSrcShown(pageOf(0), null)).toBe("blob:quick");
-  expect(quickSrcShown(pageOf(0), pageOf(0).src ?? null)).toBeNull();
-  expect(quickSrcShown(pageOf(1), null)).toBeNull();
+  expect(quickSrcShown(pageOf(0), false)).toBe("blob:quick");
+  expect(quickSrcShown(pageOf(0), true)).toBeNull();
+  expect(quickSrcShown(pageOf(1), false)).toBeNull();
 
   editor.store.set({ failedImages: new Map([[0, { tries: 1, failed: "The server is busy." }]]) });
-  expect(quickSrcShown(pageOf(0), null)).toBeNull();
+  expect(quickSrcShown(pageOf(0), false)).toBeNull();
 });
