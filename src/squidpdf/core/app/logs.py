@@ -79,6 +79,7 @@ class LogEvent(Enum):
     POOL_NEVER_ANSWERED = _EventFacts("pool_never_answered", _SKIPPED, WARN)
     POOL_BROKE = _EventFacts("pool_broke", _FAILED, WARN)
     SWEEP_FAILED = _EventFacts("sweep_failed", _FAILED, ERROR)
+    DOCUMENT_ENDED = _EventFacts("document_ended", _NOTED, INFO)
     FONT_LIST_FAILED = _EventFacts("font_list_failed", _FAILED, ERROR)
     GOOGLE_CACHE_MISSED = _EventFacts("google_cache_missed", _SKIPPED, INFO)
     GOOGLE_FETCH_LATE = _EventFacts("google_fetch_late", _SKIPPED, WARN)

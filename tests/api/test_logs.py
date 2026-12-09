@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import time
 from pathlib import Path
 from typing import get_args
 
 import pymupdf
 
 from squidpdf.core import Fidelity
+from squidpdf.documents.constants import IDLE_S
 from squidpdf.editing.export import _TALLY_OF  # noqa: PLC2701 (every fidelity has a tally)
 from tests.api.conftest import (
+    NOT_A_PDF,
     InProcess,
     edit_counts,
     export_lines,
@@ -111,6 +115,49 @@ def test_every_fidelity_has_a_tally_on_the_exports_line():
     assert_equal(sorted(_TALLY_OF), sorted(get_args(Fidelity)), "the fidelities export counts")
 
 
+def test_a_document_says_once_as_its_work_ends_how_many_edits_it_had_and_if_it_was_exported(
+    app, browser, pdf_bytes, capsys, monkeypatch
+):
+    monkeypatch.setattr(app.state, "pool", InProcess())
+    mine = browser()
+    exported, edited, opened = (upload(mine, pdf_bytes).json() for _ in range(3))
+    delivery, made = span_starting(exported, 1, "Delivery"), span_starting(exported, 0, "Made")
+    edits = [_replaced(span, span["text"].replace("14", "2")) for span in (delivery, made)]
+    # Two edits, one undone, then the export: an undo takes no edit back from the count.
+    for sent in (edits[:1], edits, edits[:1]):
+        _render(mine, exported, sent)
+    exported_file = mine.post(f"/api/documents/{exported['id']}/export", json={"edits": edits})
+    _render(mine, edited, edits[:1])
+    unedited_file = mine.post(f"/api/documents/{opened['id']}/export", json={"edits": []})
+    downloads = (exported_file.status_code, unedited_file.status_code)
+    assert_equal(downloads, (200, 200), "the downloads")
+    assert_problem(upload(mine, NOT_A_PDF), "not_a_pdf", 415)
+    capsys.readouterr()
+
+    mine.delete(f"/api/documents/{exported['id']}")
+    for doc in (edited, opened):
+        _idle(app, doc)
+    app.state.documents.sweep()
+
+    lines = [line for line in log_lines(capsys.readouterr().out) if " document_ended " in line]
+    assert_all(lines, lambda line: LOG_LINE.fullmatch(line) is not None, repr)
+    ended = sorted((log_fields(line)["edits"], log_fields(line)["exported"]) for line in lines)
+    expected = [("0", "false"), ("1", "false"), ("2", "true")]
+    assert_equal(ended, expected, "each opened document's edits and download, once")
+
+
+def _render(mine, doc: dict, edits: list[dict]) -> None:
+    body = {"edits": edits, "scale": 2, "regions": []}
+    rendered = mine.post(f"/api/documents/{doc['id']}/render", json=body)
+    assert_equal(rendered.status_code, 200, "rendered")
+
+
+def _idle(app, doc: dict) -> None:
+    folder, _owner = app.state.documents.find(doc["id"])
+    past = time.time() - IDLE_S - 1
+    os.utime(folder, (past, past))
+
+
 def test_a_bug_logs_its_traceback_once_as_an_error_with_the_id_its_reply_carries(
     browser, capsys
 ):
@@ -155,6 +202,8 @@ def test_nothing_logged_carries_a_document_its_words_its_fonts_or_its_owner(
         f"/api/documents/{named['id']}/export", json={"edits": [unlisted_edit]}
     )
     assert_equal(exported.status_code, 200, "the unlisted font's document, exported")
+    for each in (doc, named):
+        mine.delete(f"/api/documents/{each['id']}")
 
     output = capsys.readouterr().out
     owner = mine.cookies["__Host-owner"]
@@ -172,7 +221,9 @@ def test_nothing_logged_carries_a_document_its_words_its_fonts_or_its_owner(
     }
     lines = log_lines(output)
     accessed = [line for line in lines if " request_done " in line]
-    assert_equal(len(accessed), 5, "an access line per request")
+    assert_equal(len(accessed), 7, "an access line per request")
+    ended = [line for line in lines if " document_ended " in line]
+    assert_equal(len(ended), 2, "a line as each document's work ends")
     [substitute, unlisted] = _substitute_lines(lines)
     assert_equal(substitute["font"], "times", "a font one of our lists names")
     named_fields = (unlisted["font"], unlisted["face"], unlisted["same_widths"])

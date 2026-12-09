@@ -62,6 +62,7 @@ class UploadController:
         )
         # Counted only once it opens, so a damaged file costs none; a refusal here deletes it.
         counted = await asyncio.to_thread(meter.count, digest)
+        await asyncio.to_thread(store.note_opened, folder)
         return Reply(body, words.language_headers(language) | counted, HTTPStatus.CREATED)
 
     async def _deleted_if_it_fails[T](self, folder: Path, step: Awaitable[T]) -> T:
