@@ -73,7 +73,8 @@ def test_an_export_with_a_redaction_gives_mupdf_nothing_to_say(
     mine = browser()
     doc = upload(mine, pdf_bytes).json()
     made = span_starting(doc, 0, "Made")
-    pymupdf.TOOLS.reset_mupdf_warnings()
+    # Reading flushes first: earlier work's "... repeated N times..." would land in this export.
+    pymupdf.TOOLS.mupdf_warnings()
 
     body = {"edits": [{"kind": "redact", "span_id": made["id"]}]}
     response = mine.post(f"/api/documents/{doc['id']}/export", json=body)
