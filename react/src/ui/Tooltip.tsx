@@ -5,6 +5,7 @@ import {
   type TooltipTriggerState,
   TooltipTriggerStateContext,
 } from "react-aria-components";
+import { GUTTER_PX } from "./gutter";
 import { Icon } from "./Icon";
 import styles from "./Tooltip.module.css";
 import { Warn } from "./Warn";
@@ -148,9 +149,6 @@ const RING_OFFSET_PX = 1;
 
 // Just clear of that ring, which it would cover (WCAG 1.4.13, Hoverable).
 const NOTE_OFFSET_PX = RING_WIDTH_PX + RING_OFFSET_PX;
-
-// --s4, the gutter text keeps from the window's edge.
-const GUTTER_PX = 16;
 
 // Long enough that passing over the bar shows nothing; short enough that a pause on a button does.
 const SHORTCUT_DELAY_MS = 600;

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { Dialog, DialogTrigger, FileTrigger, Popover } from "react-aria-components";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
+import { GUTTER_PX } from "../../ui/gutter";
 import { Warn } from "../../ui/Warn";
 import { BELOW_BAR_PX } from "../constants";
 import {
@@ -24,7 +25,7 @@ export function Fonts() {
   return (
     <DialogTrigger>
       <Button variant="quiet">Fonts</Button>
-      <Popover placement="bottom end" offset={BELOW_BAR_PX} className={styles.popover}>
+      <Popover placement="bottom end" offset={BELOW_BAR_PX} containerPadding={GUTTER_PX} className={styles.popover}>
         <Dialog aria-label="The document's fonts" className={styles.dialog}>
           <ul className={styles.list}>
             {rows.map((copies) => (
