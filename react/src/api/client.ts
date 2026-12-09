@@ -40,7 +40,7 @@ const UNREACHABLE: Problem = {
 };
 
 const PROBLEM_TYPES = ["application/problem+json", "application/json"];
-const REQUEST_ID = "squid-request-id";
+const REQUEST_ID_HEADER = "squid-request-id";
 // Sent with feedback, so the log's lines for what went wrong can be found: the last few are enough.
 const REQUEST_IDS_KEPT = 5;
 const recentRequestIds: string[] = [];
@@ -73,7 +73,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ProblemError(UNREACHABLE);
   }
-  noteRequestId(response.headers.get(REQUEST_ID));
+  noteRequestId(response.headers.get(REQUEST_ID_HEADER));
   const answered = response.ok || response.status === NOT_MODIFIED;
   if (!answered) throw new ProblemError(await problemOf(response));
   return response;
@@ -93,7 +93,7 @@ export function upload(file: Blob, onProgress: (sent: number, total: number) => 
     request.responseType = "json";
     request.upload.onprogress = (event) => onProgress(event.loaded, event.total);
     request.onload = () => {
-      noteRequestId(request.getResponseHeader(REQUEST_ID));
+      noteRequestId(request.getResponseHeader(REQUEST_ID_HEADER));
       if (request.status === 201) return resolve(request.response as Document);
       const problem = (request.response as ProblemInfo | null) ?? { ...UNREACHABLE, status: request.status };
       reject(new ProblemError(problem));
