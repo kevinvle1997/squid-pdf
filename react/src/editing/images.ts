@@ -1,4 +1,4 @@
-import { isGone, pageImage, pageUrl } from "../api/client";
+import { isGone, pageImage, pageUrl, quickPageUrl } from "../api/client";
 import { sentenceOf } from "../bugs";
 import { HELD_IMAGES_MOST, IMAGE_RETRY_FIRST_MS, IMAGE_RETRY_MOST_MS } from "./constants";
 import { announcing, type Editor, type EditorState } from "./editor";
@@ -27,6 +27,8 @@ export async function askForImage(editor: Editor, page: number): Promise<void> {
   const address = pageUrl(doc, page, scale);
   const heldOrOnItsWay = heldImages.get(page)?.address === address || editor.imagesOnTheirWay.has(address);
   if (heldOrOnItsWay) return;
+  // First, so the server starts on it first; once a page has shown an exact image, never again.
+  if (doc.pages[page]?.quick_image && !heldImages.has(page)) void askForQuickImage(editor, page);
   editor.imagesOnTheirWay.add(address);
   try {
     const image = await (editor.askedAhead.get(address) ?? pageImage(address));
@@ -39,15 +41,32 @@ export async function askForImage(editor: Editor, page: number): Promise<void> {
   }
 }
 
+async function askForQuickImage(editor: Editor, page: number): Promise<void> {
+  const { doc, scale } = editor.store.get();
+  const address = quickPageUrl(doc, page, scale);
+  if (editor.imagesOnTheirWay.has(address)) return;
+  editor.imagesOnTheirWay.add(address);
+  try {
+    const image = await (editor.askedAhead.get(address) ?? pageImage(address));
+    holdQuick(editor, page, { address, image });
+  } catch {
+    // Nothing to say: the exact image is on its way, and says why if it fails too.
+  } finally {
+    editor.imagesOnTheirWay.delete(address);
+    editor.askedAhead.delete(address);
+  }
+}
+
 export function askForNearImages(editor: Editor): void {
   for (const page of editor.near) void askForImage(editor, page);
 }
 
 export function letGoOfImages(editor: Editor): void {
-  for (const { src } of editor.store.get().heldImages.values()) URL.revokeObjectURL(src);
+  const { heldImages, quickImages } = editor.store.get();
+  for (const { src } of [...heldImages.values(), ...quickImages.values()]) URL.revokeObjectURL(src);
   editor.imagesOnTheirWay.clear();
   // Kept: in development StrictMode closes the editor once before it's seen, and its pages still take them.
-  editor.store.set({ heldImages: new Map() });
+  editor.store.set({ heldImages: new Map(), quickImages: new Map() });
 }
 
 function hold(editor: Editor, page: number, { address, image }: { address: string; image: Blob }): void {
@@ -60,6 +79,27 @@ function hold(editor: Editor, page: number, { address, image }: { address: strin
   letGo(held, page);
   held.set(page, { address, src: URL.createObjectURL(image) });
   editor.store.set({ heldImages: withinBound(held, editor.near) });
+}
+
+function holdQuick(editor: Editor, page: number, { address, image }: { address: string; image: Blob }): void {
+  const { doc, scale, heldImages, quickImages } = editor.store.get();
+  // Not if its exact one came first, or the editor closed since, zoomed, or read or opened its document again.
+  const stillWanted =
+    editor.imagesOnTheirWay.has(address) && address === quickPageUrl(doc, page, scale) && !heldImages.has(page);
+  if (!stillWanted) return;
+  const quick = new Map(quickImages);
+  letGo(quick, page);
+  quick.set(page, { address, src: URL.createObjectURL(image) });
+  editor.store.set({ quickImages: quick });
+}
+
+/** The page's exact image is drawn over it: the quick one is let go. */
+export function quickImageCovered(editor: Editor, page: number): void {
+  const { quickImages } = editor.store.get();
+  if (!quickImages.has(page)) return;
+  const rest = new Map(quickImages);
+  letGo(rest, page);
+  editor.store.set({ quickImages: rest });
 }
 
 /** The longest held goes first, never one near the screen. */

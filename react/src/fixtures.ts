@@ -25,7 +25,7 @@ import type {
   Terms,
 } from "./api/types";
 
-export const A4: PageInfo = { width: 595, height: 842, turn_cw: 0 };
+export const A4: PageInfo = { width: 595, height: 842, turn_cw: 0, quick_image: false };
 
 export const RULES: FitRules = { tolerance_pt: 4, room_slack_pt: 0.1, condense_limit: 0.05, shrink_floor: 0.9 };
 

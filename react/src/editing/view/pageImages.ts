@@ -1,4 +1,4 @@
-import { pageImage, pageUrl } from "../../api/client";
+import { pageImage, pageUrl, quickPageUrl } from "../../api/client";
 import type { Document } from "../../api/types";
 import { MAX_SCALE, MIN_SCALE, PX_PER_PT } from "../constants";
 import type { AskedAhead } from "../images";
@@ -11,7 +11,11 @@ const PAGES_AHEAD = 2;
 
 /** On their way before the editor is drawn, at the address its pages then ask, which take them. */
 export function askForFirstPages(doc: Document): AskedAhead {
-  const addresses = doc.pages.slice(0, PAGES_AHEAD).map((_, page) => pageUrl(doc, page, SCREEN_SCALE));
+  const addresses = doc.pages.slice(0, PAGES_AHEAD).flatMap((info, page) => [
+    // First, so the server starts on it first.
+    ...(info.quick_image ? [quickPageUrl(doc, page, SCREEN_SCALE)] : []),
+    pageUrl(doc, page, SCREEN_SCALE),
+  ]);
   return new Map(addresses.map((address) => [address, imageAskedAhead(address)]));
 }
 

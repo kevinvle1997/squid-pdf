@@ -762,6 +762,59 @@ describe("a page", () => {
   });
 });
 
+describe("a page of pictures", () => {
+  const PHOTOS: PageInfo = { ...A4, quick_image: true };
+  const isExact = (image: HTMLImageElement) =>
+    image.src.startsWith("blob:") && image.dataset.quick === undefined && image.dataset.strip === undefined;
+
+  /** The exact image lands once decoded: held until the returned function lets it. Strips decode as ever. */
+  function holdDecoding(): () => void {
+    let decoded: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      decoded = resolve;
+    });
+    const decode = HTMLImageElement.prototype.decode;
+    const spy = vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(function (this: HTMLImageElement) {
+      return isExact(this) ? held : decode.call(this);
+    });
+    return () => {
+      decoded();
+      spy.mockRestore();
+    };
+  }
+
+  function photoPage() {
+    openDocument(aDoc({ ...DOC, pages: [PHOTOS, A4] }));
+    return draw(0, PHOTOS);
+  }
+
+  const quickImageIn = (screen: RenderResult) => screen.container.querySelector("img[data-quick]");
+
+  test("shows its quick image under the exact one until that one is decoded, then the exact one alone", async () => {
+    const decoded = holdDecoding();
+    const screen = await photoPage();
+    await imageLoadedOn(screen);
+    const [under, over] = screen.container.querySelectorAll("section img");
+    expect(under).toBe(quickImageIn(screen));
+    expect(over).not.toHaveAttribute("data-quick");
+    decoded();
+    await expect.poll(() => quickImageIn(screen)).toBeNull();
+    expect(screen.container.querySelectorAll("section img")).toHaveLength(1);
+  });
+
+  test("drops its quick image for an edit, so strips land over the exact image, never the quick one", async () => {
+    const decoded = holdDecoding();
+    vi.mocked(renderStrips).mockResolvedValue(aReply({ images: [{ page: 0, y: 98, image: "" }] }));
+    const screen = await photoPage();
+    await drawnMark(screen);
+    expect(quickImageIn(screen)).not.toBeNull();
+    typeAndKeep(editor, span.id, "is here");
+    await expect.poll(() => screen.container.querySelectorAll("img[data-strip]").length).toBe(1);
+    expect(quickImageIn(screen)).toBeNull();
+    decoded();
+  });
+});
+
 describe("a line of several runs", () => {
   const SENTENCE = "Text is grouped into spans (one style)";
 

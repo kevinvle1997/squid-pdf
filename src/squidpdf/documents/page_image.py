@@ -19,22 +19,42 @@ class PageController:
     documents: DocumentStore
 
     async def page(self, doc: Loaded, *, page: int, scale: int) -> Reply[bytes]:
-        pages = await asyncio.to_thread(store.load_pages, doc.folder)
-        if not is_page(page, len(pages)):
-            raise NoSuchPage()
-        png = await self._enqueue_draw_page(
-            doc.folder, page=page, scale=page_scale(pages[page], scale)
-        )
+        drawn_at = await _scale_asked(doc, page=page, scale=scale)
+        png = await self._enqueue_draw_page(doc.folder, page=page, scale=drawn_at)
         return Reply(png, {"Cache-Control": constants.DOCUMENT_CACHE})
+
+    async def quick_page(self, doc: Loaded, *, page: int, scale: int) -> Reply[bytes]:
+        """A JPEG, lossy, for the moment before the exact PNG lands on a page of pictures."""
+        drawn_at = await _scale_asked(doc, page=page, scale=scale)
+        jpeg = await self._enqueue_draw_quick_page(doc.folder, page=page, scale=drawn_at)
+        return Reply(jpeg, {"Cache-Control": constants.DOCUMENT_CACHE})
 
     async def _enqueue_draw_page(self, folder: Path, *, page: int, scale: float) -> bytes:
         task = partial(_draw_page, self.documents, folder, page=page, scale=scale)
         return await self.workers.run(constants.PAGE_IMAGE_TIMEOUT_S, task)
 
+    async def _enqueue_draw_quick_page(self, folder: Path, *, page: int, scale: float) -> bytes:
+        task = partial(_draw_quick_page, self.documents, folder, page=page, scale=scale)
+        return await self.workers.run(constants.PAGE_IMAGE_TIMEOUT_S, task)
+
+
+async def _scale_asked(doc: Loaded, *, page: int, scale: int) -> float:
+    pages = await asyncio.to_thread(store.load_pages, doc.folder)
+    if not is_page(page, len(pages)):
+        raise NoSuchPage()
+    return page_scale(pages[page], scale)
+
 
 def _draw_page(documents: DocumentStore, folder: Path, *, page: int, scale: float) -> bytes:
     with documents.open_original(folder) as engine:
         return engine.page_image(page, scale)
+
+
+def _draw_quick_page(
+    documents: DocumentStore, folder: Path, *, page: int, scale: float
+) -> bytes:
+    with documents.open_original(folder) as engine:
+        return engine.page_jpeg(page, scale)
 
 
 def page_scale(page: Page, scale: int) -> float:

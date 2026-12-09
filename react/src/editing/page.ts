@@ -36,6 +36,7 @@ export interface PageState {
   readonly changed: boolean;
   readonly disagreement: PreviewDisagreement | undefined;
   readonly src: string | undefined;
+  readonly quickSrc: string | null;
   readonly image: FailedImage | undefined;
   readonly typingIn: string | null;
   readonly newTextAt: PagePoint | null;
@@ -72,6 +73,7 @@ export function pageState(state: EditorState, index: number): PageState {
     changed: state.shownMismatches.size > 0 && changedWordsCount(state) > 0,
     disagreement: state.disagreements.get(index),
     src: state.heldImages.get(index)?.src,
+    quickSrc: state.quickImages.get(index)?.src ?? null,
     image: state.failedImages.get(index),
     typingIn: state.draft?.kind === "span" && state.draft.page === index ? state.draft.spanId : null,
     newTextAt: newTextDraftOn(state, index)?.origin ?? null,
@@ -96,6 +98,13 @@ function focusNewTextOn(state: EditorState, index: number): FocusNewText | null 
   const sent = state.focusTo !== null && "newTextId" in state.focusTo ? state.focusTo : null;
   if (sent === null) return null;
   return keptNewText(state.reading, sent.newTextId)?.edit.page === index ? sent : null;
+}
+
+/** Never under an edit: strips, previews and the page's own pixels beside them are the exact image's. */
+export function quickSrcShown(page: PageState, { landedSrc }: { landedSrc: string | null }): string | null {
+  const waiting = landedSrc !== page.src && page.image?.failed == null;
+  const bare = page.edits === undefined;
+  return waiting && bare ? page.quickSrc : null;
 }
 
 export function neverEdited(state: Pick<EditorState, "history">): boolean {

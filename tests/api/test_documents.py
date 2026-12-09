@@ -37,6 +37,7 @@ from tests.helpers import (
 
 _HUGE_PT = 3000  # a page side past the pixel limit at every scale above 1
 _GITHUB_S = 0.3  # about as long as a download takes, so two at once would overlap
+_PHOTO_PX = 300
 
 
 def _kept() -> int:
@@ -228,6 +229,62 @@ def test_a_page_is_a_png_no_browser_stores(mine, doc):
     params = {"scale": 2, "build": doc["build"]}
     assert_problem(
         mine.get(f"/api/documents/{doc['id']}/pages/9", params=params), "no_such_page", 422
+    )
+
+
+def _smooth_tones() -> pymupdf.Pixmap:
+    """Waves of colour, as a photo's tones shade into each other: a JPEG keeps them small."""
+    samples = b"".join(_tones_at(x, y) for y in range(_PHOTO_PX) for x in range(_PHOTO_PX))
+    return pymupdf.Pixmap(pymupdf.csRGB, _PHOTO_PX, _PHOTO_PX, samples, False)
+
+
+def _tones_at(x: int, y: int) -> bytes:
+    return bytes(
+        round(127 + 60 * math.sin(x / 17 + channel) + 60 * math.cos(y / 23 + 2 * channel))
+        for channel in range(3)
+    )
+
+
+def _photo_logo_and_text() -> bytes:
+    """A photo over most of page 1, a logo's corner of page 2, page 3 text alone."""
+    doc = pymupdf.open()
+    photo = _smooth_tones()
+    for box in (pymupdf.Rect(40, 40, 555, 700), pymupdf.Rect(40, 40, 140, 140)):
+        page = doc.new_page()
+        page.insert_image(box, pixmap=photo)
+        page.insert_text((40, 780), "A caption under it.")
+    doc.new_page().insert_text((40, 80), "A page of text alone.")
+    return doc.tobytes()
+
+
+def test_a_page_of_pictures_has_a_quick_jpeg_on_the_pngs_pixels(mine):
+    doc = upload(mine, _photo_logo_and_text()).json()
+    quick_images = [page["quick_image"] for page in doc["pages"]]
+    assert_equal(quick_images, [True, False, False], "pages with a quick image")
+
+    params = {"scale": 2, "build": doc["build"]}
+    exact = mine.get(f"/api/documents/{doc['id']}/pages/0", params=params)
+    quick = mine.get(f"/api/documents/{doc['id']}/pages/0/quick", params=params)
+    assert_equal(quick.headers["content-type"], "image/jpeg", "quick media type")
+    assert_equal(
+        quick.headers["cache-control"], exact.headers["cache-control"], "kept as the PNG is"
+    )
+    quick_pix, exact_pix = pymupdf.Pixmap(quick.content), pymupdf.Pixmap(exact.content)
+    assert_equal(
+        (quick_pix.width, quick_pix.height),
+        (exact_pix.width, exact_pix.height),
+        "pixels, the PNG's: the swap moves nothing",
+    )
+    assert_at_most(len(quick.content), len(exact.content) // 2, "bytes, against the PNG's")
+
+    old = mine.get(
+        f"/api/documents/{doc['id']}/pages/0/quick", params={"scale": 2, "build": "older"}
+    )
+    assert_equal(old.headers["cache-control"], "no-store", "caching under an old build")
+    assert_problem(
+        mine.get(f"/api/documents/{doc['id']}/pages/9/quick", params=params),
+        "no_such_page",
+        422,
     )
 
 

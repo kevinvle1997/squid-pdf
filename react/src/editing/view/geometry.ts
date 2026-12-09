@@ -303,7 +303,7 @@ export function sheetShapeOf(page: PageInfo): CSSProperties {
 
 export function uprightOf(page: PageInfo): PageInfo {
   const [wide, tall] = shownSize(page);
-  return { width: wide, height: tall, turn_cw: 0 };
+  return { ...page, width: wide, height: tall, turn_cw: 0 };
 }
 
 export function layerOf(page: PageInfo): CSSProperties {

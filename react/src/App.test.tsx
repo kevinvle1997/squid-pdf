@@ -116,18 +116,25 @@ test("a bug while opening is said, and another file can be chosen", async () => 
   await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toBeEnabled();
 });
 
-test("a document's first pages are asked for as its upload is answered, and the editor's pages take them", async () => {
+test("a document's first pages are asked for as its upload is answered, a page of pictures' quick image first, and the editor's pages take them", async () => {
   let arrive: (image: Blob) => void = () => undefined;
   const arriving = new Promise<Blob>((resolve) => (arrive = resolve));
   vi.mocked(pageImage).mockReturnValue(arriving);
-  const doc = aDoc({ id: "opened", pages: [A4, A4, A4], spans: [aSpan({ id: "a" })], fonts: [aFont("Times-Roman")] });
+  const photos = { ...A4, quick_image: true };
+  const doc = aDoc({
+    id: "opened",
+    pages: [photos, A4, A4],
+    spans: [aSpan({ id: "a" })],
+    fonts: [aFont("Times-Roman")],
+  });
   vi.mocked(upload).mockResolvedValueOnce(doc);
   const screen = await render(<App />);
   choose(screen.container, "contract.pdf");
 
-  await expect.poll(() => vi.mocked(pageImage).mock.calls.map(([address]) => address)).toHaveLength(2);
+  await expect.poll(() => vi.mocked(pageImage).mock.calls.map(([address]) => address)).toHaveLength(3);
   const asked = vi.mocked(pageImage).mock.calls.map(([address]) => address);
   expect(asked.map((address) => new URL(address, location.href).pathname)).toEqual([
+    "/api/documents/opened/pages/0/quick",
     "/api/documents/opened/pages/0",
     "/api/documents/opened/pages/1",
   ]);
@@ -137,7 +144,7 @@ test("a document's first pages are asked for as its upload is answered, and the 
   await expect
     .poll(() => ["Page 1", "Page 2"].map((name) => drawnOn(name)?.src.startsWith("blob:")))
     .toEqual([true, true]);
-  expect(pageImage).toHaveBeenCalledTimes(2);
+  expect(pageImage).toHaveBeenCalledTimes(3);
 });
 
 test("the offer to open a document again goes as the server's hour runs out, and the copy kept here with it", async () => {

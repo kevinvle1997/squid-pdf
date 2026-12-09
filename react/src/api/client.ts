@@ -163,6 +163,12 @@ export function pageUrl(doc: Document, page: number, scale: number): string {
   return `/api/documents/${doc.id}/pages/${page}?${query}`;
 }
 
+/** A lossy JPEG of a page of pictures, on `pageUrl`'s pixels, for the moment before that one lands. */
+export function quickPageUrl(doc: Document, page: number, scale: number): string {
+  const query = new URLSearchParams({ scale: String(scale), build: doc.build });
+  return `/api/documents/${doc.id}/pages/${page}/quick?${query}`;
+}
+
 export async function pageImage(address: string): Promise<Blob> {
   const response = await send(address);
   return response.blob();

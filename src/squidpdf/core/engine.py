@@ -100,6 +100,16 @@ class Engine:
     def page_image(self, page: int, scale: float) -> bytes:
         return self.driver.page_image(page, scale)
 
+    def page_jpeg(self, page: int, scale: float) -> bytes:
+        return self.driver.page_jpeg(page, scale, quality=constants.JPEG_QUALITY)
+
+    def picture_shares(self, pages: range) -> dict[int, float]:
+        """How much of each page its pictures cover, an overlap counted twice."""
+        sizes = self.driver.pages()
+        return {
+            page: _share_covered(self.driver.picture_boxes(page), sizes[page]) for page in pages
+        }
+
     def box_images(self, page: int, scale: float, boxes: list[Rect]) -> list[bytes]:
         """Each is the page image's own pixels in that box, so a strip over it shows no seam."""
         return self.driver.box_images(page, scale, boxes)
@@ -334,6 +344,17 @@ def face_widths(face: Face) -> dict[str, float]:
     """Read anew, not kept: the list reads every face, which would then stay in its worker."""
     font_file = face_bytes_anew(face)
     return letter_widths(open_face(font_file), coverage_of(font_file).previewed_letters())
+
+
+def _share_covered(boxes: list[Rect], page: Page) -> float:
+    covered = sum(_area_on(box, page) for box in boxes)
+    return covered / (page.width * page.height)
+
+
+def _area_on(box: Rect, page: Page) -> float:
+    across = min(box.x1, page.width) - max(box.x0, 0)
+    down = min(box.y1, page.height) - max(box.y0, 0)
+    return max(across, 0) * max(down, 0)
 
 
 def _field_draws(field: FormField, span: Span) -> bool:
