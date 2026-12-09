@@ -38,7 +38,14 @@ export async function animationsDone(): Promise<void> {
   await Promise.all(document.getAnimations().map((animation) => animation.finished));
 }
 
+/** React Aria's, in `useHover`: how long after a touch it takes a mouse's pointerenter for that touch's leftover. */
+const REACT_ARIA_TOUCH_MOUSE_MS = 500;
+
 export async function tapAt(at: { x: number; y: number }) {
   await cdp().send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
   await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  // Until then React Aria starts no hover anywhere on the page, so the next test's hover would do nothing.
+  // Nothing on the page shows that window closing: the test waits it out once it's done.
+  const mouseBackAt = performance.now() + REACT_ARIA_TOUCH_MOUSE_MS;
+  onTestFinished(() => new Promise((resolve) => setTimeout(resolve, mouseBackAt - performance.now())));
 }
