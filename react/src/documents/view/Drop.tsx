@@ -17,6 +17,10 @@ const DAY = new Intl.DateTimeFormat("en", { day: "numeric", month: "long" });
 const WHOLE = new Intl.NumberFormat("en");
 const PLURAL = new Intl.PluralRules("en");
 
+const ABOVE_FEEDBACK_PX = 8;
+// The quiet button's own padding, --s3, which its stylesheet sets it out by: the form opens on the facts' edge.
+const FEEDBACK_SET_OUT_PX = 12;
+
 interface Props {
   landing: Landing;
   termsHref: string | null;
@@ -169,7 +173,7 @@ function Facts({ termsHref }: { termsHref: string | null }) {
         <Fact title="Fix any word">Click it and type.</Fact>
         <Fact title="Know before you save">We'll tell you if a change won't look the same.</Fact>
       </ul>
-      <Feedback screen="landing" placement="top start">
+      <Feedback screen="landing" placement="top start" offset={ABOVE_FEEDBACK_PX} crossOffset={FEEDBACK_SET_OUT_PX}>
         <Button variant="quiet" className={styles.feedback}>
           Feedback
         </Button>

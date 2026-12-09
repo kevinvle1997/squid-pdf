@@ -22,7 +22,7 @@ beforeEach(() => {
 function offered(offer: FeedbackOffer | null = { maxChars: 20, replyTo: "reader@example.com" }) {
   return render(
     <FeedbackOfferContext value={offer}>
-      <Feedback screen="editor" placement="bottom end">
+      <Feedback screen="editor" placement="bottom end" offset={8}>
         <Button>Feedback</Button>
       </Feedback>
     </FeedbackOfferContext>,

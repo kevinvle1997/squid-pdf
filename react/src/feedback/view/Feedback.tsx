@@ -1,25 +1,26 @@
 import { type FormEvent, type ReactElement, useContext, useRef, useState } from "react";
 import { Dialog, DialogTrigger, Heading, Input, Label, Popover, TextArea, TextField } from "react-aria-components";
 import { Button } from "../../ui/Button";
+import { GUTTER_PX } from "../../ui/gutter";
 import { Warn } from "../../ui/Warn";
 import { type Draft, feedbackSent, maySend, type Screen, type Sending } from "../feedback";
 import styles from "./Feedback.module.css";
 import { FeedbackOfferContext } from "./offer";
 
-// Clear of the button it opens from, as the bar's other lists are.
-const OFFSET_PX = 8;
-
 interface Props {
   screen: Screen;
   placement: "bottom end" | "top start";
+  /** How far the form opens from its button, and along it, in px: each screen lines it up with what's there. */
+  offset: number;
+  crossOffset?: number;
   /** The button that opens it. */
   children: ReactElement;
 }
 
 /** Draws nothing where no feedback is taken. */
-export function Feedback({ screen, placement, children }: Props) {
+export function Feedback({ screen, placement, offset, crossOffset = 0, children }: Props) {
   const offer = useContext(FeedbackOfferContext);
-  // Kept out here, so what's typed is still there when the list is closed by mistake and opened again.
+  // Kept out here, so what's typed is still there when the form is closed by mistake and opened again.
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sending, setSending] = useState<Sending>({ kind: "idle" });
   const text = useRef<HTMLTextAreaElement>(null);
@@ -42,7 +43,13 @@ export function Feedback({ screen, placement, children }: Props) {
   return (
     <DialogTrigger onOpenChange={(isOpen) => isOpen && sending.kind === "sent" && setSending({ kind: "idle" })}>
       {children}
-      <Popover placement={placement} offset={OFFSET_PX} className={styles.popover}>
+      <Popover
+        placement={placement}
+        offset={offset}
+        crossOffset={crossOffset}
+        containerPadding={GUTTER_PX}
+        className={styles.popover}
+      >
         <Dialog aria-labelledby="feedback-heading" className={styles.dialog}>
           <Heading id="feedback-heading" level={2} className={styles.heading}>
             Feedback

@@ -8,6 +8,7 @@ import { ThemeToggle } from "../../ui/ThemeToggle";
 import { NameTip, Shortcut } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
 import { Wordmark } from "../../ui/Wordmark";
+import { BELOW_BAR_PX } from "../constants";
 import { atRestSentence, changedCount, changedWordsCount, changesShown, runLongSentence, warnedCount } from "../editor";
 import { exportAhead, exportIntended, exportNow, exportUnintended } from "../export";
 import { openFind } from "../find";
@@ -60,7 +61,7 @@ export function Bar() {
           <FindButton />
           <Fonts />
           <Shortcuts />
-          <Feedback screen="editor" placement="bottom end">
+          <Feedback screen="editor" placement="bottom end" offset={BELOW_BAR_PX}>
             <NameTip name="Feedback" placement="bottom">
               <Button variant="quiet" className={styles.feedback} aria-label="Feedback">
                 <FeedbackMark />
