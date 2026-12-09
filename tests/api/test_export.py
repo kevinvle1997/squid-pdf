@@ -46,6 +46,7 @@ from tests.conftest import (
     new_object,
     new_stream,
     not_erasing,
+    to_unicode,
     with_hidden_copies,
 )
 from tests.helpers import (
@@ -1000,6 +1001,58 @@ def test_other_text_an_erase_moves_refuses_the_download_saying_so(app, mine, mon
     doc = upload(mine, drawn_page(_LEVEL_AND_BELOW)).json()
     account = span_starting(doc, 0, "Acct")
     _assert_refused_as_moved(mine, doc, account, [_redact(account)], text=account["text"])
+
+
+# The second line sets no place of its own: MuPDF's erase of the first hands it their width.
+_SET_ON_FROM_ABOVE = (
+    "1 0 0 1 72 700 cm BT /F 14 Tf (Heading) Tj ET "
+    "1 0 0 1 0 -20 cm BT /F 10 Tf (Other words here) Tj ET"
+)
+
+
+def test_a_replace_that_moves_text_it_did_not_touch_downloads_nothing_saying_so(mine):
+    doc = upload(mine, drawn_page(_SET_ON_FROM_ABOVE)).json()
+    heading = span_starting(doc, 0, "Heading")
+    edits = [{"kind": "replace", "span_id": heading["id"], "text": "Headings"}]
+
+    rendered = render(mine, doc, edits, [around(heading)], scale=1).json()
+    response = _export(mine, doc, edits)
+
+    facts: dict[str, Param] = {"text": "Heading", "page": 1}
+    assert_problem(response, "replace_moved", 422)
+    detail = words.render(Message("replace_moved", facts))
+    assert_equal(response.json()["detail"], detail, "what the user reads")
+    said = words.render(Message("replace_moved_other_text", facts))
+    notices = [(notice["span_id"], notice["detail"]) for notice in rendered["notices"]]
+    assert_in((heading["id"], said), notices, "what render says")
+
+
+def _with_a_split_ligature() -> bytes:
+    """Its letter list reads code 1 as "fi": both letters start where the one shape does."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="helv")
+    _kind, resources = doc.xref_get_key(page.xref, "Resources")
+    letters = to_unicode("<00> <FF>", "1 beginbfchar <01> <00660069> endbfchar")
+    split = _LIGATURES.replace(">>>>", f">>/ToUnicode {new_stream(doc, letters)} 0 R>>")
+    doc.xref_set_key(int(resources.split()[0]), "Font/Lig", split)
+    drawing = (
+        "BT /Lig 12 Tf 72 700 Td (A \\001le here) Tj ET BT /helv 12 Tf 72 680 Td (Below) Tj ET"
+    )
+    contents = new_stream(doc, drawing)
+    doc.xref_set_key(page.xref, "Contents", f"{contents} 0 R")
+    return doc.tobytes()
+
+
+def test_a_replace_of_a_line_drawn_with_a_ligature_downloads(mine):
+    doc = upload(mine, _with_a_split_ligature()).json()
+    line = span_starting(doc, 0, "A file")
+
+    response = _export(
+        mine, doc, [{"kind": "replace", "span_id": line["id"], "text": "A file"}]
+    )
+
+    assert_in("A file", _opened(response)[0].get_text(), "the downloaded page's text")
 
 
 _QUOTED_BELOW = (
