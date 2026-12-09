@@ -375,21 +375,36 @@ class DocumentFonts:
 
     def letter_spacing(self, span: Span, own: PooledFont | None) -> float:
         """Kept only where the widths and the page's boxes agree, and past kerning."""
+        apart = self._set_apart(span, own, following=_within_a_word)
+        return apart.kept(beyond=0.0, past=constants.LETTER_SPACING_MIN_EM)
+
+    def word_spacing(
+        self, span: Span, own: PooledFont | None, *, letter_spacing: float
+    ) -> float:
+        """What the page adds after a space past its letter spacing (PDF's Tw), kept alike."""
+        apart = self._set_apart(span, own, following=_after_a_space)
+        return apart.kept(beyond=letter_spacing, past=constants.WORD_SPACING_MIN_EM)
+
+    def _set_apart(
+        self,
+        span: Span,
+        own: PooledFont | None,
+        *,
+        following: Callable[[DrawnGlyph, DrawnGlyph], bool],
+    ) -> _SetApart:
+        """In em: how far past its width a letter sits from the next `following` picks."""
         if not span.fragments or span.turned:
-            return 0.0
+            return _SetApart(None, None)
         glyphs = self.cache.page_glyphs(span.page, partial(self.driver.drawn_glyphs, span.page))
         # In the order drawn: a line drawn twice over, as for a shadow, starts again.
-        pairs = [(a, b) for a, b in pairwise(glyphs.inside(span.bbox)) if _within_a_word(a, b)]
+        pairs = [(a, b) for a, b in pairwise(glyphs.inside(span.bbox)) if following(a, b)]
         if not pairs:
-            return 0.0
+            return _SetApart(None, None)
         along = span.size_along
         width_of = partial(_DrawnWidths.of(own).width, size=along)
         by_widths = median((b.origin[0] - a.origin[0] - width_of(a)) / along for a, b in pairs)
         by_boxes = median((b.origin[0] - a.origin[0] - a.width) / along for a, b in pairs)
-        spaced = abs(by_widths) >= constants.LETTER_SPACING_MIN_EM
-        # Narrowed, not spaced: each letter's box is as narrow as it's set apart.
-        agreed = abs(by_widths - by_boxes) < constants.LETTER_SPACING_MIN_EM
-        return by_widths if spaced and agreed else 0.0
+        return _SetApart(by_widths, by_boxes)
 
     def usual_gap(self, span: Span, font: FontProgram) -> float:
         measure = partial(self._usual_gap_on, span, font=font)
@@ -403,6 +418,23 @@ class DocumentFonts:
 
     def _page_lines(self, page: int) -> list[list[TextPiece]]:
         return self.cache.text_lines(page, partial(self.driver.text_lines, page))
+
+
+@dataclass(frozen=True, slots=True)
+class _SetApart:
+    """Measured by the font's widths and by the page's boxes; `None` where none is set apart."""
+
+    by_widths: float | None
+    by_boxes: float | None
+
+    def kept(self, *, beyond: float, past: float) -> float:
+        if self.by_widths is None or self.by_boxes is None:
+            return 0.0
+        added = self.by_widths - beyond
+        spaced = abs(added) >= past
+        # Narrowed, not spaced: each letter's box is as narrow as it's set apart.
+        agreed = abs(self.by_widths - self.by_boxes) < past
+        return added if spaced and agreed else 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -433,6 +465,13 @@ def _within_a_word(letter: DrawnGlyph, following: DrawnGlyph) -> bool:
     level = abs(letter.origin[1] - following.origin[1]) <= constants.BASELINE_EPS
     onward = following.origin[0] > letter.origin[0]
     return drawn and letters and level and onward
+
+
+def _after_a_space(space: DrawnGlyph, following: DrawnGlyph) -> bool:
+    drawn = following.glyph != _LIGATURE_TAIL
+    level = abs(space.origin[1] - following.origin[1]) <= constants.BASELINE_EPS
+    onward = following.origin[0] > space.origin[0]
+    return space.letter == " " and not following.letter.isspace() and drawn and level and onward
 
 
 def _glyphs_of(own: PooledFont) -> dict[str, GlyphId]:

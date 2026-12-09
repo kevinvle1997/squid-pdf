@@ -51,6 +51,7 @@ class SpanInfo(TypedDict):
     same_widths: bool
     in_file: bool
     letter_spacing_em: float
+    word_spacing_em: float  # past its letter spacing, after each space: PDF's Tw
     room_pt: float
     form_field: bool
     turned: bool

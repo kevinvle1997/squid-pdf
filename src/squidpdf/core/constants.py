@@ -27,6 +27,8 @@ ROOM_SLACK_PT = 0.1
 
 # A kerned pair moves about 0.01 em, a tight heading 0.02, a tracked label 0.05.
 LETTER_SPACING_MIN_EM = 0.015
+# As for letters: a space kerned against its neighbour moves as little as a kerned pair.
+WORD_SPACING_MIN_EM = LETTER_SPACING_MIN_EM
 
 # A stroke's ink spreads a little past where it's drawn.
 LINE_EDGE_SLACK_PT = 1.0
@@ -59,7 +61,7 @@ PNG_COLOR_LEVEL = 6  # the usual level, MuPDF's own: lower made some photos larg
 JPEG_QUALITY = 75
 
 # Bump it when what's drawn or judged changes, so nothing older is reused.
-LIBRARY_VERSION = "12"
+LIBRARY_VERSION = "13"
 
 # Part of `build`: a new pin judges every document again.
 GOOGLE_FONTS_COMMIT = "23e54b51ddffbc7713c583748e3bd86f62b1fa4a"
@@ -79,6 +81,7 @@ ANALYSIS_TUNING = {
     "tolerance_pt": TOLERANCE_PT,
     "room_touch_pt": ROOM_TOUCH_PT,
     "letter_spacing_min_em": LETTER_SPACING_MIN_EM,
+    "word_spacing_min_em": WORD_SPACING_MIN_EM,
     "turn_tolerance": TURN_TOLERANCE,
     "same_width": SAME_WIDTH,
     "same_font_shared": SAME_FONT_SHARED,

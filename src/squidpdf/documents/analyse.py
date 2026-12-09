@@ -291,6 +291,7 @@ def _span_info(
         "same_widths": report.same_widths,
         "in_file": report.in_file,
         "letter_spacing_em": round(report.letter_spacing, _SPACING_DP),
+        "word_spacing_em": round(report.word_spacing, _SPACING_DP),
         "room_pt": round(room_pt, _ROOM_DP),
         "form_field": form_field,
         "turned": span.turned,

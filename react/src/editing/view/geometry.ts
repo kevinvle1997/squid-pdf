@@ -12,7 +12,7 @@ import {
 } from "../constants";
 import type { Layout } from "../editor";
 import { familyOf } from "../faces";
-import { type LineScale, letterSpacingPt, lineWidthPt, widthPt } from "../fit";
+import { type LineScale, lineWidthPt, spacingPt, widthPt } from "../fit";
 import { type Box, fontOfNewText, newTextFaceOf, newTextLineOf } from "../newText";
 
 export function markBoxOf(
@@ -337,7 +337,14 @@ export function spanTextStyle(span: SpanInfo, page: PageInfo, face: string): CSS
     fontSize: points(span.size, page),
     fontFamily: familyOf(face),
     color: rgbOf(span.color),
+    ...spacingStyle(span),
+  };
+}
+
+function spacingStyle(span: SpanInfo): CSSProperties {
+  return {
     letterSpacing: span.letter_spacing_em === 0 ? undefined : `${span.letter_spacing_em}em`,
+    wordSpacing: span.word_spacing_em === 0 ? undefined : `${span.word_spacing_em}em`,
   };
 }
 
@@ -376,13 +383,13 @@ export function runTextStyle(
   const set = {
     fontFamily: familyOf(face),
     color: rgbOf(span.color),
-    letterSpacing: span.letter_spacing_em === 0 ? undefined : `${span.letter_spacing_em}em`,
+    ...spacingStyle(span),
     fontSize: `${sizePt / basePt}em`,
     marginInlineStart: inEms(gapPt),
   };
   const scaleX = scaleXOf(span, scale);
   if (scaleX === 1) return set;
-  const widthPt = shownWidthPt(text, face, sizePt) + letterSpacingPt({ ...span, size: sizePt }, text);
+  const widthPt = shownWidthPt(text, face, sizePt) + spacingPt({ ...span, size: sizePt }, text);
   const narrowed = { display: "inline-block", transform: `scaleX(${scaleX})`, transformOrigin: "0 0" };
   return { ...set, ...narrowed, marginInlineEnd: inEms(-widthPt * (1 - scaleX)) };
 }
@@ -401,7 +408,7 @@ export function fieldWidthPt(
   { text, face, glyphs }: { text: string; face: string; glyphs: Record<string, number> },
 ): number {
   // The file's widths count a letter its font lacks as nothing, which the browser draws in a fallback.
-  const shownPt = (shownWidthPt(text, face, span.size) + letterSpacingPt(span, text)) * span.horizontal_scale;
+  const shownPt = (shownWidthPt(text, face, span.size) + spacingPt(span, text)) * span.horizontal_scale;
   const typedPt = Math.max(lineWidthPt(span, text, glyphs), shownPt);
   return Math.max(span.bbox.x1 - span.bbox.x0, typedPt + span.size * FIELD_SPARE_EM);
 }
@@ -413,7 +420,7 @@ export function fieldPartOf(
   const setAt = { ...span, size: span.size * scale.size };
   const widthTo = (index: number) => {
     const before = text.slice(0, index);
-    return (shownWidthPt(before, face, setAt.size) + letterSpacingPt(setAt, before)) * scaleXOf(span, scale);
+    return (shownWidthPt(before, face, setAt.size) + spacingPt(setAt, before)) * scaleXOf(span, scale);
   };
   return { ...span.bbox, x0: span.bbox.x0 + widthTo(start), x1: span.bbox.x0 + widthTo(end) };
 }

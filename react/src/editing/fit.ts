@@ -37,18 +37,21 @@ export function widthPt(text: string, glyphs: Record<string, number>, size: numb
   return (thousandths * size) / 1000;
 }
 
-type SpacedBy = Pick<SpanInfo, "size" | "letter_spacing_em">;
+type SpacedBy = Pick<SpanInfo, "size" | "letter_spacing_em" | "word_spacing_em">;
 
 export type SetBy = SpacedBy & Pick<SpanInfo, "horizontal_scale">;
 
 /** As the page sets it: its horizontal scaling narrows the letters and their spacing alike. */
 export function lineWidthPt(span: SetBy, text: string, glyphs: Record<string, number>): number {
-  return (widthPt(text, glyphs, span.size) + letterSpacingPt(span, text)) * span.horizontal_scale;
+  return (widthPt(text, glyphs, span.size) + spacingPt(span, text)) * span.horizontal_scale;
 }
 
-export function letterSpacingPt(span: SpacedBy, text: string): number {
+/** Letter spacing after every letter, and word spacing after every space too, as CSS sets them. */
+export function spacingPt(span: SpacedBy, text: string): number {
   // Counted by letter, not UTF-16 unit, as the server counts them.
-  return span.letter_spacing_em * span.size * [...text].length;
+  const letters = span.letter_spacing_em * [...text].length;
+  const words = span.word_spacing_em * (text.split(" ").length - 1);
+  return (letters + words) * span.size;
 }
 
 function spelledIn(text: string, glyphs: Record<string, number>): string {

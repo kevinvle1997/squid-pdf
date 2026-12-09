@@ -1565,6 +1565,8 @@ def _letters_of(line: dict) -> str:
 # A text setting that sets each letter where it stands: a redraw that drops it moves them.
 _SET_BY_A_SETTING = {
     "a horizontal scaling": "BT /F 12 Tf 50 Tz 72 700 Td (Line to edit) Tj ET",
+    "a word spacing": "BT /F 12 Tf 6 Tw 72 700 Td (Line to edit) Tj ET",
+    "both": "BT /F 12 Tf 50 Tz 6 Tw 72 700 Td (Line to edit) Tj ET",
 }
 
 

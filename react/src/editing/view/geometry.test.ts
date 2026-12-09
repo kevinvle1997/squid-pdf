@@ -119,7 +119,7 @@ describe("a slip on a turned page", () => {
 });
 
 describe("a preview of a span's words", () => {
-  test("sits in the span's place, a line as tall as the span, set at the way out's scale, its letters as far apart as the span's", () => {
+  test("sits in the span's place, a line as tall as the span, set at the way out's scale, its letters and words as far apart as the span's", () => {
     const span = aSpan({ id: "s", size: 10, bbox: { x0: 59.5, y0: 84.2, x1: 119, y1: 96.2 } });
     const style = previewStyleOf(span, A4, { face: "Liberation Serif Regular", scale: { size: 0.5, scaleX: 1 } });
     expect(style).toMatchObject({ left: "10%", top: "10%", minWidth: "10%", fontSize: `${(5 / 595) * 100}cqw` });
@@ -128,6 +128,13 @@ describe("a preview of a span's words", () => {
     const spaced = aSpan({ id: "s", letter_spacing_em: 0.05 });
     const spacedStyle = previewStyleOf(spaced, A4, { face: "Liberation Serif Regular", scale: { size: 1, scaleX: 1 } });
     expect(spacedStyle.letterSpacing).toBe("0.05em");
+    expect(spacedStyle.wordSpacing).toBeUndefined();
+    const wordsApart = aSpan({ id: "s", word_spacing_em: 0.2 });
+    const apartStyle = previewStyleOf(wordsApart, A4, {
+      face: "Liberation Serif Regular",
+      scale: { size: 1, scaleX: 1 },
+    });
+    expect(apartStyle.wordSpacing).toBe("0.2em");
   });
 
   test("is narrowed by the span's own horizontal scaling and the way out's together, and still covers the span", () => {

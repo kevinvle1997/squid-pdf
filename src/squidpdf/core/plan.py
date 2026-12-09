@@ -12,7 +12,15 @@ from squidpdf.core.fonts.pool import CodedRun, PooledFont
 from squidpdf.core.fonts.substitute import Substitute, face_coverage, face_letters
 from squidpdf.core.pdf.driver import FontProgram, PdfDriver
 from squidpdf.core.text.fidelity import why_approximate
-from squidpdf.core.text.spacing import Word, lacks_space, placed_words, spaced_width, span_gaps
+from squidpdf.core.text.spacing import (
+    Spacing,
+    Word,
+    lacks_space,
+    placed_words,
+    spaced_width,
+    span_gaps,
+    words_set_apart,
+)
 from squidpdf.core.types import EM, Face, FontCode, Span
 
 _WIDTH_DP = 2  # finer than any page can show
@@ -32,9 +40,13 @@ class DrawPlan:
     left_out: list[str]
     codes: Mapping[str, FontCode] = field(default_factory=dict)
     letter_spacing: float = 0.0
+    word_spacing: float = 0.0
 
     def letter_spacing_at(self, size: float) -> float:
         return self.letter_spacing * size
+
+    def word_spacing_at(self, size: float) -> float:
+        return self.word_spacing * size
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -44,8 +56,10 @@ class DrawPlanner:
 
     def plan_for(self, span: Span, text: str) -> DrawPlan:
         own = self.fonts.own(span)
-        spacing = self.fonts.letter_spacing(span, own)
-        return replace(self._plan_unspaced(span, text, own), letter_spacing=spacing)
+        letters = self.fonts.letter_spacing(span, own)
+        words = self.fonts.word_spacing(span, own, letter_spacing=letters)
+        unspaced = self._plan_unspaced(span, text, own)
+        return replace(unspaced, letter_spacing=letters, word_spacing=words)
 
     def _plan_unspaced(self, span: Span, text: str, own: PooledFont | None) -> DrawPlan:
         if own is None:
@@ -103,11 +117,11 @@ class DrawPlanner:
 
     def _unscaled_width_of(self, span: Span, plan: DrawPlan, *, size: float) -> float:
         by_code = coded_in(plan)
-        spacing = plan.letter_spacing_at(size)
+        spacing = Spacing(plan.letter_spacing_at(size), words=plan.word_spacing_at(size))
         if by_code is not None:
             widths = (run.coded.letters[ch].width for run in by_code for ch in run.text)
             letters_pt = sum(widths) * size / EM
-            return spaced_width(plan.text, letters_pt=letters_pt, letter_spacing=spacing)
+            return spaced_width(plan.text, letters_pt=letters_pt, spacing=spacing)
         font = self._program_of(plan)
         _words, width = self.words_of(span, plan.text, font=font, size=size, spacing=spacing)
         return width
@@ -121,16 +135,20 @@ class DrawPlanner:
         assert_never(drawn_in)
 
     def words_of(
-        self, span: Span, text: str, *, font: FontProgram, size: float, spacing: float
+        self, span: Span, text: str, *, font: FontProgram, size: float, spacing: Spacing
     ) -> tuple[list[Word], float]:
-        one_run = not lacks_space(font) or " " not in text
-        if one_run:
-            letters_pt = font.width(text, size)
-            return [Word(text, 0.0)], spaced_width(
-                text, letters_pt=letters_pt, letter_spacing=spacing
+        """Each word placed apart where the page set its words apart; else the line, whole."""
+        words_apart = " " in text
+        if words_apart and lacks_space(font):
+            gaps, usual = span_gaps(span, font), self.fonts.usual_gap(span, font)
+            return placed_words(
+                text, font=font, size=size, gaps=gaps, usual=usual, spacing=spacing.letters
             )
-        gaps, usual = span_gaps(span, font), self.fonts.usual_gap(span, font)
-        return placed_words(text, font=font, size=size, gaps=gaps, usual=usual, spacing=spacing)
+        if words_apart and spacing.words:
+            return words_set_apart(text, font=font, size=size, spacing=spacing)
+        return [Word(text, 0.0)], spaced_width(
+            text, letters_pt=font.width(text, size), spacing=spacing
+        )
 
     def widths(self, span: Span) -> dict[str, float]:
         """With no space in the font, a space is the page's usual gap."""

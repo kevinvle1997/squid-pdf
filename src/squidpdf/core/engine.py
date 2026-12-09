@@ -26,6 +26,7 @@ from squidpdf.core.redaction import RedactionCheck, any_word_left, holds, whole_
 from squidpdf.core.text.fidelity import FidelityReport
 from squidpdf.core.text.lines import lines_on
 from squidpdf.core.text.room import line_rooms_on, rooms_on
+from squidpdf.core.text.spacing import Spacing
 from squidpdf.core.text.spans import build_index
 from squidpdf.core.types import (
     Face,
@@ -160,7 +161,9 @@ class Engine:
     def _assess_one(self, span: Span) -> FidelityReport:
         plan = self.plans.plan_for(span, span.text)
         judged = self.fidelity_of(span, plan, own_text=plan)
-        return replace(judged, letter_spacing=plan.letter_spacing)
+        return replace(
+            judged, letter_spacing=plan.letter_spacing, word_spacing=plan.word_spacing
+        )
 
     def fidelity_of(
         self, span: Span, plan: DrawPlan, *, own_text: DrawPlan | None = None
@@ -265,12 +268,14 @@ class Engine:
         """`scale_x` narrows it past the horizontal scaling the page set it at."""
         planned = self.plans.plan_for(span, text) if plan is None else plan
         drawn_size = span.size if size is None else size
-        spacing = planned.letter_spacing_at(drawn_size)
+        spacing = Spacing(
+            planned.letter_spacing_at(drawn_size), words=planned.word_spacing_at(drawn_size)
+        )
         setting = Setting(
             drawn_size,
             scale_x=scale_x * span.horizontal_scale,
             turn_ccw=turn_ccw,
-            letter_spacing=spacing,
+            spacing=spacing,
         )
         return self.writer.draw(span, text, plan=planned, setting=setting)
 
