@@ -64,6 +64,13 @@ def hex_strings_in(written: bytes) -> list[bytes]:
     return found
 
 
+def bytes_held(string: bytes) -> bytes:
+    """What one string holds, written as `(...)` or `<...>`."""
+    if string.startswith(b"<"):
+        return _bytes_of_hex(_NOT_HEX.sub(b"", string))
+    return _ESCAPE.sub(_unescaped, string[1:-1])
+
+
 def _bytes_of_hex(digits: bytes) -> bytes:
     """A last digit alone is read with a 0 after it, as readers do."""
     return bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode())
