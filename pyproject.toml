@@ -43,9 +43,22 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.uv]
-# Older uv settles for Python 3.14.0rc2, where pydantic fails on import.
-required-version = ">=0.9"
+# Older uv settles for Python 3.14.0rc2, where pydantic fails on import; 0.9.8 reads
+# exclude-dependencies.
+required-version = ">=0.9.8"
 python-preference = "only-managed"
+# PyMuPDF 2 requires what its layout and Markdown add-ons run on, a model runtime among them.
+# Neither the app nor `import pymupdf` loads any of it, so the image leaves it out; a release
+# that starts to need one fails on import, in every test.
+exclude-dependencies = [
+    "pymupdf-layout",
+    "pymupdf4llm",
+    "onnxruntime",
+    "numpy",
+    "networkx",
+    "psutil",
+    "tabulate",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/squidpdf"]
