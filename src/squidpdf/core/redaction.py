@@ -93,10 +93,7 @@ class RedactionCheck:
         return _less(_letters_of(self.driver.drawn_glyphs(page)), taken)
 
     def kept_outside(self, page: int, erased: Sequence[Rect]) -> list[DrawnGlyph]:
-        """A ligature's later letters start where its first does, but are read further on."""
-        reached = [box.grown(constants.ROUNDED_PT) for box in erased]
-        kept = self.kept_by(page, erased)
-        return [glyph for glyph in kept if not any(_starts_in(glyph, box) for box in reached)]
+        return _outside(self.kept_by(page, erased), erased)
 
     def gone_from(self, page: int, kept: Sequence[DrawnGlyph]) -> list[DrawnGlyph]:
         """Those of `kept` the page no longer draws where they were: moved, or not drawn."""
@@ -107,17 +104,18 @@ class RedactionCheck:
         page: int,
         kept: Sequence[DrawnGlyph],
         *,
+        erased: Sequence[Rect],
         lines: Sequence[DrawnLine],
         rests: Sequence[Span] = (),
         words: Sequence[str] = (),
     ) -> DrawnElsewhere:
         drawn = self.driver.drawn_glyphs(page)
         now = _letters_of(drawn)
-        gone = _less(list(kept), now)
-        new = _less(now, kept)
+        gone = _outside(_less(list(kept), now), erased)
+        new = _not_on(_less(now, kept), lines)
         went = [[glyph for glyph in gone if _starts_on_line_of(glyph, span)] for span in rests]
 
-        runs = _runs(_not_on(new, lines), among=now)
+        runs = _runs(new, among=now)
         spelling = self._spelling(page, runs, words=words)
         others = [run for run in runs if not _holds(spelling, run)]
 
@@ -135,6 +133,7 @@ class RedactionCheck:
             moved=[glyph for run in moved for glyph in run],
             rests=_rests_now(went, landed=rest, size=size),
             unchecked=unchecked,
+            nowhere=_drawn_nowhere(gone, drawn_now=new),
         )
 
     def _spelling(
@@ -286,6 +285,24 @@ def _cells_around(cell: _Cell) -> Iterator[_Cell]:
     letter, column, row = cell
     for across, down in product((-1, 0, 1), repeat=2):
         yield (letter, column + across, row + down)
+
+
+def _outside(glyphs: list[DrawnGlyph], erased: Sequence[Rect]) -> list[DrawnGlyph]:
+    """A ligature's later letters start where its first does, but are read further on."""
+    reached = [box.grown(constants.ROUNDED_PT) for box in erased]
+    return [glyph for glyph in glyphs if not any(_starts_in(glyph, box) for box in reached)]
+
+
+def _drawn_nowhere(gone: list[DrawnGlyph], *, drawn_now: list[DrawnGlyph]) -> list[DrawnGlyph]:
+    """By letter alone: whether one moved where it may is checked apart."""
+    spare = Counter(glyph.letter for glyph in drawn_now)
+    nowhere: list[DrawnGlyph] = []
+    for glyph in gone:
+        if spare[glyph.letter] > 0:
+            spare[glyph.letter] -= 1
+            continue
+        nowhere.append(glyph)
+    return nowhere
 
 
 def _starts_in(glyph: DrawnGlyph, box: Rect) -> bool:

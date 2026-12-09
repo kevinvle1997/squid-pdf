@@ -1055,6 +1055,26 @@ def test_a_replace_of_a_line_drawn_with_a_ligature_downloads(mine):
     assert_in("A file", _opened(response)[0].get_text(), "the downloaded page's text")
 
 
+@pytest.mark.parametrize(
+    ("asked", "left"),
+    [(range(2, 6), "A here"), (range(7, 11), "A file")],
+    ids=["the word drawn with it", "a word after it"],
+)
+def test_a_redaction_on_a_line_drawn_with_a_ligature_downloads_saying_nothing(
+    mine, asked, left
+):
+    doc = upload(mine, _with_a_split_ligature()).json()
+    line = span_starting(doc, 0, "A file")
+    edits = [_redact_words(line, asked)]
+
+    rendered = render(mine, doc, edits, [{"page": 0}], scale=1).json()
+    response = _export(mine, doc, edits)
+
+    said = rendered["redactions"][line["id"]]
+    assert_equal((said["verified"], said["message"]), (True, None), "what render says")
+    assert_equal(_opened(response)[0].get_text().split()[:2], left.split(), "the line kept")
+
+
 _QUOTED_BELOW = (
     "BT /F 12 Tf 72 150 Td (Acct 1234 Name) Tj ET "
     "BT /F 12 Tf 14 TL 72 {below} Td (Other words here) ' ET"
@@ -1185,6 +1205,50 @@ def test_the_rest_of_a_line_set_along_onto_nothing_else_downloads_saying_so(mine
     _assert_downloads_saying(
         mine, doc, span=account, edits=edits, text="1234", said="rest_of_line_moved"
     )
+
+
+def _assert_refused_as_taking_other_text(mine, doc: dict, span: dict, edits: list[dict]):
+    rendered = render(mine, doc, edits, [{"page": 0}], scale=1).json()
+    response = _export(mine, doc, edits)
+
+    said = rendered["redactions"][span["id"]]
+    facts: dict[str, Param] = {"text": "1234", "page": 1}
+    took = words.render(Message("took_other_text", facts))
+    assert_equal((said["verified"], said["message"]), (False, took), "what render says")
+    assert_problem(response, "redaction_took_other_text", 422)
+    detail = words.render(Message("redaction_took_other_text", facts))
+    assert_equal(response.json()["detail"], detail, "what the user reads")
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        (_ERASED, (b"( Name)", b"( Nam)")),
+        (_ERASED, (b"73.364 100 Td ( Name)", b"73.364 100 Td ( ame)")),
+        (_ERASED, (b"(Other)", b"(Othe)")),
+    ],
+    ids=[
+        "a letter of the rest of its line",
+        "the rest of its line a letter back, its first letter gone",
+        "a letter of another line",
+    ],
+)
+def test_a_letter_a_redaction_did_not_take_drawn_nowhere_refuses_the_download(
+    mine, rewritten, script
+):
+    doc = rewritten(_ACCT_LINE + _OTHER, script)
+    account = span_starting(doc, 0, "Acct")
+    edits = [_redact_words(account, range(5, 9))]
+    _assert_refused_as_taking_other_text(mine, doc, account, edits)
+
+
+def test_letters_an_erase_at_an_angle_takes_past_the_words_refuse_the_download(mine):
+    # MuPDF's erase takes every letter the words' upright box reaches: at an angle, others too.
+    drawing = "BT /F 12 Tf 0.7071 0.7071 -0.7071 0.7071 72 72 Tm (Acct 1234 Name) Tj ET"
+    doc = upload(mine, drawn_page(drawing)).json()
+    account = span_starting(doc, 0, "Acct")
+    edits = [_redact_words(account, range(5, 9))]
+    _assert_refused_as_taking_other_text(mine, doc, account, edits)
 
 
 @dataclass(frozen=True, slots=True, eq=False)

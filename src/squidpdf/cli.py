@@ -69,6 +69,7 @@ from squidpdf.editing import (
     Redact,
     RedactionFailed,
     RedactionMoved,
+    RedactionTookOtherText,
     RedactionUnchecked,
     Replace,
     Strategy,
@@ -314,7 +315,12 @@ def _cmd_redact(args: argparse.Namespace) -> int:
         removal_notices = [Message("signatures_removed")] if "signatures" in hidden else []
         try:
             notices = _notices_of_saving(opened, Redact(span.id), out=args.out)
-        except (RedactionFailed, RedactionMoved, RedactionUnchecked) as failed:
+        except (
+            RedactionFailed,
+            RedactionMoved,
+            RedactionTookOtherText,
+            RedactionUnchecked,
+        ) as failed:
             return _fail(failed.detail)
     print(f"\n  removed {span.text!r}")
     _print_notices(notices + xmp_notices + removal_notices)

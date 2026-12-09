@@ -24,6 +24,7 @@ from squidpdf.editing.errors import (
     RedactionCovered,
     RedactionFailed,
     RedactionMoved,
+    RedactionTookOtherText,
     RedactionUnchecked,
 )
 from squidpdf.editing.fit import insert_span
@@ -47,15 +48,17 @@ class RedactionController:
         left = _words_left(engine, runs, redacted=runs, checked=self, pages=pages)
         still_there = {span.id for span in left.spans}
         moved = {span.id for span in left.moved}
+        took = {span.id for span in left.took_other_text}
         unchecked = {span.id for span in left.unchecked}
         blamed = self._blamed_on_new_text(left)
         return {
             each.span.id: Redaction(
-                each.span.id not in still_there | moved | unchecked,
+                each.span.id not in still_there | moved | took | unchecked,
                 self.hidden[each.span.id],
                 covered=each.span.id in blamed,
                 moved=each.span.id in moved - still_there,
-                unchecked=each.span.id in unchecked - still_there - moved,
+                took_other_text=each.span.id in took - still_there - moved,
+                unchecked=each.span.id in unchecked - still_there - moved - took,
                 rest=left.rests[each.span.id],
                 words=runs_text(each),
                 page=each.span.page,
@@ -77,6 +80,9 @@ class RedactionController:
         if not left.spans and left.moved:
             moved = self._redacted(left.moved[0].id)
             raise RedactionMoved(runs_text(moved), moved.span.page + 1)
+        if not left.spans and left.took_other_text:
+            took = self._redacted(left.took_other_text[0].id)
+            raise RedactionTookOtherText(runs_text(took), took.span.page + 1)
         if not left.spans and left.unchecked:
             unchecked = self._redacted(left.unchecked[0].id)
             raise RedactionUnchecked(runs_text(unchecked), unchecked.span.page + 1)
@@ -103,6 +109,7 @@ class RedactionController:
         elsewhere = engine.redaction.drawn_elsewhere(
             page,
             self.kept[original],
+            erased=self.edited[original].erased,
             lines=self.edited[original].drawn,
             rests=[each.span for each in on_page],
             words=[run.text for each in on_page for run in each.runs],
@@ -188,6 +195,7 @@ class _WordsLeft:
     hidden: list[RedactedRun]
     elsewhere: list[RedactedRun]
     moved: list[RedactedRun]
+    took_other_text: list[RedactedRun]
     unchecked: list[RedactedRun]
     rests: dict[str, RestOfLine]
 
@@ -216,6 +224,7 @@ def _words_left(
         hidden=hidden + engine.redaction.still_hidden_in_document(redacted),
         elsewhere=[run for run in placed if drawn_elsewhere[run.page].taken],
         moved=[run for run in placed if drawn_elsewhere[run.page].moved],
+        took_other_text=[run for run in placed if drawn_elsewhere[run.page].nowhere],
         unchecked=[run for run in placed if drawn_elsewhere[run.page].unchecked],
         rests={
             span_id: rest
