@@ -980,10 +980,10 @@ def test_an_edit_pointing_at_nothing_is_skipped_and_named_in_the_header(mine, do
     assert_in("ninety days", _opened(response)[1].get_text(), "the edit that was good")
 
 
-def test_a_line_the_erase_moves_off_its_box_downloads_nothing(mine):
-    # MuPDF's erase rewrites a quote so the line lands above, its letters still drawn.
-    drawing = 'BT /F 12 Tf 14 TL 72 114 Td 6 1 (Acct 1234 Name) " ET'
-    doc = upload(mine, drawn_page(drawing)).json()
+def test_a_line_the_erase_moves_off_its_box_downloads_nothing(mine, rewritten):
+    # The erase sets the line above, its letters still drawn, as MuPDF's can.
+    drawing = "BT /F 12 Tf 72 100 Td (Acct 1234 Name) Tj ET"
+    doc = rewritten(drawing, ((b"72 100 Td", b"72 114 Td"),))
     span = doc["spans"][0]
     _assert_refused_as_still_drawn(
         mine, doc, span=span, edits=[_redact(span)], regions=[around(span)]
@@ -1008,15 +1008,17 @@ def test_other_text_an_erase_moves_refuses_the_download_saying_so(app, mine, mon
     _assert_refused_as_moved(mine, doc, account, [_redact(account)], text=account["text"])
 
 
-# The second line sets no place of its own: MuPDF's erase of the first hands it their width.
-_SET_ON_FROM_ABOVE = (
-    "1 0 0 1 72 700 cm BT /F 14 Tf (Heading) Tj ET "
-    "1 0 0 1 0 -20 cm BT /F 10 Tf (Other words here) Tj ET"
-)
+_FURTHER_ALONG = "BT /F 12 Tf 300 100 Td (Spring 2024) Tj ET"
 
 
-def test_a_replace_that_moves_text_it_did_not_touch_downloads_nothing_saying_so(mine):
-    doc = upload(mine, drawn_page(_SET_ON_FROM_ABOVE)).json()
+def test_a_replace_that_moves_text_it_did_not_touch_downloads_nothing_saying_so(
+    app, mine, monkeypatch
+):
+    moving = MovingAfterAnErase(_off_further_along)
+    monkeypatch.setattr(app.state, "documents", store.FolderStore(moving))
+    doc = upload(
+        mine, drawn_page("BT /F 14 Tf 72 100 Td (Heading) Tj ET " + _FURTHER_ALONG)
+    ).json()
     heading = span_starting(doc, 0, "Heading")
     edits = [{"kind": "replace", "span_id": heading["id"], "text": "Headings"}]
 
@@ -1078,12 +1080,6 @@ def test_a_redaction_on_a_line_drawn_with_a_ligature_downloads_saying_nothing(
     said = rendered["redactions"][line["id"]]
     assert_equal((said["verified"], said["message"]), (True, None), "what render says")
     assert_equal(_opened(response)[0].get_text().split()[:2], left.split(), "the line kept")
-
-
-_QUOTED_BELOW = (
-    "BT /F 12 Tf 72 150 Td (Acct 1234 Name) Tj ET "
-    "BT /F 12 Tf 14 TL 72 {below} Td (Other words here) ' ET"
-)
 
 
 type _Script = tuple[tuple[bytes, bytes], ...]
@@ -1185,8 +1181,11 @@ def _assert_downloads_saying(
     assert_not_in(text, _opened(response)[0].get_text(), "the downloaded page's text")
 
 
-def test_render_and_export_quote_the_same_words_of_two_runs(mine):
-    doc = upload(mine, drawn_page(_QUOTED_BELOW.format(below=30))).json()
+def test_render_and_export_quote_the_same_words_of_two_runs(app, mine, monkeypatch):
+    moving = MovingAfterAnErase(_off_further_along)
+    monkeypatch.setattr(app.state, "documents", store.FolderStore(moving))
+    drawing = "BT /F 12 Tf 72 100 Td (Acct 1234 Name) Tj ET " + _FURTHER_ALONG
+    doc = upload(mine, drawn_page(drawing)).json()
     account = span_starting(doc, 0, "Acct")
     edits = [_redact_words(account, each) for each in (range(0, 4), range(10, 14))]
 
