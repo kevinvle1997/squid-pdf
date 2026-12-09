@@ -1,0 +1,12 @@
+.popover { composes: popover from "../../ui/Popover.module.css"; }
+.dialog { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); outline: none; }
+.heading { margin: 0; font-size: var(--fs-base); font-weight: 600; }
+.kept { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-lo); }
+.form { display: flex; flex-direction: column; gap: var(--s3); }
+.field { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--ink-lo); }
+.input { composes: input from "../../ui/Input.module.css"; }
+.written { composes: input; resize: vertical; line-height: 1.45; }
+.send { align-self: flex-start; }
+/* Its line is kept when empty, so the sentence showing up moves nothing. */
+.status { margin: 0; min-height: 1.5em; font-size: var(--fs-sm); color: var(--ink); }
+.button svg { display: block; }

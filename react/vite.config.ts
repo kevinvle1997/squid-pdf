@@ -14,9 +14,10 @@ const tls = process.env.SQUIDPDF_TLS;
 // The landing links the code this build runs, as the AGPL asks of a copy run for others (section 13).
 const REPOSITORY = "https://github.com/kevinvle1997/squid-pdf";
 
+const COMMIT = process.env.SQUIDPDF_COMMIT || checkoutCommit() || "";
+
 function sourceCode(): string {
-  const commit = process.env.SQUIDPDF_COMMIT || checkoutCommit();
-  if (commit) return `${REPOSITORY}/tree/${commit}`;
+  if (COMMIT) return `${REPOSITORY}/tree/${COMMIT}`;
   process.emitWarning(
     "No commit to link, so the landing links the repository's main branch: set SQUIDPDF_COMMIT to the commit this build is from.",
   );
@@ -40,7 +41,7 @@ function caddyPolicy(): string {
 
 export default defineConfig(({ isPreview }) => ({
   plugins: [react(), optimizeLocales.vite({ locales: ["en-US"] })],
-  define: { __SOURCE_CODE__: JSON.stringify(sourceCode()) },
+  define: { __SOURCE_CODE__: JSON.stringify(sourceCode()), __COMMIT__: JSON.stringify(COMMIT) },
   // Bundled up front, so a test never reloads halfway with a second copy of React.
   optimizeDeps: {
     include: [

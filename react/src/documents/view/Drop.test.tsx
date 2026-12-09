@@ -11,6 +11,7 @@ function waiting(props: Partial<ComponentProps<typeof Drop>> = {}) {
     <Drop
       landing={{ kind: "waiting" }}
       termsHref={null}
+      feedback={null}
       persisted={null}
       forgetFailed={null}
       signedInAs={null}

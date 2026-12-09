@@ -30,6 +30,7 @@ import { type Landing, type Opened, openFile, type SignInFirst } from "./documen
 import { Drop } from "./documents/view/Drop";
 import type { AskedAhead } from "./editing/images";
 import { askForFirstPages } from "./editing/view/pageImages";
+import { type FeedbackOffer, feedbackOffered } from "./feedback/feedback";
 import { isTermsPath, type TermsAnswer, termsAnswer, termsHrefOf } from "./terms/terms";
 import { TermsScreen } from "./terms/view/TermsScreen";
 import { Button } from "./ui/Button";
@@ -62,6 +63,7 @@ function Screens() {
   const [persisted, setPersisted] = useState<Persisted<unknown> | null>(null);
   const [forgetting, setForgetting] = useState<Forgetting | null>(null);
   const [terms, setTerms] = useState<TermsAnswer>({ kind: "asking" });
+  const [takesFeedback, setTakesFeedback] = useState(false);
   const [fontLoaded, setFontLoaded] = useState(false);
   const [account, setAccount] = useState<AccountAnswer>({ kind: "asking" });
   const [linkToken] = useState(() => tokenIn(window.location.pathname, window.location.hash));
@@ -73,6 +75,7 @@ function Screens() {
   useEffect(() => {
     persistedDocument().then(setPersisted, () => undefined);
     termsAnswer().then(setTerms);
+    feedbackOffered().then(setTakesFeedback);
     accountAtStart(linkToken).then((started) => {
       if (linkToken !== null || backFromPaying) window.history.replaceState(null, "", "/");
       setLinkFailed(started.linkFailed);
@@ -160,6 +163,7 @@ function Screens() {
     if (asked.kind === "read") setAccount(asked);
   }
 
+  const feedback: FeedbackOffer | null = takesFeedback ? { from: signedInAs(account) } : null;
   if (isTermsPath(window.location.pathname) && terms.kind !== "none") return <TermsScreen answer={terms} />;
   if (linkToken !== null && account.kind === "asking") {
     return <SignInScreen why={INVITED_ONLY} signingIn failed={null} />;
@@ -181,6 +185,7 @@ function Screens() {
         onManageBilling={mayManageBilling(account) ? () => void goToStripe(billingPortalPage) : null}
         onSignOut={() => void signOut()}
         termsHref={fontLoaded ? termsHrefOf(terms) : null}
+        feedback={fontLoaded ? feedback : null}
         persisted={persisted}
         forgetFailed={forgetting?.kind === "failed" ? forgetting.detail : null}
         onChoose={(file) => void open(file)}
@@ -199,6 +204,7 @@ function Screens() {
         onOpen={(file) => void open(file)}
         persisted={screen.persisted}
         askedAhead={screen.askedAhead}
+        feedback={feedback}
       />
     </Suspense>
   );

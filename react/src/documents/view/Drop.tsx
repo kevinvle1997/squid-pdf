@@ -1,6 +1,8 @@
 import { useRef } from "react";
-import { DropZone, FileTrigger, isFileDropItem } from "react-aria-components";
+import { Button as AriaButton, DropZone, FileTrigger, isFileDropItem } from "react-aria-components";
 import type { DocumentsLeft } from "../../api/types";
+import type { FeedbackOffer } from "../../feedback/feedback";
+import { Feedback } from "../../feedback/view/Feedback";
 import { AfterDelay } from "../../ui/AfterDelay";
 import { Button } from "../../ui/Button";
 import { Num } from "../../ui/Num";
@@ -19,6 +21,7 @@ const PLURAL = new Intl.PluralRules("en");
 interface Props {
   landing: Landing;
   termsHref: string | null;
+  feedback: FeedbackOffer | null;
   persisted: Persisted<unknown> | null;
   forgetFailed: string | null;
   signedInAs: string | null;
@@ -37,6 +40,7 @@ interface Props {
 export function Drop({
   landing,
   termsHref,
+  feedback,
   persisted,
   forgetFailed,
   signedInAs,
@@ -70,7 +74,7 @@ export function Drop({
           </>
         }
         sheetClassName={styles.sheet}
-        foot={<Facts termsHref={termsHref} />}
+        foot={<Facts termsHref={termsHref} feedback={feedback} />}
       >
         <p className={styles.then}>Then click any word to fix it.</p>
         <FileTrigger acceptedFileTypes={["application/pdf"]} onSelect={(files) => files?.[0] && onChoose(files[0])}>
@@ -140,7 +144,7 @@ function LeftThisMonth({ left, monthly }: DocumentsLeft) {
   );
 }
 
-function Facts({ termsHref }: { termsHref: string | null }) {
+function Facts({ termsHref, feedback }: { termsHref: string | null; feedback: FeedbackOffer | null }) {
   return (
     <div className={styles.facts}>
       <div className={styles.promise}>
@@ -160,6 +164,14 @@ function Facts({ termsHref }: { termsHref: string | null }) {
               <a className={styles.terms} href={termsHref}>
                 Terms of use
               </a>
+            </>
+          )}
+          {feedback !== null && (
+            <>
+              {" "}
+              <Feedback offer={feedback} screen="landing" placement="top">
+                <AriaButton className={styles.feedback}>Feedback</AriaButton>
+              </Feedback>
             </>
           )}
         </p>

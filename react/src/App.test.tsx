@@ -38,6 +38,7 @@ vi.mock(import("./api/client"), async (original) => ({
   stillThere: vi.fn(async () => true),
   pageImage: vi.fn(async () => aPageImage()),
   terms: vi.fn(async () => null),
+  feedbackState: vi.fn(async () => ({ offered: false })),
   account: vi.fn(),
   askForLink: vi.fn(),
   signIn: vi.fn(),

@@ -46,6 +46,11 @@
 .promiseSentence { margin: 0; font-size: var(--fs-base); line-height: 1.45; color: var(--ink-lo); }
 .source { composes: link from "../../ui/Link.module.css"; }
 .terms { composes: source; position: relative; white-space: nowrap; }
+/* A button, since it opens a dialog rather than a page, drawn as the link beside it. */
+.feedback {
+  composes: terms;
+  padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer;
+}
 /* Its target grows down over the gap below, so the line above keeps its own taps. */
 .terms::before {
   content: ""; position: absolute; top: 0; left: 50%;

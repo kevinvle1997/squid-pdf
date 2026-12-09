@@ -25,7 +25,7 @@ test("a page scrolled into view redraws where the bar says the reader is, and no
   const editor = createEditor(new File(["%PDF-"], "contract.pdf"), aDoc({ pages: [A4, A4, A4] }), 2);
   const screen = await render(
     <EditorContext.Provider value={editor}>
-      <Bar />
+      <Bar feedback={null} />
     </EditorContext.Provider>,
   );
   await expect.element(screen.getByText("Page 1 of 3")).toBeInTheDocument();
