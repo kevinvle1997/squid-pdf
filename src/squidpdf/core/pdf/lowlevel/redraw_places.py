@@ -23,6 +23,8 @@ _MARKS = re.compile(rb"/Redraw\d+ MP")
 _MARK_NAME = re.compile(rb"/Redraw\d+")
 _INLINE_IMAGE_END = re.compile(rb"EI(?=[\x00-\x20</]|\Z)")
 _MATRIX_NUMBERS = 6
+# A text object's settings outlast its ET: a redraw at its mark sets each back as a page starts.
+_TEXT_SETTINGS_AT_START = b"100 Tz 0 Tc 0 Tw 0 Ts 0 Tr"
 # MuPDF tests a point in single precision: so compared, a middle lands in the boxes it would.
 _SINGLE_PRECISION_POINT = struct.Struct("2f")
 _SINGLE_PRECISION_BOX = struct.Struct("4f")
@@ -84,7 +86,8 @@ class RedrawPlaces:
             if mark not in written:
                 continue
             # A redraw is written in page space: what the page set before the mark is undone.
-            placed = b"q " + back_to_page + b" cm\n" + drawing + b"\nQ " + mark
+            undone = b"q " + back_to_page + b" cm " + _TEXT_SETTINGS_AT_START + b"\n"
+            placed = undone + drawing + b"\nQ " + mark
             self.doc.update_stream(xref, written.replace(mark, placed, 1))
             return
 

@@ -1461,3 +1461,38 @@ def test_an_edited_line_reads_where_it_stood_in_the_saved_files_text(mine):
     assert_close(y, middle["origin"][1], 0.05, "where the edit starts, down")
     contents = b"".join(pdf.xref_stream(xref) for xref in pdf[0].get_contents())
     assert_not_in(b"Redraw", contents, "the marks the redraw was placed by")
+
+
+# Each line's text object keeps a setting past the erase, its second line still drawn by it.
+_SET_FOR_A_LINE = {
+    # Upside down and mirrored by its own size and scaling, set right by the page's flip.
+    "a mirroring": "1 0 0 -1 0 792 cm BT /F -12 Tf -100 Tz 72 100 Td (Line to edit) Tj "
+    "0 20 Td (Kept below) Tj ET",
+    "a rise": "BT /F 12 Tf 4 Ts 72 700 Td (Line to edit) Tj 0 -20 Td (Kept below) Tj ET",
+}
+
+
+@pytest.mark.parametrize("drawing", _SET_FOR_A_LINE.values(), ids=_SET_FOR_A_LINE.keys())
+def test_a_line_redrawn_in_a_text_object_with_its_own_settings_starts_where_it_stood(
+    mine, drawing
+):
+    doc = upload(mine, drawn_page(drawing)).json()
+    line = span_starting(doc, 0, "Line to edit")
+    replace = {"kind": "replace", "span_id": line["id"], "text": "Line to edits"}
+
+    pdf = _opened(_export(mine, doc, [replace]))
+
+    [edited] = [
+        each
+        for block in pdf[0].get_text("rawdict")["blocks"]
+        for each in block["lines"]
+        if _letters_of(each).startswith("Line")
+    ]
+    x, y = edited["spans"][0]["origin"]
+    assert_close(x, line["origin"][0], 0.05, "where the edit starts, across")
+    assert_close(y, line["origin"][1], 0.05, "where the edit starts, down")
+    assert_equal(edited["dir"], (1.0, 0.0), "which way its letters run")
+
+
+def _letters_of(line: dict) -> str:
+    return "".join(letter["c"] for span in line["spans"] for letter in span["chars"])
