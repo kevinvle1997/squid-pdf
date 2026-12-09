@@ -228,10 +228,15 @@ _FIRST_NUMBER = range(5, 9)
 _SECOND_NUMBER = range(15, 19)
 
 
-def _with_a_card_line() -> bytes:
+def _with_a_card_line(*, two_byte: bool = False) -> bytes:
+    """In Helvetica, a letter a byte; or embedded, as PyMuPDF writes a font file: two."""
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((72, 100), _TWO_NUMBERS_LINE, fontname="helv", fontsize=12)
+    font = "helv"
+    if two_byte:
+        font = "sans"
+        page.insert_font(fontname=font, fontbuffer=face_bytes(FACES["Liberation Sans Regular"]))
+    page.insert_text((72, 100), _TWO_NUMBERS_LINE, fontname=font, fontsize=12)
     doc.set_metadata({"title": _TWO_NUMBERS_LINE})
     return doc.tobytes()
 
@@ -1320,15 +1325,18 @@ def _letters_drawn(pdf: pymupdf.Document) -> list[tuple[str, float, float]]:
 
 
 @pytest.mark.parametrize(
-    ("ranges", "title"),
+    ("ranges", "title", "two_byte"),
     [
-        ([_FIRST_NUMBER, _SECOND_NUMBER], "Card then ends"),
-        ([range(5, 14), range(10, 19)], "Card ends"),
+        ([_FIRST_NUMBER, _SECOND_NUMBER], "Card then ends", False),
+        ([range(5, 14), range(10, 19)], "Card ends", False),
+        ([_FIRST_NUMBER, _SECOND_NUMBER], "Card then ends", True),
     ],
-    ids=["both numbers", "overlapping words"],
+    ids=["both numbers", "overlapping words", "both numbers, two bytes a letter"],
 )
-def test_words_of_a_line_redacted_go_and_the_rest_stays_where_it_was(mine, ranges, title):
-    sent = _with_a_card_line()
+def test_words_of_a_line_redacted_go_and_the_rest_stays_where_it_was(
+    mine, ranges, title, two_byte
+):
+    sent = _with_a_card_line(two_byte=two_byte)
     doc = upload(mine, sent).json()
     card = span_starting(doc, 0, "Card")
     before = _letters_drawn(pymupdf.open(stream=sent, filetype="pdf"))
