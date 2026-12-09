@@ -88,6 +88,7 @@ class Redaction:
     hidden_copies: list[HiddenPlace]
     covered: bool
     moved: bool
+    took_other_text: bool
     unchecked: bool
     rest: RestOfLine
     words: str

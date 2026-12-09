@@ -163,12 +163,6 @@ _ACCOUNT = "(Acct 1234 Name) Tj ET"
     [
         ("BT /F 12 Tf 72 100 Td [(Acct) -333 (1234) -333 (Name)] TJ ET", "Acct", [5, 9], []),
         (
-            "BT /F 12 Tf 0.7071 0.7071 -0.7071 0.7071 72 72 Tm " + _ACCOUNT,
-            "Acct",
-            [5, 9],
-            [Message("rest_of_line_removed", {"text": "1234", "page": 1})],
-        ),
-        (
             "BT /F 12 Tf 72 100 Td (Acct ) Tj /Span <</ActualText (9999)>> BDC (1234) Tj EMC "
             "( Name) Tj ET",
             "Acct",
@@ -178,7 +172,6 @@ _ACCOUNT = "(Acct 1234 Name) Tj ET"
     ],
     ids=[
         "spaced out with no space drawn",
-        "at an angle: letters past the words go too",
         "marked content that says other words: the whole line goes",
     ],
 )

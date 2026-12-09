@@ -35,6 +35,14 @@ class RedactionMoved(Problem):
         super().__init__(text=text, page=page)
 
 
+class RedactionTookOtherText(Problem):
+    type = "redaction_took_other_text"
+    status = 422
+
+    def __init__(self, text: str, page: int) -> None:
+        super().__init__(text=text, page=page)
+
+
 class ReplaceMoved(Problem):
     type = "replace_moved"
     status = 422

@@ -89,6 +89,8 @@ def why_unredacted(redaction: Redaction) -> Message:
     where: dict[str, Param] = {"text": redaction.words, "page": redaction.page + 1}
     if redaction.moved:
         return Message("moved_other_text", where)
+    if redaction.took_other_text:
+        return Message("took_other_text", where)
     if redaction.unchecked:
         return Message("not_checked", where)
     return Message("not_redacted", where)

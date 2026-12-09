@@ -20,6 +20,7 @@ from squidpdf.editing.errors import (
     BadRange as BadRange,
     RedactionFailed as RedactionFailed,
     RedactionMoved as RedactionMoved,
+    RedactionTookOtherText as RedactionTookOtherText,
     RedactionUnchecked as RedactionUnchecked,
 )
 from squidpdf.editing.export import (

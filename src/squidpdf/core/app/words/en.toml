@@ -49,6 +49,8 @@ empty = "This text can't be left empty. Type what it should say, or leave the fi
 not_redacted = "Couldn't remove “{text}” on page {page}, so the file can't be downloaded with this redaction."
 # The check can't tell what moved from what it was to take, so the download is refused.
 moved_other_text = "Redacting “{text}” on page {page} moved other text there too, so the file can't be downloaded with this redaction."
+# A letter it didn't take is drawn nowhere: the file would read other than the page shown.
+took_other_text = "Redacting “{text}” on page {page} took out other text there too, so the file can't be downloaded with this redaction."
 not_checked = "Couldn't check what redacting “{text}” on page {page} did to the text around it, so the file can't be downloaded with this redaction."
 # Text no edit touched moved or went: the file would look other than the page shown.
 replace_moved_other_text = "Changing “{text}” on page {page} moved or took out other text there too, so the file can't be downloaded with this change."
@@ -166,6 +168,7 @@ bad_reference = "A redaction points at text that isn't in this document: {span_i
 bad_range = "A redaction points at words its line doesn't have: {span_id}."
 redaction_failed = "Couldn't remove “{text}” on page {page}, so nothing was downloaded."
 redaction_moved = "Redacting “{text}” on page {page} moved other text there too, so nothing was downloaded."
+redaction_took_other_text = "Redacting “{text}” on page {page} took out other text there too, so nothing was downloaded."
 replace_moved = "Changing “{text}” on page {page} moved or took out other text there too, so nothing was downloaded."
 redaction_unchecked = "Couldn't check what redacting “{text}” on page {page} did to the text around it, so nothing was downloaded."
 redaction_covered = "New text on page {page} sits over a redaction, so the redaction can't be checked and nothing was downloaded. Move the new text off it."

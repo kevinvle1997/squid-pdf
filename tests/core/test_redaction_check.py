@@ -97,7 +97,7 @@ def _drawn_elsewhere(tmp_path, before, after, **asked):
     with open_pdf(path, driver_factory=partial(_drawing, drawn=drawn)) as engine:
         kept = engine.redaction.kept_by(0, [])
         drawn.append(after)
-        return engine.redaction.drawn_elsewhere(0, kept, **asked)
+        return engine.redaction.drawn_elsewhere(0, kept, erased=[], **asked)
 
 
 _REDACTED = new_text(0, origin=(0.0, 10.0), text="Q", size=12.0, font="")

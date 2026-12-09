@@ -223,6 +223,7 @@ class DrawnElsewhere:
     moved: list[DrawnGlyph]
     rests: list[RestOfLine]
     unchecked: bool
+    nowhere: list[DrawnGlyph]  # letters outside the erase that the page no longer draws
 
 
 @dataclass(frozen=True, slots=True)
