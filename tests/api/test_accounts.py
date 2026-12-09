@@ -68,6 +68,7 @@ def _accounts(
         allowance=allowance,
         webhook_token=_WEBHOOK_TOKEN,
         billing=None,
+        feedback_to=None,
         mail_threads=_RightAway() if mail_threads is None else mail_threads,
     )
 
@@ -235,6 +236,14 @@ _SET_WRONG: dict[str, tuple[dict[str, str | None], str]] = {
         "SQUIDPDF_DATABASE",
     ),
     "one number of an allowance's two": ({"SQUIDPDF_FREE_DOCUMENTS": "1"}, "neither"),
+    "feedback with no accounts": (
+        {"SQUIDPDF_DATABASE": None, "SQUIDPDF_FEEDBACK_TO": "inbox@example.com"},
+        "SQUIDPDF_DATABASE",
+    ),
+    "feedback to more than one address": (
+        {"SQUIDPDF_FEEDBACK_TO": "inbox@example.com, other@example.com"},
+        "not one address",
+    ),
 }
 
 

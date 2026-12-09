@@ -268,16 +268,16 @@ char_u0049 = "capital I"
 char_u004f = "capital O"
 char_u006c = "lowercase l"
 
-not_an_email = "That isn't an email address a sign-in link could reach."
+not_an_email = "That isn't an email address we could write to."
 link_expired = "This sign-in link has been used or has run out, or isn't whole. Ask for a new one."
-mail_not_sent = "The sign-in email couldn't be sent just now. Try again in a minute."
+mail_not_sent = "The email couldn't be sent just now. Try again in a minute."
 no_payments = "This copy of squid-pdf takes no payment."
 sign_in_to_pay = "Sign in first: paying lifts your account's limit, so it needs your account."
 already_unlimited = "Your account already has no document limit."
 already_subscribed = "Your account has a subscription already. Manage billing to see it, or to mend its card."
 no_billing = "There's no billing to manage for your account."
 payments_unavailable = "Payments can't be reached just now, so nothing was charged. Try again in a few minutes."
-mail_limit_reached = "squid-pdf has sent all the sign-in emails it can for now. Try again later."
+mail_limit_reached = "squid-pdf has sent all the email it can for now. Try again later."
 no_accounts = "This copy of squid-pdf keeps no accounts, so there's nothing to sign in to."
 link_sent = "A sign-in link is on its way to {email}. It works for {minutes} minutes."
 # Said whether or not the address is invited, so no one learns who is.
@@ -292,6 +292,18 @@ sign_in_letter = """Open this link to sign in to squid-pdf:
 It works for {minutes} minutes. If you didn't ask for it, you can ignore this email."""
 free_documents_used = "You've opened the documents you can without an account. Sign in to open more: an account is free, and opens {monthly} a month."
 monthly_documents_used = "Your account has opened all {monthly} of this month's documents. More open at the start of next month."
+no_feedback = "This copy of squid-pdf takes no feedback."
+feedback_too_long = "Feedback can be up to {chars} characters. Shorten it, then send it again."
+feedback_sent = "Sent. Thank you."
+feedback_subject = "squid-pdf feedback, from the {screen}"
+feedback_letter = """{written}
+
+Reply to: {reply_to}
+Screen: {screen}
+Build: {build}
+Browser: {browser}
+Last requests: {request_ids}"""
+feedback_none = "none"
 invited = "{email} is invited."
 invited_unlimited = "{email} is invited, and may use as many documents as they like."
 no_database = "SQUIDPDF_DATABASE names no database, so this server keeps no accounts."
