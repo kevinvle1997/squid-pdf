@@ -12,7 +12,6 @@ import { unexported } from "../export";
 import { addFaces, facesOf } from "../faces";
 import { type AskedAhead, retryImages, takeAskedAhead } from "../images";
 import { noticeLines } from "../notices";
-import { neverEdited } from "../page";
 import { pagesShown } from "../project";
 import { takesSelection } from "../redaction";
 import { loadShippedFaces } from "../shippedFaces";
@@ -22,7 +21,6 @@ import { EditorContext, useEditor, useEditorState } from "./context";
 import { DeletedPage } from "./DeletePage";
 import styles from "./EditorShell.module.css";
 import { FindBar } from "./FindBar";
-import { HowToStart } from "./HowToStart";
 import { isOnMarginNote, isTyping, newTextOn, pageOn, selectedIn, spanOn } from "./keys";
 import { Page } from "./Page";
 import { PageList } from "./PageList";
@@ -141,7 +139,6 @@ function Pages() {
   const order = useEditorState((state) => state.reading.order);
   const shown = useMemo(() => pagesShown(order, pages), [order, pages]);
   const asked = useEditorState((state) => state.zoom.asked);
-  const howToStart = useEditorState(neverEdited);
   const zoomed = asked === null ? undefined : { "--zoom": asked };
   return (
     <main
@@ -151,7 +148,6 @@ function Pages() {
       style={zoomed}
       data-zoomed={asked === null ? undefined : ""}
     >
-      {howToStart && <HowToStart beside={false} />}
       {shown.map(({ page, info, shownNumber, splitAfter }) => (
         <Fragment key={page}>
           {shownNumber === null ? (

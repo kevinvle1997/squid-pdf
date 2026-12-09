@@ -49,10 +49,6 @@ export const SENTENCES: Sentences = {
   export_left_out: "Downloaded, but some changes were left out: they point at text that isn't in this document.",
   page_left_out: "This page is left out of the download",
   page_put_back: "Page {page} is back in the download",
-  how_to_fix: "Click any word to fix it.",
-  how_to_fix_touch: "Tap any word to fix it.",
-  how_to_add: "Double-click any blank spot to add text.",
-  how_to_add_touch: "Double-tap any blank spot to add text.",
   new_text: "New text",
   new_text_moves:
     "Drag it to move it, or nudge it with the arrow keys, Shift for a bigger step. Enter types in it again.",
