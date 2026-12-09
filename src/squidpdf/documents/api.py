@@ -181,6 +181,25 @@ async def page(
     return response_of(reply, media_type="image/png")
 
 
+@router.get(
+    "/{doc_id}/pages/{n}/quick",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def quick_page(
+    doc: Annotated[Loaded, Depends(load)],
+    *,
+    n: int,
+    scale: Annotated[int, Query(ge=min(limits.PAGE_SCALES), le=max(limits.PAGE_SCALES))],
+    build: str,  # Unread, as the PNG's.
+    page_controller: Annotated[
+        PageController, Depends(controller_with_workers(PageController))
+    ],
+) -> Response:
+    reply = await page_controller.quick_page(doc, page=n, scale=scale)
+    return response_of(reply, media_type="image/jpeg")
+
+
 async def sweep_forever(documents: DocumentStore) -> None:
     """A failed pass is logged and the next runs: stopping would keep every document on disk."""
     while True:

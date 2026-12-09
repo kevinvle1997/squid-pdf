@@ -55,6 +55,8 @@ GARBAGE_COLLECT = 2
 # zlib-ng's level: grey text pages at 3 are a little larger than at 6, in far less time.
 PNG_GRAY_LEVEL = 3
 PNG_COLOR_LEVEL = 6  # the usual level, MuPDF's own: lower made some photos larger
+# libjpeg's own default: a photo looks the same at a glance, and the exact PNG follows.
+JPEG_QUALITY = 75
 
 # Bump it when what's drawn or judged changes, so nothing older is reused.
 LIBRARY_VERSION = "11"

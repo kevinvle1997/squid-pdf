@@ -74,6 +74,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{doc_id}/pages/{n}/quick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quick Page */
+        get: operations["quick_page_api_documents__doc_id__pages__n__quick_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{doc_id}/render": {
         parameters: {
             query?: never;
@@ -668,6 +685,8 @@ export interface components {
              * @enum {integer}
              */
             turn_cw: 0 | 90 | 180 | 270;
+            /** Quick Image */
+            quick_image: boolean;
         };
         Param: string | number | string[];
         /** PaymentPage */
@@ -1290,6 +1309,42 @@ export interface operations {
                 };
                 content: {
                     "image/png": unknown;
+                };
+            };
+            /** @description Problem Details: what went wrong, in the reader's words */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemInfo"];
+                    "application/json": components["schemas"]["ProblemInfo"];
+                };
+            };
+        };
+    };
+    quick_page_api_documents__doc_id__pages__n__quick_get: {
+        parameters: {
+            query: {
+                scale: number;
+                build: string;
+            };
+            header?: never;
+            path: {
+                n: number;
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description Problem Details: what went wrong, in the reader's words */

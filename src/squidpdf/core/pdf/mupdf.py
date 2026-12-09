@@ -102,6 +102,7 @@ _FILE_TYPES: dict[str, FontFileType] = {
 _IDENTITY_ACROSS = "Identity-H"
 
 _PICTURE_KINDS = ("fill-image", "fill-imgmask", "fill-shade")
+_RASTER_KIND = "fill-image"
 
 _TEXT_FIELD_KINDS = ("Text", "ComboBox", "ListBox")
 
@@ -223,6 +224,9 @@ class _MuPDFDriver:
     def page_image(self, page: int, scale: float) -> bytes:
         return png_of(_drawn(self.doc[page], scale))
 
+    def page_jpeg(self, page: int, scale: float, *, quality: int) -> bytes:
+        return _drawn(self.doc[page], scale).tobytes("jpg", jpg_quality=quality)
+
     def box_images(self, page: int, scale: float, boxes: list[Rect]) -> list[bytes]:
         """Cut from the whole page: a clip changes how MuPDF draws pictures, showing a seam."""
         drawn = _drawn(self.doc[page], scale)
@@ -287,6 +291,13 @@ class _MuPDFDriver:
             Rect(*box) for kind, box in pdf_page.get_bboxlog() if kind in _PICTURE_KINDS
         ]
         return pieces + pictures
+
+    def picture_boxes(self, page: int) -> list[Rect]:
+        """Read only where the page lists a picture: reading what a page draws takes a pass."""
+        pdf_page = self.doc[page]
+        if not pdf_page.get_images():
+            return []
+        return [Rect(*box) for kind, box in pdf_page.get_bboxlog() if kind == _RASTER_KIND]
 
     def link_boxes(self, page: int) -> list[Rect]:
         return self.file.redaction.link_boxes(page)

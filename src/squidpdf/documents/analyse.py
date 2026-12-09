@@ -20,7 +20,7 @@ from squidpdf.core import (
     reason_of,
     strip_subset,
 )
-from squidpdf.documents import attached, store
+from squidpdf.documents import attached, constants, store
 from squidpdf.documents.errors import TooManyPages
 from squidpdf.documents.store import DocumentStore
 from squidpdf.documents.types import (
@@ -146,9 +146,15 @@ def _judged(
             _line_info(line) for line in free_space.lines if line.span_ids[0] in on_pages.by_id
         ],
         free_space=free_space if kept is None else None,
+        quick_images=_quick_images(engine, pages),
         signed=engine.holds_signature(),
         attached=files.key,
     )
+
+
+def _quick_images(engine: Engine, pages: range) -> list[int]:
+    shares = engine.picture_shares(pages)
+    return [page for page, share in shares.items() if share >= constants.QUICK_IMAGE_SHARE]
 
 
 def keep_judged(folder: Path, judged: list[JudgedPages]) -> KeptAnalysis:
@@ -164,6 +170,7 @@ def keep_judged(folder: Path, judged: list[JudgedPages]) -> KeptAnalysis:
         signed=judged[0].signed,
         fonts=list(fonts.values()),
         lines=[line for share in judged for line in share.lines],
+        quick_images={page for share in judged for page in share.quick_images},
     )
     kept = _kept_analysis(facts, _joined([share.spans for share in judged]))
     store.save_analysis(folder, BUILD, kept, attached=judged[0].attached)
@@ -207,7 +214,12 @@ def _fonts_of(
 
 
 def _document_facts(
-    folder: Path, *, signed: bool, fonts: list[FontFacts], lines: list[LineInfo]
+    folder: Path,
+    *,
+    signed: bool,
+    fonts: list[FontFacts],
+    lines: list[LineInfo],
+    quick_images: set[int],
 ) -> AnalysisFacts:
     return {
         "build": BUILD,
@@ -215,8 +227,13 @@ def _document_facts(
         "plain_xmp_dropped": store.was_dropped(folder, "plain-xmp"),
         "signed": signed,
         "pages": [
-            {"width": page.width, "height": page.height, "turn_cw": page.turn_cw}
-            for page in store.load_pages(folder)
+            {
+                "width": page.width,
+                "height": page.height,
+                "turn_cw": page.turn_cw,
+                "quick_image": number in quick_images,
+            }
+            for number, page in enumerate(store.load_pages(folder))
         ],
         "fonts": fonts,
         "lines": lines,

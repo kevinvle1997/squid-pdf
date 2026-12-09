@@ -5,9 +5,9 @@ import { classes } from "../../ui/classes";
 import { Trim } from "../../ui/Trim";
 import { Warn } from "../../ui/Warn";
 import { DOUBLE_TAP_MS, DOUBLE_TAP_REACH_PX, LAZY_MARGIN } from "../constants";
-import { askForImage, imageLoaded, imageUnreadable } from "../images";
+import { askForImage, imageLoaded, imageUnreadable, quickImageCovered } from "../images";
 import { openNewTextAt, pointOnPage } from "../newText";
-import { type PageState, pageState, spanIn } from "../page";
+import { type PageState, pageState, quickSrcShown, spanIn } from "../page";
 import type { NewTextReading, SpanReading } from "../project";
 import { stillShows } from "../redrawRegions";
 import { shallowEqual } from "../store";
@@ -96,6 +96,19 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
   const notes = keepMarks ? changes : NO_CHANGES;
   const newTextNotes = keepMarks ? newTexts : NO_NEW_TEXTS;
   const paper = useBarePaper(index, info);
+  const [landedSrc, setLandedSrc] = useState<string | null>(null);
+  const quickSrc = quickSrcShown(page, { landedSrc });
+  const exactLanded = (image: HTMLImageElement) => {
+    imageLoaded(editor, index);
+    if (page.quickSrc === null) return;
+    const src = page.src ?? null;
+    // Once decoded: the quick image goes only when this one can cover it, so the page never blinks.
+    const landed = () => {
+      setLandedSrc(src);
+      quickImageCovered(editor, index);
+    };
+    image.decode().then(landed, landed);
+  };
 
   return (
     <section
@@ -116,6 +129,10 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
         pageNumber={shownNumber}
       />
       <Sheet info={info} sheetRef={sheet.ref} paperRef={paper} slipLayerRef={setSlipLayer}>
+        {sheet.near && quickSrc !== null && (
+          // Under the exact image, which covers it as it lands; if it fails, that one still says why.
+          <img className={styles.image} src={quickSrc} alt="" decoding="async" data-quick="" />
+        )}
         {sheet.near && (
           // Decoded off the main thread, so a page coming near doesn't hold up the scroll.
           <img
@@ -123,7 +140,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
             src={page.src}
             alt=""
             decoding="async"
-            onLoad={() => imageLoaded(editor, index)}
+            onLoad={(event) => exactLanded(event.currentTarget)}
             onError={() => imageUnreadable(editor, index)}
           />
         )}
@@ -132,7 +149,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
             <Warn mark>{page.image.failed}</Warn>
           </p>
         )}
-        {sheet.near && (
+        {sheet.near && quickSrc === null && (
           <>
             {strips?.map((strip) => (
               <img

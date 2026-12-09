@@ -155,6 +155,7 @@ export interface EditorState {
   readonly mutedFonts: ReadonlySet<string>;
   readonly failedImages: ReadonlyMap<number, FailedImage>;
   readonly heldImages: ReadonlyMap<number, HeldImage>;
+  readonly quickImages: ReadonlyMap<number, HeldImage>; // until the exact one covers it
   readonly find: FindState;
   readonly shortcutsOpen: boolean;
   readonly shippedFaces: ShippedFaces;
@@ -259,6 +260,7 @@ export function createEditor(file: File, opened: Document, scale: number): Edito
     mutedFonts: new Set(),
     failedImages: new Map(),
     heldImages: new Map(),
+    quickImages: new Map(),
     find: FIND_CLOSED,
     shortcutsOpen: false,
     shippedFaces: NO_SHIPPED_FACES,
