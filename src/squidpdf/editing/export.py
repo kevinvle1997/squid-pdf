@@ -89,6 +89,7 @@ class ExportController:
             exported = await self._enqueue_make_pdf(
                 doc.folder, scratch, edits=edits, pages=pages
             )
+            await asyncio.to_thread(store.note_export, doc.folder, len(edits))
             # Opened here, not sent back: a large file in pebble's result pipe blocks the rest.
             pdf = await asyncio.to_thread(_opened_to_read, scratch / _EXPORTED)
         finally:

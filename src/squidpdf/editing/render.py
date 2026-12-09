@@ -77,6 +77,7 @@ class RenderController:
     ) -> Reply[bytes]:
         check_edits(edits)
         _check_region_count(regions)
+        await asyncio.to_thread(store.note_edits, doc.folder, len(edits))
         pages = await asyncio.to_thread(store.load_pages, doc.folder)
         strips = _checked_strips(regions, pages)
         # Only the pages drawn go to the worker, each at its image's scale, so strips line up.

@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -23,6 +24,8 @@ from squidpdf.core import (
     FontSources,
     FreeSpace,
     GoogleDownload,
+    LogController,
+    LogEvent,
     Page,
     SpanIndex,
     free_space_as_json,
@@ -53,6 +56,13 @@ _ID_BYTES = 16
 _DOCUMENT_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{22}")
 _TRASH = ".trash-"
 _TRASHED_FOLDER_PATTERN = re.compile(re.escape(_TRASH) + _DOCUMENT_ID_PATTERN.pattern)
+# The most edits one request for it carried, as a number: an undo takes the last off the list.
+_EDITS = "edits"
+_EXPORTED = "exported"
+# A document's renders run in threads at once, so its count is read and raised in one step.
+_EDITS_LOCK = threading.Lock()
+
+_log = LogController.for_module(__name__)
 
 # What an upload's rewrite took out, each kept as an empty file the analysis reads.
 type Dropped = Literal["active-content", "plain-xmp"]
@@ -146,6 +156,7 @@ class FolderStore:
             folder.rename(trash)
         except FileNotFoundError:
             return
+        _log_work_ended(trash)
         shutil.rmtree(trash, ignore_errors=True)
         # Once more: a writer that found the folder before the move can still drop a piece in it
         # after the first pass, which stops the folder going; its next write finds it Gone.
@@ -170,6 +181,40 @@ def _idle(folder: Path) -> bool:
         return folder.stat().st_mtime < time.time() - constants.IDLE_S
     except FileNotFoundError:
         return False
+
+
+def note_opened(folder: Path) -> None:
+    _write_whole(folder / _EDITS, b"0")
+
+
+def note_edits(folder: Path, edits: int) -> None:
+    with _EDITS_LOCK:
+        if edits > (_edits_in(folder) or 0):
+            _write_whole(folder / _EDITS, str(edits).encode())
+
+
+def note_export(folder: Path, edits: int) -> None:
+    """Made for the browser, which asks on its way to pressing Export: no proof of a press."""
+    note_edits(folder, edits)
+    # A download of the file as it came finishes no edit.
+    if edits:
+        _write_whole(folder / _EXPORTED, b"")
+
+
+def _edits_in(folder: Path) -> int | None:
+    try:
+        return int((folder / _EDITS).read_text())
+    except FileNotFoundError:
+        return None
+
+
+def _log_work_ended(folder: Path) -> None:
+    edits = _edits_in(folder)
+    # An upload that never opened: nobody worked on it.
+    if edits is None:
+        return
+    exported = (folder / _EXPORTED).exists()
+    _log.write(LogEvent.DOCUMENT_ENDED, edits=edits, exported=exported)
 
 
 def replace_original(folder: Path, write: Callable[[str], object]) -> None:
