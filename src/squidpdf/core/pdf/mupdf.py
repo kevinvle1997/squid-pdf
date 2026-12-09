@@ -438,11 +438,9 @@ class _MuPDFDriver:
         """A thin strip above the baselines first: a letter's box can reach the lines around."""
         changed = self._changed_page(page)
         named = dict(zip(changed.mark_names(len(boxes)), boxes, strict=True))
-        marked = self.file.redraw_places.mark(page, named)
-        changed.keep_places(marked.places)
+        changed.keep_places(self.file.redraw_places.mark(page, named))
         # Read around the boxes alone: it only finds each strip; the read after is the check.
         letters = self._letters(page, near=boxes, flags=_DRAWN_FLAGS, within=_box_around(boxes))
-        self.file.erase_gaps.split(page, marked.reached)
         with self.file.redaction.links_kept(page):
             self.file.redaction.redact(
                 page, [_strip_along(letters.inside(box)) or box for box in boxes]

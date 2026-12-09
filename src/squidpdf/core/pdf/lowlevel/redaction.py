@@ -16,6 +16,7 @@ from squidpdf.core.pdf.lowlevel.objects import (
     values_of,
 )
 from squidpdf.core.pdf.lowlevel.pages import as_pymupdf_rect, to_pdf_matrix, unturned
+from squidpdf.core.pdf.lowlevel.string_splits import split_strings_at
 from squidpdf.core.types import Rect
 
 
@@ -28,6 +29,7 @@ class PageRedaction:
         mu = pymupdf.mupdf
         # MuPDF applies every mark on the page, so only ours may be there.
         with self._file_marks_aside(page):
+            split_strings_at(self.doc, page, boxes)
             with unturned(self.doc, page) as pdf_page:
                 # MuPDF's own calls, as PyMuPDF's read every mark on the page again per box.
                 for box in boxes:

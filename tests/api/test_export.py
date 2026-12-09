@@ -1354,6 +1354,52 @@ def test_words_of_a_line_redacted_go_and_the_rest_stays_where_it_was(
             assert_not_in(word[0], everything, "a word redacted, anywhere in the file")
 
 
+_ROOM_LINE = "Room 7 is free on 4421 days"
+_ROOM_NUMBER = range(5, 6)
+_DAYS = range(18, 22)
+_ROOM_STRING = f"BT /F 12 Tf 72 100 Td ({_ROOM_LINE}) Tj ET"
+# Its numbers' strings each hold letters that stay, so a redaction cuts both.
+_ROOM_KERNED = "BT /F 12 Tf 72 100 Td [(Room 7 i) -40 (s free on 44) 30 (21 days)] TJ ET"
+_WHOLE_PAGE = "[0 0 612 792]"
+
+
+def _room_in_a_form() -> bytes:
+    doc = pymupdf.open(stream=drawn_page("/Fm0 Do"), filetype="pdf")
+    page = doc[0]
+    [(font, *_, resource, _referencer)] = page.get_fonts()
+    fonts = f"<</Font<</{resource} {font} 0 R>>>>"
+    drawing = _ROOM_STRING.replace("/F ", f"/{resource} ")
+    form = new_stream(doc, drawing, **_FORM | {"BBox": _WHOLE_PAGE}, Resources=fonts)
+    _kind, resources = doc.xref_get_key(page.xref, "Resources")
+    doc.xref_set_key(int(resources.split()[0]), "XObject", f"<</Fm0 {form} 0 R>>")
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        drawn_page(_ROOM_STRING),
+        drawn_page(_ROOM_KERNED),
+        _room_in_a_form(),
+    ],
+    ids=["one string", "kerned strings", "in a form"],
+)
+def test_the_rest_of_a_line_stays_where_it_was_however_the_page_draws_it(mine, sent):
+    doc = upload(mine, sent).json()
+    room = span_starting(doc, 0, "Room")
+    before = _letters_drawn(pymupdf.open(stream=sent, filetype="pdf"))
+
+    response = _export(
+        mine, doc, [_redact_words(room, asked) for asked in (_ROOM_NUMBER, _DAYS)]
+    )
+
+    taken = {*_ROOM_NUMBER, *_DAYS}
+    kept = [letter for at, letter in enumerate(before) if at not in taken]
+    assert_equal(
+        _letters_drawn(_opened(response)), kept, "the other letters, each where it was"
+    )
+
+
 def _glyphs_drawn(pdf: pymupdf.Document) -> str:
     letters = (chr(char[0]) for run in pdf[0].get_texttrace() for char in run["chars"])
     return "".join(letter for letter in letters if not letter.isspace())

@@ -11,6 +11,7 @@ import squidpdf.core.constants as constants
 from squidpdf.core.pdf.filters import fewest_giving, marks_its_end
 from squidpdf.core.pdf.lowlevel.drawings import appearance_streams, each_drawing
 from squidpdf.core.pdf.lowlevel.lexing import (
+    INLINE_IMAGE_END,
     is_image_start,
     lexer_of,
     load_inline_image,
@@ -25,8 +26,6 @@ from squidpdf.core.pdf.lowlevel.objects import (
     text_of,
 )
 from squidpdf.core.pdf.strings import hex_strings_in, literal_strings_in, may_hold
-
-_INLINE_IMAGE_END = re.compile(rb"EI(?=[\x00-\x20</]|\Z)")
 
 _EI_BEFORE_DRAWING = re.compile(
     rb"EI[\t\n\r ](?=[\x00\t\n\r\x20-\x7f]{10}|[\x00\t\n\r\x20-\x7f]*\Z)"
@@ -108,7 +107,7 @@ def read_past_image(
         loaded = load_inline_image(pdf, dictionary, reader=reader, resources=resources)
     except mu.FzErrorSyntax, mu.FzErrorFormat:
         return None
-    end = _INLINE_IMAGE_END.search(drawing, mu.fz_tell(reader))
+    end = INLINE_IMAGE_END.search(drawing, mu.fz_tell(reader))
     if end is None:
         return None
     mu.fz_seek(reader, end.end(), 0)

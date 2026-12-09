@@ -12,17 +12,16 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-from squidpdf.core.pdf.lowlevel.erase_gaps import ERASING_MARK, ReachedText
-from squidpdf.core.pdf.lowlevel.lexing import lexer_of, tokens_in
+from squidpdf.core.pdf.lowlevel.lexing import INLINE_IMAGE_END, lexer_of, tokens_in
 from squidpdf.core.pdf.lowlevel.objects import pdf_of
 from squidpdf.core.pdf.lowlevel.pages import as_pymupdf_rect, to_pdf_matrix, unturned
+from squidpdf.core.pdf.lowlevel.sanitizing import sanitizing_factory
 from squidpdf.core.types import Rect
 
 # A marked-content point (`MP`), which draws nothing and every reader skips.
 _MARK = "/{name} MP"
 _MARKS = re.compile(rb"/Redraw\d+ MP")
 _MARK_NAME = re.compile(rb"/Redraw\d+")
-_INLINE_IMAGE_END = re.compile(rb"EI(?=[\x00-\x20</]|\Z)")
 _MATRIX_NUMBERS = 6
 # A text object's settings outlast its ET: a redraw at its mark sets each back as a page starts.
 _TEXT_SETTINGS_AT_START = b"100 Tz 0 Tc 0 Tw 0 Ts 0 Tr"
@@ -39,46 +38,37 @@ class RedrawPlace:
     box: Rect  # the erased box, on the page, that a redraw starting inside it belongs to
 
 
-@dataclass(frozen=True, slots=True)
-class Marked:
-    places: list[RedrawPlace]
-    reached: list[ReachedText]  # each text object `ERASING_MARK` follows, in order
-
-
 @dataclass(frozen=True, slots=True, eq=False)
 class RedrawPlaces:
     doc: pymupdf.Document
 
-    def mark(self, page: int, boxes: dict[str, Rect]) -> Marked:
-        """`boxes` by the name each mark takes; a box no text object draws in gets none.
-
-        Each text object a box touches gets `ERASING_MARK` too, for `EraseGaps`.
-        """
+    def mark(self, page: int, boxes: dict[str, Rect]) -> list[RedrawPlace]:
+        """`boxes` by the name each mark takes; a box no text object draws in gets none."""
         mu = pymupdf.mupdf
         pdf = pdf_of(self.doc)
         in_pdf = to_pdf_matrix(self.doc, page)
         # A mark reaches the filter's output only as content run through it: each a stream.
         streams = {name: _stream_of(pdf, _MARK.format(name=name)) for name in boxes}
-        erasing = _stream_of(pdf, ERASING_MARK)
-        edges = {name: _edges_of(as_pymupdf_rect(box) * in_pdf) for name, box in boxes.items()}
         marks = _Marks(
-            unmarked=dict(edges), streams=streams, boxes=list(edges.values()), erasing=erasing
+            unmarked={
+                name: _edges_of(as_pymupdf_rect(box) * in_pdf) for name, box in boxes.items()
+            },
+            streams=streams,
         )
         options = mu.PdfFilterOptions()
         options.recurse = 0
         options.instance_forms = 0
         options.ascii = 1
         options.no_update = 0
-        factory = _marking_factory(_marking_filter(marks))
+        factory = sanitizing_factory(_marking_filter(marks))
         options.add_factory(factory.internal())
         try:
             with unturned(self.doc, page) as pdf_page:
                 mu.pdf_filter_page_contents(pdf, pdf_page, options)
         finally:
-            for stream in [*streams.values(), erasing]:
+            for stream in streams.values():
                 mu.pdf_delete_object(pdf, mu.pdf_to_num(stream))
-        places = [RedrawPlace(name, box=boxes[name]) for name in sorted(marks.marked)]
-        return Marked(places, reached=marks.reached)
+        return [RedrawPlace(name, box=boxes[name]) for name in sorted(marks.marked)]
 
     def back_to_page(self, page: int) -> dict[str, bytes]:
         """By each mark's name, what undoes the transform the page set before it."""
@@ -121,25 +111,13 @@ def _written(matrix: pymupdf.Matrix) -> bytes:
 class _Marks:
     unmarked: dict[str, _Edges]  # the boxes no text object has drawn in yet
     streams: dict[str, pymupdf.mupdf.PdfObj] = field(repr=False)
-    boxes: list[_Edges]
-    erasing: pymupdf.mupdf.PdfObj = field(repr=False)
     drew_in: set[str] = field(default_factory=set)  # the boxes the text object so far drew in
-    letters: int = 0  # the text object's so far
-    touching: list[int] = field(default_factory=list)  # of those, each a box touches
-    reached: list[ReachedText] = field(default_factory=list)
     marked: set[str] = field(default_factory=set)
 
-    def note(self, letter: _Edges) -> None:
+    def note(self, letter: pymupdf.mupdf.fz_rect) -> None:
         """Plain numbers, not PyMuPDF's own test: it runs for each letter and each box."""
-        # Touching, not by its middle: the erase takes a letter its box only reaches.
-        if any(_touches(letter, box) for box in self.boxes):
-            self.touching.append(self.letters)
-        self.letters += 1
-        if not self.unmarked:
-            return
         # By its middle: a letter's box reaches into the lines above and below.
-        left, top, right, bottom = letter
-        middle = ((left + right) / 2, (top + bottom) / 2)
+        middle = ((letter.x0 + letter.x1) / 2, (letter.y0 + letter.y1) / 2)
         x, y = _SINGLE_PRECISION_POINT.unpack(_SINGLE_PRECISION_POINT.pack(*middle))
         for name, (x0, y0, x1, y1) in self.unmarked.items():
             if x0 <= x < x1 and y0 <= y < y1:
@@ -152,17 +130,7 @@ class _Marks:
         for name in names:
             del self.unmarked[name]
         self.drew_in = set()
-        erasing = [self.erasing] if self.touching else []
-        if self.touching:
-            self.reached.append(ReachedText(self.letters, frozenset(self.touching)))
-        self.letters, self.touching = 0, []
-        return erasing + [self.streams[name] for name in names]
-
-
-def _touches(letter: _Edges, box: _Edges) -> bool:
-    left, top, right, bottom = letter
-    x0, y0, x1, y1 = box
-    return left <= x1 and x0 <= right and top <= y1 and y0 <= bottom
+        return [self.streams[name] for name in names]
 
 
 def _marking_filter(marks: _Marks) -> pymupdf.mupdf.PdfSanitizeFilterOptions2:
@@ -185,9 +153,9 @@ def _marking_filter(marks: _Marks) -> pymupdf.mupdf.PdfSanitizeFilterOptions2:
             bbox: object,
             *_rest: object,
         ) -> int:
-            letter = mu.ll_fz_transform_rect(bbox, mu.ll_fz_concat(trm, ctm))
-            # Read once: each read of a field is a call into MuPDF.
-            marks.note((letter.x0, letter.y0, letter.x1, letter.y1))
+            # Every box marked: nothing a later letter draws in is left to learn.
+            if marks.unmarked:
+                marks.note(mu.ll_fz_transform_rect(bbox, mu.ll_fz_concat(trm, ctm)))
             return 0
 
         def after_text_object(
@@ -197,33 +165,6 @@ def _marking_filter(marks: _Marks) -> pymupdf.mupdf.PdfSanitizeFilterOptions2:
                 mu.ll_pdf_process_raw_contents(chain, pdf, stream.m_internal, None)
 
     return Marking()
-
-
-def _marking_factory(
-    marking: pymupdf.mupdf.PdfSanitizeFilterOptions2,
-) -> pymupdf.mupdf.PdfFilterFactory2:
-    """As PyMuPDF makes its own: what MuPDF calls for a filter hands back ours."""
-    mu = pymupdf.mupdf
-
-    class Factory(pymupdf.mupdf.PdfFilterFactory2):
-        def __init__(self) -> None:
-            super().__init__()
-            self.use_virtual_filter()
-
-        def filter(  # noqa: PLR0917 (MuPDF's callback)
-            self,
-            _ctx: object,
-            doc: object,
-            chain: object,
-            struct_parents: int,
-            transform: object,
-            options: object,
-        ) -> object:
-            return mu.ll_pdf_new_sanitize_filter(
-                doc, chain, struct_parents, transform, options, marking.internal()
-            )
-
-    return Factory()
 
 
 def _stream_of(pdf: pymupdf.mupdf.PdfDocument, content: str) -> pymupdf.mupdf.PdfObj:
@@ -256,7 +197,7 @@ def _transforms_at_marks(written: bytes) -> dict[str, pymupdf.Matrix]:
             continue
         # An inline image's data isn't content: past it, at its EI.
         if word == b"ID":
-            end = _INLINE_IMAGE_END.search(written, mu.fz_tell(reader))
+            end = INLINE_IMAGE_END.search(written, mu.fz_tell(reader))
             mu.fz_seek(reader, len(written) if end is None else end.end(), 0)
         if word == b"MP" and _MARK_NAME.fullmatch(last_name):
             at_marks[last_name.removeprefix(b"/").decode()] = state.transform

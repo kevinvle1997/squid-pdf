@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 import pymupdf
+
+INLINE_IMAGE_END = re.compile(rb"EI(?=[\x00-\x20</]|\Z)")
 
 
 def lexer_of(written: bytes) -> tuple[pymupdf.mupdf.FzStream, pymupdf.mupdf.PdfLexbuf]:
