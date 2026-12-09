@@ -645,6 +645,13 @@ def redacted_by(steps: Sequence[Step]) -> list[Redacted]:
     return [step for step in steps if isinstance(step, Redacted)]
 
 
+def replaced_by(steps: Sequence[Step]) -> list[Span]:
+    """The spans a replace erases, alone or in its line's edit."""
+    return [
+        span for step in steps if not isinstance(step, Redacted) for span in _erased_by(step)
+    ]
+
+
 def _erased_by(step: Step) -> list[Span]:
     if isinstance(step, Redacted):
         return list(step.runs)

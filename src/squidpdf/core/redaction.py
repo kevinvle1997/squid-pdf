@@ -4,7 +4,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
 from itertools import pairwise, product
@@ -90,7 +90,17 @@ class RedactionCheck:
     def kept_by(self, page: int, erased: Sequence[Rect]) -> list[DrawnGlyph]:
         reached = [box.grown(constants.ROUNDED_PT) for box in erased]
         taken = [letter for box in self.driver.letters_in(page, reached) for letter in box]
-        return _less(_letters_of(self.driver.drawn_glyphs(page)), taken, near=_same_place)
+        return _less(_letters_of(self.driver.drawn_glyphs(page)), taken)
+
+    def kept_outside(self, page: int, erased: Sequence[Rect]) -> list[DrawnGlyph]:
+        """A ligature's later letters start where its first does, but are read further on."""
+        reached = [box.grown(constants.ROUNDED_PT) for box in erased]
+        kept = self.kept_by(page, erased)
+        return [glyph for glyph in kept if not any(_starts_in(glyph, box) for box in reached)]
+
+    def gone_from(self, page: int, kept: Sequence[DrawnGlyph]) -> list[DrawnGlyph]:
+        """Those of `kept` the page no longer draws where they were: moved, or not drawn."""
+        return _less(list(kept), _letters_of(self.driver.drawn_glyphs(page)))
 
     def drawn_elsewhere(
         self,
@@ -103,8 +113,8 @@ class RedactionCheck:
     ) -> DrawnElsewhere:
         drawn = self.driver.drawn_glyphs(page)
         now = _letters_of(drawn)
-        gone = _less(list(kept), now, near=_same_place)
-        new = _less(now, kept, near=_same_place)
+        gone = _less(list(kept), now)
+        new = _less(now, kept)
         went = [[glyph for glyph in gone if _starts_on_line_of(glyph, span)] for span in rests]
 
         runs = _runs(_not_on(new, lines), among=now)
@@ -240,23 +250,47 @@ def _letters_of(glyphs: list[DrawnGlyph]) -> list[DrawnGlyph]:
 
 
 def _less[Glyph: (DrawnGlyph, PlacedLetter), Other: (DrawnGlyph, PlacedLetter)](
-    glyphs: list[Glyph],
-    others: Sequence[Other],
-    *,
-    near: Callable[[Other, Glyph], bool],
+    glyphs: list[Glyph], others: Sequence[Other]
 ) -> list[Glyph]:
-    spares: dict[str, list[Other]] = {}
-    for other in others:
-        spares.setdefault(other.letter, []).append(other)
+    """Each takes the first of `others` in its place, by cell: a page can draw thousands."""
+    spares: dict[_Cell, list[int]] = {}
+    for at, other in enumerate(others):
+        spares.setdefault(_cell_of(other), []).append(at)
+    taken: set[int] = set()
     left: list[Glyph] = []
     for glyph in glyphs:
-        spare = spares.get(glyph.letter, [])
-        found = [at for at, other in enumerate(spare) if near(other, glyph)]
-        if not found:
+        near = [
+            at
+            for cell in _cells_around(_cell_of(glyph))
+            for at in spares.get(cell, [])
+            if at not in taken and _same_place(others[at], glyph)
+        ]
+        if not near:
             left.append(glyph)
             continue
-        spare.pop(found[0])
+        taken.add(min(near))
     return left
+
+
+type _Cell = tuple[str, int, int]
+
+
+def _cell_of(glyph: DrawnGlyph | PlacedLetter) -> _Cell:
+    """Cells as wide as the nearness, so a near one is in the same cell or the next."""
+    x, y = glyph.origin
+    width = constants.MOVED_PT
+    return (glyph.letter, math.floor(x / width), math.floor(y / width))
+
+
+def _cells_around(cell: _Cell) -> Iterator[_Cell]:
+    letter, column, row = cell
+    for across, down in product((-1, 0, 1), repeat=2):
+        yield (letter, column + across, row + down)
+
+
+def _starts_in(glyph: DrawnGlyph, box: Rect) -> bool:
+    x, y = glyph.origin
+    return box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1
 
 
 def _same_place(was: DrawnGlyph | PlacedLetter, now: DrawnGlyph | PlacedLetter) -> bool:

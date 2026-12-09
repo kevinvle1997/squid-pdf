@@ -53,6 +53,7 @@ from squidpdf.editing.errors import (
 from squidpdf.editing.redaction import redactions_of
 from squidpdf.editing.replies import notice_info
 from squidpdf.editing.types import Exported, FileNotice, Replaced, Saved
+from squidpdf.editing.untouched_text import untouched_text_of
 
 _EXPORTED = "export.pdf"
 _PRODUCER = "squidpdf"
@@ -176,9 +177,11 @@ def save_edited(
     redactions = redactions_of(
         engine, resolved, list(resolved.redacted.values()), edited=edited
     )
+    untouched = untouched_text_of(engine, planned.steps)
     # Before the edits: a redaction takes its words out of the mark as from every hidden copy.
     engine.mark_changed_by(_PRODUCER, datetime.now(UTC))
     applied = apply_edits(engine, resolved, planned)
+    untouched.check(engine)
     notices: list[Message] = []
     engine.turn_pages(resolved.turns)
     renumbered = order != list(range(resolved.page_count))

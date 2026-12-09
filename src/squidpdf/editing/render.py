@@ -59,6 +59,7 @@ from squidpdf.editing.types import (
     Rendered,
     SpanNotice,
 )
+from squidpdf.editing.untouched_text import untouched_text_of
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -134,9 +135,11 @@ def _draw_regions(
         redactions = redactions_of(
             engine, resolved, redacted_by(steps), edited=edited_by(steps)
         )
+        untouched = untouched_text_of(engine, steps)
         ran = run(engine, steps)
         verdicts = verdicts_of(fits, ran)
         redaction_per_span = redactions.drawn(engine)
+        moved = untouched.said(engine)
         images = _draw(engine, regions, drawn_pages=drawn_pages)
 
     return Rendered(
@@ -147,7 +150,7 @@ def _draw_regions(
         verdicts=verdicts.replaces,
         insert_verdicts=verdicts.inserts,
         skipped=resolved.skipped,
-        notices=ran.notices + _said_of_redactions(redaction_per_span),
+        notices=ran.notices + moved + _said_of_redactions(redaction_per_span),
         redactions=redaction_per_span,
     )
 
