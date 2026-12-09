@@ -43,6 +43,7 @@ from tests.conftest import (
     TAGGED_LINES,
     cannot_cut,
     each_letter,
+    field_line_of,
     new_object,
     new_stream,
     not_erasing,
@@ -727,7 +728,7 @@ def _kept_in(pdf: pymupdf.Document) -> dict[str, object]:
             pdf.xref_get_key(field.xref, "RV"),
         ),
         "undrawable_field": (
-            pdf.xref_get_key(undrawable, "V"),
+            pdf.xref_get_key(field_line_of(pdf, undrawable)[-1], "V"),
             pdf.xref_get_key(undrawable, "AP"),
         ),
         "choice": (choice.field_value, pdf.xref_get_key(choice.xref, "Opt")),

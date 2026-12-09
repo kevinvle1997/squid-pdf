@@ -564,7 +564,8 @@ def with_hidden_copies(hidden_copies: Collection[str]) -> bytes:
     if "undrawable_field" in hidden_copies:
         undrawable = _add_field(page, "sealed", REDACTED_NAME, top=400, left=320)
         # No kind (FT), so MuPDF can't draw it again; a viewer shows its old drawing.
-        doc.xref_set_key(undrawable, "FT", "null")
+        for node in field_line_of(doc, undrawable):
+            doc.xref_set_key(node, "FT", "null")
     if "choice" in hidden_copies:
         choice = _add_field(page, "pick", CHOSEN, top=450, kind=_CHOICE_FIELD)
         doc.xref_set_key(choice, "Opt", f"[({CHOSEN}) [(2) ({REDACTED_NAME})]]")
@@ -649,6 +650,16 @@ def _add_field(
     field.rect = pymupdf.Rect(left, top, left + 228, top + 20)
     field.text_fontsize = 12
     return page.add_widget(field).xref
+
+
+def field_line_of(doc: pymupdf.Document, widget: int) -> list[int]:
+    """A widget and the fields above it: PyMuPDF 2 keeps a field's kind and value a level up."""
+    line = [widget]
+    kind, parent = doc.xref_get_key(widget, "Parent")
+    while kind == "xref":
+        line.append(int(parent.split()[0]))
+        kind, parent = doc.xref_get_key(line[-1], "Parent")
+    return line
 
 
 def _add_button(page: pymupdf.Page, caption: str) -> None:
