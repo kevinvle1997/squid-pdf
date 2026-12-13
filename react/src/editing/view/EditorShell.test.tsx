@@ -852,6 +852,26 @@ describe("find and replace", () => {
     await expect.element(screen.getByRole("button", { name: "was there" })).toBeInTheDocument();
   });
 
+  test("a double-click on Change all changes each place once, and it stays off until the count is back", async () => {
+    const screen = await openEditor();
+    await drawnButton(screen);
+    const bar = await findWords(screen, "here");
+    await bar.getByRole("textbox", { name: "Change to" }).fill("in here");
+    const changeAll = bar.getByRole("button", { name: "Change all" });
+    await expect.element(changeAll).toBeEnabled();
+    // Both clicks land on the button: a double-click's second misses it where the count's new words move it.
+    const button = changeAll.element() as HTMLButtonElement;
+    button.click();
+    button.click();
+    await expect.element(screen.getByRole("button", { name: "was in here", exact: true })).toBeInTheDocument();
+    await expect.element(bar.getByText(/^Changed 1 place/)).toBeVisible();
+    await expect.element(changeAll).toBeDisabled();
+
+    await bar.getByRole("textbox", { name: "Change to" }).fill("in there");
+    await expect.element(bar.getByText(/^1 place will look/)).toBeVisible();
+    await expect.element(changeAll).toBeEnabled();
+  });
+
   test("Change all is off while every place found would be left empty, and the count says why", async () => {
     const screen = await openEditor();
     await drawnButton(screen);

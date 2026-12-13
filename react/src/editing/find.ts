@@ -508,6 +508,8 @@ function changeAllEditsOf(
 
 export function changeAll(editor: Editor): void {
   const state = editor.store.get();
+  // A repeat press: the bar still says what the last one changed, and no count has been shown since.
+  if (state.find.changed !== null) return;
   const { typed, ended } = typingEnd(state, true);
   const find = { ...caughtUp(state.find), changedAll: state.find.changedAll + 1 };
   // Emptying a span is redaction's job, so nothing to change to changes nothing.

@@ -120,7 +120,11 @@ function FindFields() {
         {find.changed !== null && <ChangedWords changed={find.changed} sentences={sentences} />}
         {find.changed === null && searched && <Counted count={count} sentences={sentences} />}
       </span>
-      <Button onPress={() => changeAll(editor)} onKeyDown={closeOnEscape} isDisabled={!canChange}>
+      <Button
+        onPress={() => changeAll(editor)}
+        onKeyDown={closeOnEscape}
+        isDisabled={!canChange || find.changed !== null}
+      >
         Change all
       </Button>
       <Shortcut keys="Esc">

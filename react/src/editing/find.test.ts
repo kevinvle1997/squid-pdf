@@ -199,6 +199,20 @@ describe("find", () => {
     expect(afterChangeAll()).toBe(false);
   });
 
+  test("Change all pressed again while the bar still says what it changed changes nothing more", () => {
+    typeQueryAndWait(DATE);
+    typeReplacementAndWait(`${DATE} or so`);
+    changeAll(editor);
+    changeAll(editor);
+    expect(editor.store.get().reading.spans.get("first")?.text).toBe(`was ${DATE} or so`);
+    expect(editor.store.get().find.changed).toBe(2);
+
+    undo(editor);
+    expect(editor.store.get().reading.spans.get("first")).toBeUndefined();
+    changeAll(editor);
+    expect(editor.store.get().reading.spans.get("first")?.text).toBe(`was ${DATE} or so`);
+  });
+
   test("Change all leaves as it was a place it would leave empty, as typing does, and the count says so first", () => {
     const spans = [aSpan({ id: "date", text: DATE }), aSpan({ id: "first", text: `was ${DATE}` })];
     const doc = aDoc({ sentences: PSEUDO_SENTENCES, spans, fonts: DOC.fonts });
