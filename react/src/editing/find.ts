@@ -11,15 +11,15 @@ import {
   scrollingTo,
   unsplitOf,
 } from "./editor";
-import { fitOf, type LineScale, lineWidthPt, runsPast, settingOf, wayDrawn } from "./fit";
+import { fitOf, type LineScale, lineFitOf, lineWidthPt, runsPast, settingOf, wayDrawn } from "./fit";
 import { entriesOf, historyReducer, spansOf } from "./history";
-import { type DrawnRun, lineDrawnAs } from "./lines";
+import { type DrawnRun, type Line, lineDrawnAs, rulesFor } from "./lines";
 import { type FindOptions, type Match, matchesIn, replacedIn } from "./matching";
 import type { PageState } from "./page";
 import { differing, type Reading, type SpanReading, textIn, textOf } from "./project";
 import type { Drawn } from "./render";
 import { type FontsByObject, fontOf } from "./spanFonts";
-import { finish, isEmpty, keptEditOf, typingEnd } from "./typing";
+import { finish, isEmpty, keptEditOf, redrawnVerdictsOf, typedRunsIn, typingEnd } from "./typing";
 import { editVerdictOf } from "./verdicts";
 import { fillCounted, sentenceOrNothing } from "./words";
 
@@ -103,9 +103,13 @@ function placesToSearch(
   return places;
 }
 
+function isLeftOut(span: SpanInfo, reading: Reading): boolean {
+  return reading.deleted.has(span.page) || span.form_field || reading.spans.get(span.id)?.redacted != null;
+}
+
 function runOf(span: SpanInfo, { reading, typed }: Omit<Searching, "find">): FoundRun | null {
   const now = reading.spans.get(span.id);
-  if (reading.deleted.has(span.page) || span.form_field || now?.redacted) return null;
+  if (isLeftOut(span, reading)) return null;
   const kept = typed !== null && spansOf(typed).includes(span.id) ? typed : undefined;
   const text = kept === undefined ? textIn(reading, span) : textOf(kept, span);
   const strategy = kept === undefined ? now?.strategy : kept.strategy;
@@ -149,6 +153,12 @@ function runsWithout(texts: readonly string[], { start, end, typed }: Match & { 
     placed = true;
     return run.slice(0, from) + typed + run.slice(to);
   });
+}
+
+/** The line a place is, where it was searched as one text. */
+function wholeLineOf(found: Found, lines: Layout["lines"]): Line | undefined {
+  const line = lines.get(found.id);
+  return line?.spans.length === found.runs.length ? line : undefined;
 }
 
 function foundNow(state: EditorState): Found[] {
@@ -319,17 +329,36 @@ function wouldEmpty({ text, matches }: Found, replacement: string): boolean {
 interface Judging {
   readonly drawn: Drawn;
   readonly fonts: FontsByObject;
+  readonly lines: Layout["lines"];
   readonly replacement: string;
   readonly rules: FitRules;
 }
 
 function looksDifferent(found: Found, judging: Judging): boolean {
   const replaced = judging.replacement === "" ? null : runsReplacedIn(found, judging.replacement);
+  const asLine = replaced === null ? null : changedLineLooksDifferent(found, replaced, judging);
+  if (asLine !== null) return asLine;
   return runMatchesOf(found.runs, found.matches).some(([run, inRun], index) => {
     if (inRun.length === 0) return false;
     const judged = replaced === null ? run : { ...run, text: replaced[index] ?? run.text, strategy: undefined };
     return runLooksDifferent(judged, judging);
   });
+}
+
+/** A line Change all changes, as its field says of the same words typed by hand; null for any other place. */
+function changedLineLooksDifferent(
+  found: Found,
+  replaced: readonly string[],
+  { drawn, fonts, lines, rules }: Judging,
+): boolean | null {
+  const line = wholeLineOf(found, lines);
+  const runs = line === undefined ? null : typedRunsIn(fonts, { line, typed: replaced });
+  const changes = found.runs.some((run, index) => replaced[index] !== run.text);
+  if (line === undefined || runs === null || !changes) return null;
+  const lineRules = rulesFor(line, rules);
+  const fit = lineFitOf(runs, { roomPt: line.roomPt, rules: lineRules });
+  if (runsPast(fit.deltaPt, fit.roomPt, lineRules)) return true;
+  return redrawnVerdictsOf(drawn, { runs, fit, asked: undefined }).some(({ verdict }) => verdict.fidelity !== "exact");
 }
 
 function runLooksDifferent({ span, text, strategy }: FoundRun, { drawn, fonts, rules }: Judging): boolean {
@@ -344,7 +373,8 @@ export function findCount(state: EditorState): FindCount {
   const { find, doc, layout, drawn } = state;
   const found = foundNow(state);
   const changing = found.filter((each) => !wouldEmpty(each, find.judgedReplacement));
-  const judging = { drawn, fonts: layout.fonts, replacement: find.judgedReplacement, rules: doc.fit };
+  const { fonts, lines } = layout;
+  const judging = { drawn, fonts, lines, replacement: find.judgedReplacement, rules: doc.fit };
   const mismatches = changing.filter((each) => looksDifferent(each, judging)).length;
   return { places: found.length, mismatches, leftAsTheyAre: found.length - changing.length };
 }
@@ -459,9 +489,8 @@ function changeAllEditsOf(
   const done = new Set<string>();
   return [...replaced].flatMap(([spanId, text]): (Replace | ReplaceRuns)[] => {
     const line = layout.lines.get(spanId);
-    const othersChanged = line?.spans.some((span) => span.id !== spanId && replaced.has(span.id)) ?? false;
-    const edited = reading.spans.get(spanId)?.lineEdit !== undefined;
-    if (line === undefined || !(edited || othersChanged)) {
+    // Searched span by span, a line changes so too: the server refuses a line's edit over redacted words.
+    if (line === undefined || line.spans.some((span) => isLeftOut(span, reading))) {
       return [{ kind: "replace", span_id: spanId, text }];
     }
     if (done.has(line.id)) return [];
