@@ -19,6 +19,7 @@ _LEFT = 72
 _SENTENCE_AT = (_LEFT, 100)
 _BILL = (("Please pay the full ", "helv"), ("total", "hebo"), (" today.", "helv"))
 _BILL_AT = (_LEFT, 160)
+_DATED = (("Jan", "helv"), (" ", "hebo"), ("2022", "helv"))
 _RULE_GAP = 6
 _FAR = (480, 400)
 _MOVED = 0.05  # a run further than this from where it was has moved: MOVED_PT
@@ -89,6 +90,27 @@ def test_a_line_edited_as_one_keeps_each_runs_font_and_moves_the_runs_after_the_
         _drawn(saved, text)["font"] for text in ("Text is now grouped into", "(one style).")
     ]
     assert_equal(["Bold" in font for font in plain], [False, False], "the rest, still plain")
+
+
+def _spaced_page() -> bytes:
+    """Its space is a run in a font of its own, as a browser's print to PDF draws one."""
+    doc = pymupdf.open()
+    write_runs(doc.new_page(), _DATED, origin=_SENTENCE_AT, size=_SIZE)
+    return doc.tobytes()
+
+
+def test_a_line_whose_space_is_a_run_of_its_own_is_edited(mine):
+    doc = upload(mine, _spaced_page()).json()
+    spans = _line_of(doc, "Jan")
+    # Longer, so the runs after it move: the space is erased to be drawn again.
+    edit = _typed(spans, ["June", " ", "2022"])
+
+    notices = render(mine, doc, [edit], [around(spans[0])]).json()["notices"]
+    saved = _exported(mine, doc, [edit])
+
+    assert_equal(notices, [], "what's said of the line")
+    words = [span["text"].strip() for span in saved if span["text"].strip()]
+    assert_equal(words, ["June", "2022"], "the words the saved page draws")
 
 
 def test_a_line_typed_past_its_room_says_so_and_shrunk_leaves_the_runs_after_it_in_place(

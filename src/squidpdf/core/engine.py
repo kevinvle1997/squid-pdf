@@ -226,7 +226,7 @@ class Engine:
             page, [span.bbox.grown(constants.ROUNDED_PT) for span in spans]
         )
         pairs = zip(spans, texts, strict=True)
-        return [span for span, left in pairs if any_word_left(span.text, left)]
+        return [span for span, left in pairs if _still_drawn(span, left)]
 
     def _read_before_erasing(self, spans: list[Span], lines: Sequence[LineToDraw]) -> None:
         """Erasing can delete a font no text on the page uses any more, so read first."""
@@ -356,6 +356,11 @@ def face_widths(face: Face) -> dict[str, float]:
     """Read anew, not kept: the list reads every face, which would then stay in its worker."""
     font_file = face_bytes_anew(face)
     return letter_widths(open_face(font_file), coverage_of(font_file).previewed_letters())
+
+
+def _still_drawn(span: Span, left: str) -> bool:
+    """A span of only spaces draws nothing, so an erase leaves none of it."""
+    return bool(span.text.strip()) and any_word_left(span.text, left)
 
 
 def _share_covered(boxes: list[Rect], page: Page) -> float:
