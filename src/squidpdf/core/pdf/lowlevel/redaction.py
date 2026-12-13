@@ -7,8 +7,11 @@ from dataclasses import dataclass
 import pymupdf
 
 from squidpdf.core.pdf.lowlevel.objects import (
+    PDF_NULL,
+    TAGGED_OBJECT,
     bytes_of,
     each_reached,
+    each_tag,
     has_subtype,
     items_of,
     pdf_of,
@@ -82,14 +85,31 @@ class PageRedaction:
         self, page: int, boxes: list[Rect], *, holding: Callable[[str], bool] | None = None
     ) -> None:
         """From Annots: PyMuPDF's links leave out what MuPDF can't follow, as a script."""
+        mu = pymupdf.mupdf
         listed = _listed_annotations(self.doc, page)
         boxes_shown = list(map(as_pymupdf_rect, boxes))
+        dropped: set[int] = set()
         for link in _links_on(self.doc, page):
             over = any(link.area.intersects(box) for box in boxes_shown)
-            held = holding is None or any(map(holding, _texts_of_link(link.annotation)))
+            action = mu.pdf_dict_get(link.annotation, mu.PDF_ENUM_NAME_A)
+            held = holding is None or any(map(holding, texts_of_action(action)))
             if over and held:
-                pymupdf.mupdf.pdf_array_delete(listed, link.place)
+                dropped.add(mu.pdf_to_num(link.annotation))
+                mu.pdf_array_delete(listed, link.place)
+        self._take_out_of_file(dropped)
         _sync_links(self.doc, page)
+
+    def _take_out_of_file(self, links: set[int]) -> None:
+        """Off its page a link stays in the file, its words with it, while anything names it."""
+        # Written in Annots itself, a link has no number, and went with its place there.
+        numbered = links - {0}
+        if not numbered:
+            return
+        for tag in each_tag(self.doc):
+            _unname(tag, numbered)
+        # Emptied too: whatever else names it then reaches nothing.
+        for number in numbered:
+            self.doc.update_object(number, PDF_NULL)
 
     def link_boxes(self, page: int) -> list[Rect]:
         areas = [link.area for link in _links_on(self.doc, page)]
@@ -117,10 +137,30 @@ def _links_on(doc: pymupdf.Document, page: int) -> Iterator[_Link]:
         )
 
 
-def _texts_of_link(annotation: pymupdf.mupdf.PdfObj) -> list[str]:
+def _unname(tag: pymupdf.mupdf.PdfObj, links: set[int]) -> None:
+    """A tag names a link as its one kid or among them; its other kids stay as they were."""
+    mu = pymupdf.mupdf
+    kids = mu.pdf_dict_get(tag, mu.PDF_ENUM_NAME_K)
+    if _names_one_of(kids, links):
+        mu.pdf_dict_del(tag, mu.PDF_ENUM_NAME_K)
+        return
+    # From the end, so each deletion leaves the places still to read where they were.
+    for place in reversed(range(mu.pdf_array_len(kids))):
+        if _names_one_of(mu.pdf_array_get(kids, place), links):
+            mu.pdf_array_delete(kids, place)
+
+
+def _names_one_of(kid: pymupdf.mupdf.PdfObj, links: set[int]) -> bool:
+    mu = pymupdf.mupdf
+    named = mu.pdf_dict_gets(kid, TAGGED_OBJECT)
+    return bool(mu.pdf_is_indirect(named)) and mu.pdf_to_num(named) in links
+
+
+def texts_of_action(first: pymupdf.mupdf.PdfObj) -> list[str]:
+    """What a link's action and each one after it (Next) say: an address, a file's name."""
     mu = pymupdf.mupdf
     texts: list[str] = []
-    for action in each_reached(mu.pdf_dict_get(annotation, mu.PDF_ENUM_NAME_A), ("Next",)):
+    for action in each_reached(first, ("Next",)):
         for value in values_of(action):
             held = values_of(value) if mu.pdf_is_dict(value) else [value]
             texts += [

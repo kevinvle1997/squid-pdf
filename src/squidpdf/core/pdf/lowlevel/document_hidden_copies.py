@@ -18,9 +18,11 @@ from squidpdf.core.pdf.lowlevel.fields import (
 from squidpdf.core.pdf.lowlevel.objects import (
     HIDDEN_COPY_KEYS,
     PDF_NULL,
+    TAGGED_OBJECT,
     bytes_of,
     dictionaries_in,
     each_reached,
+    each_tag,
     has_subtype,
     items_of,
     keys_of,
@@ -31,6 +33,7 @@ from squidpdf.core.pdf.lowlevel.objects import (
     text_of,
     values_of,
 )
+from squidpdf.core.pdf.lowlevel.redaction import texts_of_action
 from squidpdf.core.pdf.xmp import readings_of, xml_of, xml_strings, xml_written
 from squidpdf.core.types import CopyPlace, HiddenCopy
 
@@ -41,8 +44,6 @@ _INFO_TITLE = "Title"
 _BOOKMARK_TITLE = "Title"
 
 _NEXT_BOOKMARKS = ("Next", "First")
-
-_TAG_KIDS = ("K",)
 
 _FIELD_RESET = "DV"
 
@@ -64,9 +65,13 @@ _FIELD_CHOSEN = "I"
 
 _APPEARANCE = "AP"
 
+_ACTION = "A"
+
 _CAPTIONS = ("CA", "RC", "AC")
 
-type _Writing = Literal["text", "required_text", "whole", "field_value", "options", "drawing"]
+type _Writing = Literal[
+    "text", "required_text", "whole", "field_value", "options", "drawing", "action"
+]
 
 _FIELD_SHOWN: tuple[_Writing, ...] = ("field_value", "options")
 
@@ -126,10 +131,21 @@ class DocumentHiddenCopies:
             yield _Entry("form_fields", field, _FIELD_OPTIONS, "options")
             yield _Entry("form_fields", field, _FIELD_DESCRIPTION, "text")
             yield _Entry("form_fields", field, _FIELD_SEED_VALUES, "whole")
-        tags = mu.pdf_dict_get(root, mu.PDF_ENUM_NAME_StructTreeRoot)
-        for element in each_reached(mu.pdf_dict_get(tags, mu.PDF_ENUM_NAME_K), _TAG_KIDS):
+        yield from self._tag_entries()
+
+    def _tag_entries(self) -> Iterator[_Entry]:
+        mu = pymupdf.mupdf
+        on_a_page = {
+            mu.pdf_to_num(annotation) for _page, annotation in each_annotation(self.doc)
+        }
+        for tag in each_tag(self.doc):
             for key in HIDDEN_COPY_KEYS:
-                yield _Entry("screen_reader_text", element, key, "text")
+                yield _Entry("screen_reader_text", tag, key, "text")
+            named = mu.pdf_dict_gets(tag, TAGGED_OBJECT)
+            # A picture a tag names is a stream, and read where its page draws it.
+            is_annotation = mu.pdf_is_dict(named) and not mu.pdf_is_stream(named)
+            if is_annotation and mu.pdf_to_num(named) not in on_a_page:
+                yield from _off_page_entries(named)
 
     def _annotation_entries(self) -> Iterator[_Entry]:
         mu = pymupdf.mupdf
@@ -154,6 +170,8 @@ class DocumentHiddenCopies:
             return [words for option in items_of(value) for words in _option_words(option)]
         if writing == "drawing":
             return strings_drawn_by(pdf_of(self.doc), entry.holder, holding)
+        if writing == "action":
+            return texts_of_action(value)
         assert_never(writing)
 
     def _rewrite_entry(self, entry: _Entry, rewritten: Callable[[str], str]) -> bool:
@@ -171,6 +189,9 @@ class DocumentHiddenCopies:
             mu.pdf_dict_dels(entry.holder, entry.key)
             return True
         if writing == "drawing":
+            mu.pdf_dict_dels(entry.holder, entry.key)
+            return True
+        if writing == "action":
             mu.pdf_dict_dels(entry.holder, entry.key)
             return True
         if writing == "text":
@@ -418,11 +439,23 @@ def _comment_entries(page: int, annotation: pymupdf.mupdf.PdfObj) -> Iterator[_E
     mu = pymupdf.mupdf
     drawn_from_words = has_subtype(annotation, mu.PDF_ENUM_NAME_FreeText)
     shown = _Shown(page, mu.pdf_to_num(annotation)) if drawn_from_words else None
-    yield _Entry("comments", annotation, _APPEARANCE, "drawing", shown=shown)
-    yield _Entry("comments", annotation, _ANNOTATION_WORDS, "text", shown=shown)
+    yield from _annotation_word_entries("comments", annotation, shown=shown)
+
+
+def _off_page_entries(annotation: pymupdf.mupdf.PdfObj) -> Iterator[_Entry]:
+    """Only a tag leads to it, as to a link another tool took off its page and left."""
+    yield from _annotation_word_entries("screen_reader_text", annotation, shown=None)
+    yield _Entry("screen_reader_text", annotation, _ACTION, "action")
+
+
+def _annotation_word_entries(
+    place: CopyPlace, annotation: pymupdf.mupdf.PdfObj, *, shown: _Shown | None
+) -> Iterator[_Entry]:
+    yield _Entry(place, annotation, _APPEARANCE, "drawing", shown=shown)
+    yield _Entry(place, annotation, _ANNOTATION_WORDS, "text", shown=shown)
     for key in _COMMENT_LABELS:
-        yield _Entry("comments", annotation, key, "text", shown=shown)
-    yield _Entry("comments", annotation, _FORMATTED_WORDS, "whole", shown=shown)
+        yield _Entry(place, annotation, key, "text", shown=shown)
+    yield _Entry(place, annotation, _FORMATTED_WORDS, "whole", shown=shown)
 
 
 @dataclass(frozen=True, slots=True)
