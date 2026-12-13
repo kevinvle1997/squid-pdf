@@ -21,7 +21,7 @@ import { EditorContext, useEditor, useEditorState } from "./context";
 import { DeletedPage } from "./DeletePage";
 import styles from "./EditorShell.module.css";
 import { FindBar } from "./FindBar";
-import { isOnMarginNote, isTyping, newTextOn, pageOn, selectedIn, spanOn } from "./keys";
+import { isFindField, isOnMarginNote, isTyping, newTextOn, pageOn, selectedIn, spanOn } from "./keys";
 import { Page } from "./Page";
 import { PageList } from "./PageList";
 import { SCREEN_SCALE } from "./pageImages";
@@ -58,7 +58,8 @@ export function EditorShell({ opened, onOpen, persisted, askedAhead, feedback = 
       const { target } = event;
       const selected = selectedIn(target);
       const selecting = selected !== null && takesSelection(editor.store.get(), selected);
-      const command = commandFor(event, isTyping(target), { selecting });
+      const afterChangeAll = isFindField(target) && editor.store.get().find.afterChangeAll;
+      const command = commandFor(event, isTyping(target), { selecting, afterChangeAll });
       if (command === undefined) return;
       event.preventDefault();
       const marginNote = isOnMarginNote(target);

@@ -183,6 +183,22 @@ describe("find", () => {
     expect(editor.store.get().reading.spans.get("other")?.text).toBe(`${DATE} now`);
   });
 
+  test("from a Change all until words are typed in the bar, its fields' undo and redo are the document's", () => {
+    const afterChangeAll = () => editor.store.get().find.afterChangeAll;
+    typeQueryAndWait(DATE);
+    typeReplacementAndWait("14 June");
+    expect(afterChangeAll()).toBe(false);
+    changeAll(editor);
+    undo(editor);
+    expect(afterChangeAll()).toBe(true);
+
+    typeReplacement(editor, "15 June");
+    expect(afterChangeAll()).toBe(false);
+    changeAll(editor);
+    typeQuery(editor, "14");
+    expect(afterChangeAll()).toBe(false);
+  });
+
   test("Change all leaves as it was a place it would leave empty, as typing does, and the count says so first", () => {
     const spans = [aSpan({ id: "date", text: DATE }), aSpan({ id: "first", text: `was ${DATE}` })];
     const doc = aDoc({ sentences: PSEUDO_SENTENCES, spans, fonts: DOC.fonts });
