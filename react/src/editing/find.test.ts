@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderStrips } from "../api/client";
-import type { FitInfo, Render } from "../api/types";
+import type { FitInfo, Render, SpanInfo } from "../api/types";
 import { aDoc, aFit, aFont, aRedact, aReplace, aSpan, halfWideGlyphs, PSEUDO_SENTENCES } from "../fixtures";
 import { FIND_DELAY_MS } from "./constants";
 import { change, createEditor, type Editor, type EditorState, layoutOf, undo } from "./editor";
@@ -20,7 +20,7 @@ import {
 } from "./find";
 import type { LineScale } from "./fit";
 import { matchesIn } from "./matching";
-import { edit, troublesIn, typeInto } from "./typing";
+import { edit, finish, troublesIn, typeInto, typeIntoRuns } from "./typing";
 import { shortWarningOf } from "./verdicts";
 
 vi.mock(import("../api/client"), async (original) => ({ ...(await original()), renderStrips: vi.fn() }));
@@ -311,5 +311,59 @@ describe("a line of several runs", () => {
         ],
       },
     ]);
+  });
+
+  describe("words in one run of a line", () => {
+    const LONGER = ["Please read ", "these", " terms today."];
+    const changedByHand = (doc: typeof ON_A_LINE) => {
+      const byHand = createEditor(new File(["%PDF-"], "terms.pdf"), doc, 1);
+      edit(byHand, "bold", null);
+      typeIntoRuns(byHand, LONGER);
+      const { sentences, verdict } = troublesIn(byHand.store.get(), LONGER);
+      finish(byHand, true);
+      return { edits: byHand.store.get().reading.edits, sentences, warning: verdict && shortWarningOf(verdict) };
+    };
+
+    test("Change all moves the rest of the line along, as the same words typed by hand do, and counts it so first", () => {
+      typeQueryAndWait("the");
+      typeReplacementAndWait("these");
+      expect(changedByHand(ON_A_LINE)).toMatchObject({ sentences: [], warning: null });
+      expect(findCount(editor.store.get())).toEqual({ places: 1, mismatches: 0, leftAsTheyAre: 0 });
+
+      changeAll(editor);
+      expect(editor.store.get().reading.edits).toEqual(changedByHand(ON_A_LINE).edits);
+      expect(editor.store.get().reading.edits).toEqual([
+        { kind: "replace_runs", runs: RUNS.map(({ id }, index) => ({ span_id: id, text: LONGER[index] })) },
+      ]);
+    });
+
+    test("counts the place as looking different where the words it moves along are in a similar font", () => {
+      const similar = {
+        font: "Named",
+        fidelity: "substitute",
+        substitute: "Liberation Serif",
+        in_file: false,
+      } as const;
+      const roomy = (run: SpanInfo) => (run.id === "bold" ? { ...run, room_pt: 50 } : run);
+      const spans = RUNS.map((run) => (run.id === "after" ? { ...run, ...similar } : roomy(run)));
+      const doc = { ...ON_A_LINE, spans, fonts: [...ON_A_LINE.fonts, aFont("Named", { glyphs })] };
+      editor = createEditor(new File(["%PDF-"], "terms.pdf"), doc, 1);
+      openFind(editor);
+      typeQueryAndWait("the");
+      expect(findCount(editor.store.get()).mismatches).toBe(0);
+
+      typeReplacementAndWait("these");
+      expect(changedByHand(doc).warning).toBe("a similar font");
+      expect(findCount(editor.store.get()).mismatches).toBe(1);
+    });
+
+    test("on a line with a redaction they change alone, in their own room: a line's edit can't hold redacted words", () => {
+      change(editor, { kind: "add", edits: [aRedact("before")] });
+      typeQueryAndWait("the");
+      typeReplacementAndWait("these");
+      expect(findCount(editor.store.get())).toEqual({ places: 1, mismatches: 1, leftAsTheyAre: 0 });
+      changeAll(editor);
+      expect(editor.store.get().reading.edits).toEqual([aRedact("before"), aReplace("bold", "these")]);
+    });
   });
 });

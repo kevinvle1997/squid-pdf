@@ -49,8 +49,8 @@ import {
   sameInsert,
 } from "./newText";
 import { type Reading, textIn } from "./project";
-import { landedNewTextFitOf } from "./render";
-import { fontOf, shownNameIn } from "./spanFonts";
+import { type Drawn, landedNewTextFitOf } from "./render";
+import { type FontsByObject, fontOf, shownNameIn } from "./spanFonts";
 import type { Region } from "./splits";
 import type { SplitRefusal } from "./splitting";
 import { drawingOf } from "./substitutes";
@@ -124,9 +124,12 @@ export function lineDraftOf(line: Line, { reading, press }: { reading: Reading; 
   return { kind: "span", spanId: line.id, page, press, text, runs, ...unchosen };
 }
 
-function typedRunsIn(state: EditorState, { line, typed }: { line: Line; typed: readonly string[] }): TypedRun[] | null {
+export function typedRunsIn(
+  fonts: FontsByObject,
+  { line, typed }: { line: Line; typed: readonly string[] },
+): TypedRun[] | null {
   const runs = line.spans.flatMap((span, index) => {
-    const font = fontOf(state.layout.fonts, span);
+    const font = fontOf(fonts, span);
     return font === undefined ? [] : [{ span, font, text: typed[index] ?? "" }];
   });
   return runs.length === line.spans.length ? runs : null;
@@ -135,13 +138,13 @@ function typedRunsIn(state: EditorState, { line, typed }: { line: Line; typed: r
 function draftLineOf(state: EditorState, typed: readonly string[]): { line: Line; runs: TypedRun[]; fit: Fit } | null {
   const draft = spanDraftOf(state);
   const line = draft === null ? undefined : state.layout.lines.get(draft.spanId);
-  const runs = line === undefined ? null : typedRunsIn(state, { line, typed });
+  const runs = line === undefined ? null : typedRunsIn(state.layout.fonts, { line, typed });
   if (line === undefined || runs === null) return null;
   return { line, runs, fit: lineFitOf(runs, { roomPt: line.roomPt, rules: rulesFor(line, state.doc.fit) }) };
 }
 
-function redrawnVerdictsOf(
-  state: EditorState,
+export function redrawnVerdictsOf(
+  drawn: Drawn,
   { runs, fit, asked }: { runs: readonly TypedRun[]; fit: Fit; asked: Strategy | undefined },
 ): { run: TypedRun; verdict: Verdict }[] {
   const changed = runs.map(({ span, text }) => text !== span.text);
@@ -149,7 +152,7 @@ function redrawnVerdictsOf(
   const redrawn = runsRedrawn(changed, { movesTheRest });
   return runs.flatMap((run, index) => {
     if (!redrawn[index]) return [];
-    return [{ run, verdict: editVerdictOf(state.drawn, { ...run, strategy: asked }) }];
+    return [{ run, verdict: editVerdictOf(drawn, { ...run, strategy: asked }) }];
   });
 }
 
@@ -270,7 +273,9 @@ function lineTroublesIn(state: EditorState, typed: readonly string[]): Troubles 
   );
   const letters = [...new Set(drawings.flatMap((drawing) => letterTroublesOf(drawing, sentences)))];
   const tooLong = troublesOf(fit, { rules, sentences, drawing: { face: "", switched: [], leftOut: [] }, way });
-  const verdict = worstOf(redrawnVerdictsOf(state, { runs, fit, asked: draft.strategy }).map((each) => each.verdict));
+  const verdict = worstOf(
+    redrawnVerdictsOf(state.drawn, { runs, fit, asked: draft.strategy }).map((each) => each.verdict),
+  );
   return {
     sentences: [...letters, ...tooLong],
     kind: `${troubleKindOf(fit, rules)} ${way} ${shortWarningOf(verdict) ?? ""} ${letters.join("")}`,
@@ -463,7 +468,7 @@ export function lineNoteOf(state: EditorState, typed: readonly string[]): { note
   const { runs, fit } = typedLine;
   const { layout, doc, mutedFonts } = state;
   const notes = new Map<string, Note>();
-  for (const { run, verdict } of redrawnVerdictsOf(state, { runs, fit, asked: draft.strategy })) {
+  for (const { run, verdict } of redrawnVerdictsOf(state.drawn, { runs, fit, asked: draft.strategy })) {
     const shown = shownNameIn(layout.fonts, run.span);
     const muted = mutedFonts.has(shown);
     const note = editNote(run.span, { verdict, font: run.font, sentences: doc.sentences, muted });

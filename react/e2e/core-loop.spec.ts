@@ -436,6 +436,19 @@ test("a line with a bold word is edited in one field, each run in its own face, 
   }
 });
 
+test("Change all in a line's bold word exports with the rest of the line moved along to it", async ({ page }) => {
+  await open(page, boldSentence());
+  await page.keyboard.press("Control+f");
+  await page.getByRole("textbox", { name: "Find" }).fill("spans");
+  await page.getByRole("textbox", { name: "Change to" }).fill("span");
+  await page.getByRole("search", { name: "Find and replace" }).getByRole("button", { name: "Change all" }).click();
+  await expect(page.locator("img[data-strip]")).toHaveCount(1);
+  const { spans } = await exportedDocument(page);
+  const after = spans.find((span) => span.text.startsWith(" (one style)"));
+  // Where "span" ends: past "Text is grouped into " from the line's start at 72, by Helvetica's widths at 12 pt.
+  expect(after?.origin[0]).toBeCloseTo(208.73, 1);
+});
+
 test("a line split before a word exports with that word, and all after it, where it was", async ({ page }) => {
   await open(page, boldSentence());
   const sentence = "Text is grouped into spans (one style).";
