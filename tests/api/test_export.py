@@ -356,6 +356,29 @@ def _in_an_annotation(doc: pymupdf.Document, page: pymupdf.Page, _resources: int
     return []
 
 
+def _tag_naming(doc: pymupdf.Document, link: int, page: pymupdf.Page) -> None:
+    """A Link tag naming the link (an OBJR) after the text it sits on, as tagged files do."""
+    tags = new_object(doc)
+    kids = f"[0 <</Type/OBJR/Obj {link} 0 R>>]"
+    tag = new_object(
+        doc, f"<</Type/StructElem/S/Link/P {tags} 0 R/Pg {page.xref} 0 R/K {kids}>>"
+    )
+    doc.update_object(
+        tags, f"<</Type/StructTreeRoot/K {tag} 0 R/ParentTree <</Nums [0 {tag} 0 R]>>>>"
+    )
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{tags} 0 R")
+
+
+def _in_a_link_off_its_page(
+    doc: pymupdf.Document, page: pymupdf.Page, _resources: int
+) -> list[str]:
+    """In no page's Annots, as a tool that only unlisted the link leaves it: a tag names it."""
+    target = f"<</S/URI/URI(https://files.example/{_SCAN})>>"
+    link = new_object(doc, f"<</Type/Annot/Subtype/Link/Rect[0 0 9 9]/A {target}>>")
+    _tag_naming(doc, link, page)
+    return []
+
+
 _ELSEWHERE: dict[str, Callable[[pymupdf.Document, pymupdf.Page, int], list[str]]] = {
     "drawing": _in_an_e,
     "properties": _in_properties,
@@ -363,6 +386,7 @@ _ELSEWHERE: dict[str, Callable[[pymupdf.Document, pymupdf.Page, int], list[str]]
     "smask": _in_a_soft_mask,
     "type3": _in_a_type3_letter,
     "annotation": _in_an_annotation,
+    "link_off_its_page": _in_a_link_off_its_page,
 }
 
 
@@ -453,6 +477,7 @@ def test_a_redaction_leaves_no_hidden_copy_of_its_words_on_the_page(mine, marked
         "drawing",
         "form",
         "annotation",
+        "link_off_its_page",
         "unreadable",
         "image_bytes",
         "image_flate_tail",
@@ -1417,6 +1442,54 @@ def test_a_link_over_the_line_goes_when_it_holds_the_words_redacted(mine):
     saved = _opened(_export(mine, doc, [_redact_words(span, range(5, 18))]))
 
     assert_equal(saved[0].get_links(), [], "the links left on the page")
+
+
+_ADDRESS = "jane@acme.com"
+
+
+def _tagged_link(sent: bytes, *, on_its_page: bool) -> bytes:
+    """A link as a word processor makes and tags it, its Contents the address in UTF-16."""
+    doc = pymupdf.open(stream=sent, filetype="pdf")
+    page = doc[0]
+    [link] = page.get_links()
+    said = f"<FEFF{_ADDRESS.encode('utf-16-be').hex()}>"
+    doc.xref_set_key(link["xref"], "Contents", said)
+    doc.xref_set_key(link["xref"], "StructParent", "0")
+    _tag_naming(doc, link["xref"], page)
+    if not on_its_page:
+        doc.xref_set_key(page.xref, "Annots", "[]")
+    return doc.tobytes()
+
+
+def _spellings_of(words: str) -> list[bytes]:
+    """As a file may write a string: plain or in UTF-16, and either as hex."""
+    written = [words.encode(), words.encode("utf-16-be")]
+    return [*written, *(spelled.hex().encode() for spelled in written)]
+
+
+def _every_byte_of(saved: pymupdf.Document) -> bytes:
+    """Each object as written and each stream inflated, in lower case as hex may be either."""
+    held = (
+        saved.xref_object(xref).encode() + (saved.xref_stream(xref) or b"")
+        for xref in range(1, saved.xref_length())
+    )
+    return b" ".join(held).lower()
+
+
+@pytest.mark.parametrize("on_its_page", [True, False], ids=["on its page", "off every page"])
+def test_a_tagged_link_holding_the_words_redacted_leaves_the_file(mine, on_its_page):
+    line = f"BT /F 12 Tf 72 100 Td (Mail {_ADDRESS} now) Tj ET"
+    linked = drawn_page(line, link=(f"mailto:{_ADDRESS}", _ADDRESS))
+    doc = upload(mine, _tagged_link(linked, on_its_page=on_its_page)).json()
+    span = span_starting(doc, 0, "Mail")
+
+    saved = _opened(_export(mine, doc, [_redact_words(span, range(5, 18))]))
+
+    everything = _every_byte_of(saved)
+    for spelling in _spellings_of(_ADDRESS):
+        assert_not_in(spelling, everything, "the address, anywhere in the file")
+    tag = saved.xref_get_key(saved.pdf_catalog(), "StructTreeRoot/K/S")
+    assert_equal(tag, ("name", "/Link"), "the tag the link had, still in the tree")
 
 
 _LOWERED = 3

@@ -12,6 +12,10 @@ PDF_REFERENCE = "xref"
 
 HIDDEN_COPY_KEYS = ("ActualText", "Alt", "E")
 
+TAGGED_OBJECT = "Obj"  # in a tag's kid (an OBJR): the annotation or picture it names
+
+_TAG_KIDS = ("K",)
+
 UTF16_MARKS = (codecs.BOM_UTF16_BE, codecs.BOM_UTF16_LE)
 
 
@@ -131,6 +135,13 @@ def each_reached(
             continue
         yield node
         waiting += reversed([mu.pdf_dict_gets(node, key) for key in keys])
+
+
+def each_tag(doc: pymupdf.Document) -> Iterator[pymupdf.mupdf.PdfObj]:
+    """The structure tree a screen reader follows: each tag, and each kid naming an object."""
+    mu = pymupdf.mupdf
+    tags = mu.pdf_dict_get(root_of(doc), mu.PDF_ENUM_NAME_StructTreeRoot)
+    return each_reached(mu.pdf_dict_get(tags, mu.PDF_ENUM_NAME_K), _TAG_KIDS)
 
 
 def dictionaries_in(value: pymupdf.mupdf.PdfObj) -> Iterator[pymupdf.mupdf.PdfObj]:
