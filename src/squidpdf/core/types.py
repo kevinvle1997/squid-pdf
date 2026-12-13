@@ -88,6 +88,7 @@ class TextPiece:
     origin: tuple[float, float]
     direction: tuple[float, float] = _LEVEL
     horizontal_scale: float = 1.0
+    between_runs: bool = False  # a space no glyph draws, read over the gap between two runs
 
     @property
     def size_along(self) -> float:

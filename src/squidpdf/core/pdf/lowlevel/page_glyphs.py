@@ -11,6 +11,9 @@ from squidpdf.core.types import DrawnGlyph, GlyphId
 
 type _GlyphBox = tuple[float, float, float, float]
 
+# On a space MuPDF reads into a gap of over 0.3 em with no space drawn in it.
+SPACE_OVER_A_GAP = pymupdf.mupdf.FZ_STEXT_SYNTHETIC_LARGE
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class PageGlyphs:
@@ -27,6 +30,14 @@ class PageGlyphs:
                 # The first drawn there wins: a letter drawn twice over is the same size.
                 sizes.setdefault((origin[0], origin[1]), run["size"])
         return sizes
+
+    def run_starts(self, page: int) -> set[tuple[float, float]]:
+        """Where each run starts: a kern stays inside one, a new text object starts another."""
+        return {
+            (origin[0], origin[1])
+            for run in self._traced(page)
+            for _letter, _glyph, origin, _box in run["chars"][:1]
+        }
 
     def _traced(self, page: int) -> list[dict[str, Any]]:
         """PyMuPDF's text trace: a run's `size` is how long its em is along the line."""

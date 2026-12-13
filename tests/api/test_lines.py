@@ -3,7 +3,7 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from tests.api.conftest import span_starting, upload
+from tests.api.conftest import drawn_page, span_starting, upload
 from tests.conftest import SENTENCE, write_runs
 from tests.helpers import assert_at_least, assert_close, assert_equal
 
@@ -32,6 +32,9 @@ _SPACED_APART = (
     (" ", "tiro"),
     ("please", "helv"),
 )
+_ROW = ("2", "$450.00", "$900.00")
+_COLUMN_GAP_EM = 0.6  # past a word space, short of where MuPDF itself starts a new line
+_KERNED_APART = "[(Pay) -600 (now)] TJ"  # one string, its words set apart by a kern alone
 
 
 def _lines_page() -> bytes:
@@ -69,6 +72,19 @@ def _write_big_and_small(page: pymupdf.Page, baseline: float) -> None:
     page.insert_text((small_x, baseline), _SMALL[0], fontsize=_SMALL[1], fontname="hebo")
     box = pymupdf.Rect(_BOX_X, baseline - 16, _BOX_X + 40, baseline - 10)
     page.draw_rect(box, color=None, fill=(0.9, 0.9, 0.9))
+
+
+def _row_page() -> bytes:
+    """Each cell is a text object of its own with no space drawn, as a table's cells are."""
+    cells, x = [], float(_LEFT)
+    for cell in _ROW:
+        cells.append(f"BT /F {_SIZE} Tf {x} 700 Td ({cell}) Tj ET")
+        x += pymupdf.get_text_length(cell, fontsize=_SIZE) + _COLUMN_GAP_EM * _SIZE
+    return drawn_page(" ".join([*cells, f"BT /F {_SIZE} Tf {_LEFT} 600 Td {_KERNED_APART} ET"]))
+
+
+def _starts_of(pdf: pymupdf.Document) -> dict[str, float]:
+    return {word: x0 for x0, _y0, _x1, _y1, word, *_place in pdf[0].get_text("words")}
 
 
 @pytest.fixture
@@ -112,6 +128,26 @@ def test_a_line_is_cut_only_where_moving_a_span_would_leave_something_behind(lin
         assert_equal([line for line in lines if text in line], [], what)
     assert_equal(["Please read", "the"] in lines, True, "the words before an underlined one")
     assert_equal(["Please see", "our"] in lines, True, "the words before a linked one")
+
+
+def test_cells_drawn_a_column_apart_are_each_their_own_text_and_an_edit_moves_no_other(mine):
+    sent = _row_page()
+    doc = upload(mine, sent).json()
+
+    texts = [span["text"] for span in doc["spans"]]
+    assert_equal(texts, [*_ROW, "Pay now"], "each cell, then the words a kern sets apart")
+    assert_equal(doc["lines"], [], "the lines joining any of them")
+
+    amount = span_starting(doc, 0, _ROW[2])
+    edits = [{"kind": "replace", "span_id": amount["id"], "text": "$950.00"}]
+    exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
+
+    before = _starts_of(pymupdf.open(stream=sent))
+    after = _starts_of(pymupdf.open(stream=exported.content))
+    assert_equal(sorted(after), sorted(["2", "$450.00", "$950.00", "Pay", "now"]), "the words")
+    for cell in _ROW[:2]:
+        assert_close(after[cell], before[cell], 0.01, f"where {cell} starts")
+    assert_close(after["$950.00"], before[_ROW[2]], 0.01, "where the edited cell starts")
 
 
 def test_a_lines_room_is_the_least_any_of_its_spans_has_with_the_line_moving_as_one(lines_doc):
