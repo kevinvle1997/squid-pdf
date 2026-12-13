@@ -36,6 +36,8 @@ export interface FindState extends FindOptions {
   readonly opened: number;
   readonly closed: number;
   readonly changedAll: number;
+  // From a Change all until words are typed in the bar: undo and redo in its fields are the document's.
+  readonly afterChangeAll: boolean;
 }
 
 export const FIND_CLOSED: FindState = {
@@ -53,6 +55,7 @@ export const FIND_CLOSED: FindState = {
   opened: 0,
   closed: 0,
   changedAll: 0,
+  afterChangeAll: false,
 };
 
 interface FoundRun {
@@ -418,20 +421,20 @@ export function closeFind(editor: Editor, { fromInside = false }: { fromInside?:
   clearTimeout(editor.finding.timer);
   const { find } = editor.store.get();
   const closed = find.closed + (fromInside ? 1 : 0);
-  const ended = { open: false, matches: new Map(), current: null, closed, changedAll: 0 };
+  const ended = { open: false, matches: new Map(), current: null, closed, changedAll: 0, afterChangeAll: false };
   editor.store.set({ find: { ...caughtUp(find), ...ended } });
 }
 
 export function typeQuery(editor: Editor, query: string): void {
   const { find } = editor.store.get();
-  editor.store.set({ find: { ...find, query, changed: null } });
+  editor.store.set({ find: { ...find, query, changed: null, afterChangeAll: false } });
   clearTimeout(editor.finding.timer);
   editor.finding.timer = setTimeout(() => search(editor), FIND_DELAY_MS);
 }
 
 export function typeReplacement(editor: Editor, replacement: string): void {
   const { find } = editor.store.get();
-  editor.store.set({ find: { ...find, replacement, changed: null } });
+  editor.store.set({ find: { ...find, replacement, changed: null, afterChangeAll: false } });
   clearTimeout(editor.finding.timer);
   editor.finding.timer = setTimeout(() => countReplacement(editor), FIND_DELAY_MS);
 }
@@ -535,6 +538,11 @@ export function changeAll(editor: Editor): void {
   change(editor, [typed, { kind: "add", edits }], (next) => ({
     ...ended,
     announcement: announcing(changedSentence(changing.length, state.doc.sentences)),
-    find: { ...refound({ ...next, find }, next.reading), changed: changing.length, announcedCount: "" },
+    find: {
+      ...refound({ ...next, find }, next.reading),
+      changed: changing.length,
+      announcedCount: "",
+      afterChangeAll: true,
+    },
   }));
 }

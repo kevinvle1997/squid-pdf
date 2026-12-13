@@ -1,6 +1,6 @@
 // A view test though nothing's drawn: what a key was pressed on is an element, which only a browser has.
 import { describe, expect, test } from "vitest";
-import { fellToNothing, isTyping, keepFocusOnPress, spanOn } from "./keys";
+import { fellToNothing, isFindField, isTyping, keepFocusOnPress, spanOn } from "./keys";
 
 describe("where a key was pressed", () => {
   test("in a text field, whose keys are its own, or anywhere else", () => {
@@ -9,6 +9,14 @@ describe("where a key was pressed", () => {
     expect(isTyping(document.createElement("button"))).toBe(false);
     expect(isTyping(window)).toBe(false);
     expect(isTyping(null)).toBe(false);
+  });
+
+  test("in a field of the find bar's, which the bar marks, or in any other", () => {
+    const findField = document.createElement("input");
+    findField.dataset.findField = "";
+    expect(isFindField(findField)).toBe(true);
+    expect(isFindField(document.createElement("input"))).toBe(false);
+    expect(isFindField(null)).toBe(false);
   });
 
   test("on a span's mark, which names the span, or on nothing that does", () => {

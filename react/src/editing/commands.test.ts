@@ -21,3 +21,12 @@ test("export works while typing, undo is the field's own, redo is Shift+Cmd+Z or
     false,
   ]);
 });
+
+test("after Change all, undo and redo typed in a find field are the document's, and no other key there is", () => {
+  const inFindField = { afterChangeAll: true };
+  expect(commandFor(press("z", { ctrl: true }), true, inFindField)?.keys).toBe("mod+z");
+  expect(commandFor(press("Z", { meta: true, shift: true }), true, inFindField)?.keys).toBe("mod+shift+z");
+  expect(commandFor(press("y", { ctrl: true }), true, inFindField)?.keys).toBe("mod+y");
+  expect(commandFor(press("Backspace", { ctrl: true }), true, inFindField)).toBeUndefined();
+  expect(commandFor(press("?", { shift: true }), true, inFindField)).toBeUndefined();
+});

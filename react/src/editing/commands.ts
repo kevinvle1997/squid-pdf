@@ -24,7 +24,7 @@ const COMMANDS: readonly Command[] = [
   { keys: "mod+f", whileTyping: true, whileSelecting: false, run: openFind },
   { keys: "mod+g", whileTyping: true, whileSelecting: false, run: (editor) => stepFind(editor, 1) },
   { keys: "mod+shift+g", whileTyping: true, whileSelecting: false, run: (editor) => stepFind(editor, -1) },
-  // In a text field, undo and redo are the field's own.
+  // In a text field, undo and redo are the field's own, but for a find field's after Change all.
   { keys: "mod+z", whileTyping: false, whileSelecting: false, run: undo },
   { keys: "mod+shift+z", whileTyping: false, whileSelecting: false, run: redo },
   { keys: "mod+y", whileTyping: false, whileSelecting: false, run: redo },
@@ -62,10 +62,13 @@ export function keysOf(press: KeyPress): string {
 export function commandFor(
   press: KeyPress,
   typing: boolean,
-  { selecting = false }: { selecting?: boolean } = {},
+  { selecting = false, afterChangeAll = false }: { selecting?: boolean; afterChangeAll?: boolean } = {},
 ): Command | undefined {
   const keys = keysOf(press);
-  const runs = (command: Command) => command.whileTyping || !typing || (selecting && command.whileSelecting);
+  // The find bar names the key that puts Change all's places back, with focus in its field.
+  const stepsBack = (command: Command) => afterChangeAll && (command.run === undo || command.run === redo);
+  const runs = (command: Command) =>
+    command.whileTyping || !typing || (selecting && command.whileSelecting) || stepsBack(command);
   return COMMANDS.find((command) => command.keys === keys && runs(command));
 }
 

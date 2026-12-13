@@ -12,6 +12,10 @@ export function isTyping(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("[data-slip]") !== null;
 }
 
+export function isFindField(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement && target.dataset.findField !== undefined;
+}
+
 export function selectedIn(target: EventTarget | null): Selected | null {
   const lineField = target instanceof HTMLElement && target.isContentEditable && target.dataset.spanField !== undefined;
   if (lineField) {

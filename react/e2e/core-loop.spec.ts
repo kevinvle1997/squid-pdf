@@ -355,7 +355,9 @@ test("Split here after a page is deleted downloads the pages as shown, the delet
   expect([wordsOf(before), wordsOf(after)]).toEqual(["First page", "Third page"]);
 });
 
-test("find counts a date on both pages, Change all changes both, and one undo puts both back", async ({ page }) => {
+test("find counts a date on both pages, Change all changes both, and the undo its bar names puts both back", async ({
+  page,
+}) => {
   await open(page);
   await page.keyboard.press("Control+f");
   await page.getByRole("textbox", { name: "Find" }).fill("14 March 2026");
@@ -368,10 +370,12 @@ test("find counts a date on both pages, Change all changes both, and one undo pu
     page.getByRole("button", { name: "Delivery begins 15 March 2026 and runs eighteen months.", exact: true }),
   ).toBeAttached();
 
-  await page.getByRole("textbox", { name: "Find" }).press("Escape");
+  await expect(bar.getByText("puts them all back.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Change to" })).toBeFocused();
   await page.keyboard.press("Control+z");
   await expect(page.locator("img[data-strip]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: LINE })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Change to" })).toHaveValue("15 March 2026");
 });
 
 test("Cmd+S while still typing exports the edit being typed", async ({ page }) => {

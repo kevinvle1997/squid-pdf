@@ -72,7 +72,7 @@ function FindFields() {
         onKeyDown={stepOnEnter}
       >
         <Label>Find</Label>
-        <Input ref={focusFind} className={styles.input} spellCheck={false} autoComplete="off" />
+        <Input ref={focusFind} className={styles.input} spellCheck={false} autoComplete="off" data-find-field="" />
       </TextField>
       <TextField
         className={styles.field}
@@ -81,7 +81,7 @@ function FindFields() {
         onKeyDown={closeOnEscape}
       >
         <Label>Change to</Label>
-        <Input ref={focusChangeTo} className={styles.input} spellCheck={false} autoComplete="off" />
+        <Input ref={focusChangeTo} className={styles.input} spellCheck={false} autoComplete="off" data-find-field="" />
       </TextField>
       <span className={styles.options}>
         <Checkbox isSelected={find.matchCase} onChange={(on) => setMatchCase(editor, on)} onKeyDown={closeOnEscape}>

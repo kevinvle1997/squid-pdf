@@ -828,6 +828,30 @@ describe("find and replace", () => {
     await expect.element(screen.getByRole("button", { name: /^Find/ })).toHaveFocus();
   });
 
+  test("after Change all, Cmd+Z where focus went puts the change back and Cmd+Shift+Z makes it again, until words are typed there", async () => {
+    const screen = await openEditor();
+    await drawnButton(screen);
+    const bar = await findWords(screen, "here");
+    const changeTo = bar.getByRole("textbox", { name: "Change to" });
+    await changeTo.click();
+    await userEvent.keyboard("there");
+    await bar.getByRole("button", { name: "Change all" }).click();
+    await expect.element(bar.getByText(/^Changed 1 place/)).toBeVisible();
+    await expect.element(changeTo).toHaveFocus();
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(screen.getByRole("button", { name: "was here" })).toBeInTheDocument();
+    await expect.element(changeTo).toHaveValue("there");
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await expect.element(screen.getByRole("button", { name: "was there" })).toBeInTheDocument();
+
+    await userEvent.keyboard("x");
+    await expect.element(changeTo).toHaveValue("therex");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(changeTo).toHaveValue("there");
+    await expect.element(screen.getByRole("button", { name: "was there" })).toBeInTheDocument();
+  });
+
   test("Change all is off while every place found would be left empty, and the count says why", async () => {
     const screen = await openEditor();
     await drawnButton(screen);
