@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache, partial, reduce
-from itertools import chain, count
+from itertools import chain, count, pairwise
 from typing import Any
 
 import pymupdf
@@ -25,6 +25,7 @@ from squidpdf.core.pdf.lowlevel import (
     MUPDF_TOO_HEAVY,
     PDF_NULL,
     PDF_REFERENCE,
+    SPACE_OVER_A_GAP,
     PdfFile,
     RedrawPlace,
     as_pymupdf_rect,
@@ -246,6 +247,8 @@ class _MuPDFDriver:
         by_name = page_text_fonts(fonts)
         by_embedded_name = partial(self._by_embedded_name, fonts)
         sizes_along = self.file.glyphs.sizes_along(page)
+        lines = list(_each_line(blocks))
+        run_starts = self._run_starts(page, lines)
         return [
             [
                 _text_piece(
@@ -254,11 +257,21 @@ class _MuPDFDriver:
                     font=by_name.font_of(raw["font"], by_embedded_name),
                     font_name=_font_name(raw["font"], by_name),
                     set_as=_set_size(raw["size"], along=sizes_along.get(raw["origin"])),
+                    between_runs=between_runs,
                 )
-                for raw in line["spans"]
+                for raw, between_runs in zip(
+                    line["spans"], _between_runs(line["spans"], run_starts), strict=False
+                )
             ]
-            for line in _each_line(blocks)
+            for line in lines
         ]
+
+    def _run_starts(self, page: int, lines: list[dict]) -> set[tuple[float, float]]:
+        pieces = chain.from_iterable(line["spans"] for line in lines)
+        # Reading where runs start takes a pass, skipped where no space is read into a gap.
+        if not any(piece["char_flags"] & SPACE_OVER_A_GAP for piece in pieces):
+            return set()
+        return self.file.glyphs.run_starts(page)
 
     def _by_embedded_name(self, fonts: list[PageFont]) -> dict[str, PageFont]:
         by_name: dict[str, PageFont] = {}
@@ -797,6 +810,14 @@ def _each_line(blocks: list[dict]) -> Iterator[dict]:
         yield from block["lines"]
 
 
+def _between_runs(pieces: list[dict], run_starts: set[tuple[float, float]]) -> Iterator[bool]:
+    """MuPDF reads a space into a gap alike whether a kern made it or a new text object did."""
+    for piece, following in pairwise(pieces):
+        over_a_gap = bool(piece["char_flags"] & SPACE_OVER_A_GAP)
+        yield over_a_gap and following["origin"] in run_starts
+    yield False
+
+
 def _each_letter(lines: Iterable[dict]) -> Iterator[_Letter]:
     for line in lines:
         direction = (line["dir"][0], line["dir"][1])
@@ -835,6 +856,7 @@ def _text_piece(
     font: PageFont | None,
     font_name: str,
     set_as: _SetSize,
+    between_runs: bool,
 ) -> TextPiece:
     return TextPiece(
         text=raw["text"],
@@ -847,6 +869,7 @@ def _text_piece(
         origin=(raw["origin"][0], raw["origin"][1]),
         direction=(direction[0], direction[1]),
         horizontal_scale=set_as.horizontal_scale,
+        between_runs=between_runs,
     )
 
 

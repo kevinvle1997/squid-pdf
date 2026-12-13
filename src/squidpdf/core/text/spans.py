@@ -33,12 +33,17 @@ def _each_group(
 ) -> Iterator[tuple[int, list[TextPiece]]]:
     for page, lines in enumerate(pages):
         for line in lines:
-            groups = _merge(line)
+            groups = _merge([piece for piece in line if not _is_wide_gap(piece)])
             worded = [index for index, group in enumerate(groups) if _text_in(group).strip()]
             for index, group in enumerate(groups):
                 # A space in a font of its own, as Chrome writes them, is kept between words.
                 if worded and worded[0] <= index <= worded[-1]:
                     yield page, group
+
+
+def _is_wide_gap(piece: TextPiece) -> bool:
+    """No glyph draws it: left in, it would join a table's cells as one text."""
+    return piece.between_runs and piece.box.width > piece.size_along * constants.GAP_RATIO
 
 
 def _text_in(group: list[TextPiece]) -> str:
