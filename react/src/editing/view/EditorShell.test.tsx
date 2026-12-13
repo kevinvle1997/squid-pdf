@@ -881,6 +881,18 @@ describe("find and replace", () => {
     await expect.element(bar.getByRole("button", { name: "Change all" })).toBeDisabled();
   });
 
+  test("Change all is off while every place found reads the new words already", async () => {
+    const screen = await openEditor();
+    await drawnButton(screen);
+    const bar = await findWords(screen, "here");
+    const changeAll = bar.getByRole("button", { name: "Change all" });
+    await bar.getByRole("textbox", { name: "Change to" }).fill("there");
+    await expect.element(changeAll).toBeEnabled();
+    await bar.getByRole("textbox", { name: "Change to" }).fill("here");
+    await expect.element(changeAll).toBeDisabled();
+    await expect.element(bar.getByText("1 place will look identical")).toBeVisible();
+  });
+
   test("Match case and Whole words are checkboxes beside the fields, and find again as they're ticked", async () => {
     const screen = await openEditor();
     await drawnButton(screen);

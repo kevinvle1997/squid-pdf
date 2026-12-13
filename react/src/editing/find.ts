@@ -323,10 +323,18 @@ export interface FindCount {
   readonly places: number;
   readonly mismatches: number;
   readonly leftAsTheyAre: number;
+  readonly sameWords: number;
 }
 
 function wouldEmpty({ text, matches }: Found, replacement: string): boolean {
   return replacement !== "" && isEmpty(replacedIn(text, matches, replacement));
+}
+
+/** Whether the place reads the new words already, run for run, so Change all has nothing to change there. */
+function keepsItsWords(found: Found, replacement: string): boolean {
+  if (replacement === "") return false;
+  const texts = runsReplacedIn(found, replacement);
+  return found.runs.every((run, index) => texts[index] === run.text);
 }
 
 interface Judging {
@@ -375,11 +383,13 @@ function runLooksDifferent({ span, text, strategy }: FoundRun, { drawn, fonts, r
 export function findCount(state: EditorState): FindCount {
   const { find, doc, layout, drawn } = state;
   const found = foundNow(state);
-  const changing = found.filter((each) => !wouldEmpty(each, find.judgedReplacement));
+  const filled = found.filter((each) => !wouldEmpty(each, find.judgedReplacement));
+  const changing = filled.filter((each) => !keepsItsWords(each, find.judgedReplacement));
   const { fonts, lines } = layout;
   const judging = { drawn, fonts, lines, replacement: find.judgedReplacement, rules: doc.fit };
   const mismatches = changing.filter((each) => looksDifferent(each, judging)).length;
-  return { places: found.length, mismatches, leftAsTheyAre: found.length - changing.length };
+  const leftAsTheyAre = found.length - filled.length;
+  return { places: found.length, mismatches, leftAsTheyAre, sameWords: filled.length - changing.length };
 }
 
 export function countShown(
@@ -514,7 +524,9 @@ export function changeAll(editor: Editor): void {
   const find = { ...caughtUp(state.find), changedAll: state.find.changedAll + 1 };
   // Emptying a span is redaction's job, so nothing to change to changes nothing.
   const found = find.replacement === "" ? [] : foundNow({ ...state, find });
-  const changing = found.filter((each) => !wouldEmpty(each, find.replacement));
+  const changing = found.filter(
+    (each) => !wouldEmpty(each, find.replacement) && !keepsItsWords(each, find.replacement),
+  );
   clearTimeout(editor.finding.timer);
   if (changing.length === 0) {
     change(editor, typed, (next) => ({

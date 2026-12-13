@@ -60,7 +60,7 @@ function FindFields() {
   const searched = find.searched !== "" && find.searched === find.query;
   const at = useEditorState(placeAt);
   const changeToTyped = find.judgedReplacement !== "";
-  const placesChanged = count.places - count.leftAsTheyAre;
+  const placesChanged = count.places - count.leftAsTheyAre - count.sameWords;
   const canChange = searched && changeToTyped && placesChanged > 0;
   return (
     // biome-ignore lint/a11y/useSemanticElements: Chromium gives <search> no landmark yet, so a screen reader would miss it.
