@@ -14,6 +14,8 @@ import {
   type HistoryAction,
   historyReducer,
   newTextIdsOf,
+  type Removal,
+  removedBy,
   type Step,
   spansOf,
   touching,
@@ -406,13 +408,23 @@ export interface PressedOn {
 const PRESSED_NOWHERE: PressedOn = { page: null, newTextId: null, marginNote: false };
 
 export function undo(editor: Editor, on: PressedOn = PRESSED_NOWHERE): void {
-  const step = editor.store.get().history.done.at(-1);
-  stepped(editor, { kind: "undo" }, { step, key: "back_to", on });
+  const { history } = editor.store.get();
+  stepped(editor, { kind: "undo" }, { ...movedBy(history, history.done.at(-1), "back_to"), on });
 }
 
 export function redo(editor: Editor, on: PressedOn = PRESSED_NOWHERE): void {
-  const step = editor.store.get().history.undone.at(-1);
-  stepped(editor, { kind: "redo" }, { step, key: "changed_to", on });
+  const { history } = editor.store.get();
+  stepped(editor, { kind: "redo" }, { ...movedBy(history, history.undone.at(-1), "changed_to"), on });
+}
+
+/** What undoing or redoing `step` moves, and how it's heard: a removal's undo brings entries back, as a redo does. */
+function movedBy(
+  history: History,
+  step: Step | Removal | undefined,
+  key: "back_to" | "changed_to",
+): { step: Step | undefined; key: "back_to" | "changed_to" } {
+  if (step === undefined || !("removed" in step)) return { step, key };
+  return { step: removedBy(history, step), key: key === "back_to" ? "changed_to" : "back_to" };
 }
 
 function stepped(

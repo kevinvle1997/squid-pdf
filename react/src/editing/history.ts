@@ -9,9 +9,14 @@ export interface Entry {
 
 export type Step = readonly Entry[];
 
+/** Entries taken back out by their ids, as a margin note's press does: a step too, so undo brings them back in place. */
+export interface Removal {
+  readonly removed: readonly number[];
+}
+
 export interface History {
-  readonly done: readonly Step[];
-  readonly undone: readonly Step[];
+  readonly done: readonly (Step | Removal)[];
+  readonly undone: readonly (Step | Removal)[];
   readonly next: number;
 }
 
@@ -32,8 +37,8 @@ export function historyReducer(history: History, action: HistoryAction): History
       return { done: [...history.done, step], undone: [], next: history.next + step.length };
     }
     case "revise": {
-      const last = history.done.at(-1);
-      const folded = action.folds && last?.length === 1 && last[0]?.id === action.replaces ? last[0] : undefined;
+      const last = addedBy(history.done.at(-1));
+      const folded = action.folds && last.length === 1 && last[0]?.id === action.replaces ? last[0] : undefined;
       const replaces = folded === undefined ? action.replaces : folded.replaces;
       const entry: Entry = { id: history.next, edit: action.edit, ...(replaces !== undefined && { replaces }) };
       const done = folded === undefined ? history.done : history.done.slice(0, -1);
@@ -50,19 +55,27 @@ export function historyReducer(history: History, action: HistoryAction): History
       return { ...history, done: [...history.done, next], undone: history.undone.slice(0, -1) };
     }
     case "remove": {
-      if (!entriesOf(history).some((entry) => action.ids.has(entry.id))) return history;
-      const done = history.done
-        .map((step) => step.filter((entry) => !action.ids.has(entry.id)))
-        .filter((step) => step.length > 0);
-      return { ...history, done, undone: [] };
+      const removed = entriesOf(history).flatMap(({ id }) => (action.ids.has(id) ? [id] : []));
+      if (removed.length === 0) return history;
+      return { ...history, done: [...history.done, { removed }], undone: [] };
     }
     default:
       return action satisfies never;
   }
 }
 
+function addedBy(step: Step | Removal | undefined): Step {
+  return step === undefined || "removed" in step ? [] : step;
+}
+
 export function entriesOf(history: History): Entry[] {
-  return history.done.flat();
+  const removed = new Set(history.done.flatMap((step) => ("removed" in step ? step.removed : [])));
+  return history.done.flatMap(addedBy).filter((entry) => !removed.has(entry.id));
+}
+
+/** The entries `removal` takes out of `history`, in their order: what undoing it brings back. */
+export function removedBy(history: History, removal: Removal): Step {
+  return history.done.flatMap(addedBy).filter((entry) => removal.removed.includes(entry.id));
 }
 
 /** The spans an edit is to: one, a line's every one, each by its part's id where a split cuts it, or none. */

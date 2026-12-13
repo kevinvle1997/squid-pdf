@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ProblemError, renderStrips } from "../api/client";
 import type { Render } from "../api/types";
 import {
+  A4,
   aBoldSentence,
+  aDeletePage,
   aDoc,
   aDocumentNotice,
   aFit,
   aFont,
   aProblem,
+  aRedact,
+  aReplace,
   aReply,
   aSpan,
   halfWideGlyphs,
@@ -19,14 +23,17 @@ import {
   changesShown,
   createEditor,
   type Editor,
+  putBack,
   redo,
   runLongSentence,
   undo,
   warnedCount,
 } from "./editor";
 import { chooseFont } from "./fontChoices";
-import { keptNewTexts, moveNewText, openNewTextAgain, openNewTextAt } from "./newText";
+import { keptNewTexts, moveNewText, openNewTextAgain, openNewTextAt, takeOutNewText } from "./newText";
 import { plain, warn } from "./notices";
+import { deletePage, putPageBack } from "./pageDeletion";
+import { redact } from "./redaction";
 import { edit, finish, typeInto, typeIntoRuns } from "./typing";
 
 vi.mock(import("../api/client"), async (original) => ({ ...(await original()), renderStrips: vi.fn() }));
@@ -183,5 +190,67 @@ describe("new text", () => {
     undo(editor);
     redo(editor);
     expect(heard()).toBe("TOOK OUT “Signed”.");
+  });
+});
+
+describe("a change put back from its own note", () => {
+  const heard = () => editor.store.get().announcement.text;
+  const sent = () => editor.store.get().reading.edits;
+  const earlier = aReplace("own", "now");
+
+  beforeEach(() => {
+    editor = createEditor(FILE, { ...DOC, pages: [A4, A4] }, 2);
+    typeAndKeep(editor, "own", "now");
+  });
+
+  test("a redaction comes back with undo, before any earlier change goes, and redo puts its words back again", () => {
+    redact(editor, "substituted");
+    putBack(editor, "substituted");
+    expect(sent()).toEqual([earlier]);
+    undo(editor);
+    expect(sent()).toEqual([earlier, aRedact("substituted")]);
+    expect(heard()).toBe("REDACTED “was substituted”.");
+    redo(editor);
+    expect(sent()).toEqual([earlier]);
+    expect(heard()).toBe("PUT BACK “was substituted”.");
+  });
+
+  test("new text taken out comes back with undo, every version of it, and redo takes it out again", () => {
+    openNewTextAt(editor, 0, [100, 300]);
+    typeInto(editor, "Signed");
+    finish(editor, true);
+    const [added] = keptNewTexts(editor.store.get().reading);
+    moveNewText(editor, added?.newTextId ?? 0, { by: [10, 0], nudge: false, widthPt: 50 });
+    const moved = sent();
+    takeOutNewText(editor, added?.newTextId ?? 0);
+    expect(sent()).toEqual([earlier]);
+    undo(editor);
+    expect(sent()).toEqual(moved);
+    expect(heard()).toBe("CHANGED TO “Signed”.");
+    redo(editor);
+    expect(sent()).toEqual([earlier]);
+    expect(heard()).toBe("TOOK OUT “Signed”.");
+  });
+
+  test("a page put back from its slip is left out again by undo, and redo puts it back", () => {
+    deletePage(editor, 1);
+    putPageBack(editor, 1);
+    expect(sent()).toEqual([earlier]);
+    undo(editor);
+    expect(sent()).toEqual([earlier, aDeletePage(1)]);
+    expect(heard()).toBe(DOC.sentences.page_left_out);
+    redo(editor);
+    expect(sent()).toEqual([earlier]);
+    expect(heard()).toBe("Page 2 is back in the download");
+  });
+
+  test("a redo waiting goes as it's put back, as it does for any change", () => {
+    undo(editor);
+    redact(editor, "substituted");
+    undo(editor);
+    typeAndKeep(editor, "own", "now");
+    putBack(editor, "own");
+    redo(editor);
+    expect(sent()).toEqual([]);
   });
 });
