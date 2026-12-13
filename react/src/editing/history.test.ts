@@ -21,3 +21,13 @@ test("one edit can be taken out of the middle of a step by its id", () => {
   const back = historyReducer(history, { kind: "remove", ids: new Set([middle?.id ?? 0]) });
   expect(entriesOf(back).map((entry) => entry.edit)).toEqual([aReplace("a", "x"), aReplace("c", "x")]);
 });
+
+test("edits taken out are a step of their own: undo brings them back where they were, and redo takes them out again", () => {
+  const history = add(add(add(EMPTY_HISTORY, aReplace("a", "one")), aReplace("b", "two")), aReplace("c", "three"));
+  const out = historyReducer(history, { kind: "remove", ids: new Set([2]) });
+  expect(entriesOf(out).map((entry) => entry.id)).toEqual([1, 3]);
+  const back = historyReducer(out, { kind: "undo" });
+  expect(entriesOf(back)).toEqual(entriesOf(history));
+  expect(entriesOf(historyReducer(back, { kind: "redo" }))).toEqual(entriesOf(out));
+  expect(historyReducer(out, { kind: "remove", ids: new Set([2]) })).toBe(out);
+});

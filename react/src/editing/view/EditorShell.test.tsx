@@ -505,6 +505,39 @@ describe("undo and redo", () => {
     await expect.element(note).not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: "was here" })).toHaveFocus();
   });
+
+  test("a change put back from its margin note is the last thing done: Cmd+Z brings it back where it was, and Cmd+Shift+Z puts it back again", async () => {
+    const at = (y: number) => ({ x0: 72, y0: y, x1: 200, y1: y + 24 });
+    const lines = ["dated", "order", "fee"].map((id, index) => aSpan({ id, size: 20, bbox: at(100 + 40 * index) }));
+    const doc = aDoc({ spans: lines, fonts: [aFont("Times-Roman", { glyphs: LETTERS })] });
+    const screen = await openEditor({ doc });
+    for (const { id, text } of lines) {
+      await editMark(screen, text, { exact: true });
+      await screen.getByRole("textbox", { name: `Change “${text}”` }).fill(`now ${id}`);
+      await userEvent.keyboard("{Enter}");
+    }
+    const changes = lines.map(({ id }) => aReplace(id, `now ${id}`));
+    const note = screen.getByRole("button", { name: "Undo: “now order” goes back to “was order”" });
+    const status = screen.getByRole("status");
+    const count = (shown: string) => screen.getByRole("banner").getByText(shown);
+    await expect.element(count("3 changes")).toBeVisible();
+
+    await note.click();
+    await expect.element(status).toHaveTextContent(fill(SENTENCES.put_back, { text: "was order" }));
+    await expect.element(count("2 changes")).toBeVisible();
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(status).toHaveTextContent(fill(SENTENCES.changed_to, { text: "now order" }));
+    await expect.element(note).toBeVisible();
+    await expect.element(count("3 changes")).toBeVisible();
+    await expect.poll(lastRendered).toEqual(changes);
+
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await expect.element(status).toHaveTextContent(fill(SENTENCES.back_to, { text: "was order" }));
+    await expect.element(note).not.toBeInTheDocument();
+    await expect.element(count("2 changes")).toBeVisible();
+    await expect.poll(lastRendered).toEqual([aReplace("dated", "now dated"), aReplace("fee", "now fee")]);
+  });
 });
 
 async function attachThroughFonts(screen: RenderResult, file = FONT_FILE) {

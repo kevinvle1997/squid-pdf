@@ -2,8 +2,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { documentOf, stillThere } from "../api/client";
 import type { Render, Sentences } from "../api/types";
 import { persistState } from "../documents/localPersistence";
-import { aDoc, SENTENCES } from "../fixtures";
-import { closeEditor, createEditor, type Editor } from "./editor";
+import { aDoc, aReplace, aSpan, SENTENCES } from "../fixtures";
+import { typeAndKeep } from "../testing";
+import { closeEditor, createEditor, type Editor, putBack, undo } from "./editor";
 import { isWork, persistWork, readStoredAgain, restorePersisted } from "./workPersistence";
 
 vi.mock(import("../documents/localPersistence"), async (original) => ({
@@ -49,4 +50,20 @@ test("the ETag a read came with is persisted beside it, and the editor restored 
   restorePersisted(restored, { work: persisted.work, until: persisted.until, etag: persisted.etag });
   await restored.reopener.check();
   expect(stillThere).toHaveBeenCalledWith(persisted.doc.id, '"read"');
+});
+
+test("work restored with a change put back in it still brings the change back with undo", () => {
+  const doc = aDoc({ spans: [aSpan({ id: "a" }), aSpan({ id: "b" })] });
+  const first = opened(doc);
+  typeAndKeep(first, "a", "now a");
+  typeAndKeep(first, "b", "now b");
+  putBack(first, "a");
+  // Cloned as IndexedDB stores it.
+  const work = structuredClone({ history: first.store.get().history, fonts: [], quietFonts: [] });
+
+  const restored = opened(doc);
+  restorePersisted(restored, { work, until: Date.now() + 60_000, etag: null });
+  expect(restored.store.get().reading.edits).toEqual([aReplace("b", "now b")]);
+  undo(restored);
+  expect(restored.store.get().reading.edits).toEqual([aReplace("a", "now a"), aReplace("b", "now b")]);
 });

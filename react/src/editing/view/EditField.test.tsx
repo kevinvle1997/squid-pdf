@@ -109,9 +109,8 @@ describe("a date in the field", () => {
     await expect.element(screen.getByRole("button", { name: "Date" })).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.keyboard("{Enter}");
-    const { done } = editor.store.get().history;
-    expect(done.map((step) => step.map(({ edit }) => edit))).toEqual([
-      [{ kind: "replace", span_id: "due", text: "Due 17 March 2026" }],
+    expect(editor.store.get().history.done).toEqual([
+      [{ id: 1, edit: { kind: "replace", span_id: "due", text: "Due 17 March 2026" } }],
     ]);
     undo(editor);
     expect(editor.store.get().reading.spans.get("due")).toBeUndefined();
