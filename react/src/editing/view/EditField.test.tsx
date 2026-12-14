@@ -157,6 +157,15 @@ describe("an amount in the field", () => {
     return { screen, field };
   }
 
+  test("has no control where a unit's letter makes its number another: $1.2M is no $1", async () => {
+    const words = "Cut spend by 31% ($1.2M a year)";
+    const spend = aSpan({ id: "due", text: words, size: 12, bbox: due.bbox, room_pt: 400 });
+    editor = createEditor(new File(["%PDF-"], "resume.pdf"), aDoc({ spans: [spend], fonts: DOC.fonts }), 2);
+    const { screen } = await openField(words);
+    await expect.element(screen.getByRole("button", { name: "Redact" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Amount" }).query()).toBeNull();
+  });
+
   test("open, closes once its amount is typed away, focus staying in the field", async () => {
     const { screen, field } = await backInTheField();
 
