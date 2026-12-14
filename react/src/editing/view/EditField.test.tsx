@@ -278,6 +278,25 @@ describe("an amount in the field", () => {
     const { screen } = await openField(words);
     await expect.element(screen.getByRole("button", { name: "Amount" })).toBeVisible();
   });
+
+  test("under a thousand, raised past it, is grouped as the document's other amounts are", async () => {
+    const words = "Sales tax $812.00";
+    const tax = aSpan({ id: "due", text: words, size: 20, bbox: due.bbox, room_pt: 200 });
+    const subtotal = aSpan({ id: "subtotal", text: "Subtotal $8,547.38", bbox: { ...due.bbox, y0: 60, y1: 84 } });
+    const glyphs = halfWideGlyphs(`${words},0123456789`);
+    editor = createEditor(
+      new File(["%PDF-"], "invoice.pdf"),
+      aDoc({ spans: [subtotal, tax], fonts: [aFont("Times-Roman", { glyphs })] }),
+      2,
+    );
+    const { screen, field } = await openField(words);
+    await screen.getByRole("button", { name: "Amount" }).click();
+    const number = screen.getByRole("textbox", { name: "Amount" });
+    await expect.element(number).toHaveFocus();
+    await number.fill("1012");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(field).toHaveValue("Sales tax $1,012.00");
+  });
 });
 
 describe("an amount the page wrote with no decimals", () => {

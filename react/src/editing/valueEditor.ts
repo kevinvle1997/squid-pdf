@@ -4,6 +4,7 @@
 import type { FontInfo, SpanInfo } from "../api/types";
 import { type AmountValue, mostDecimalsOf, withAmount } from "./amounts";
 import { type CalendarDay, type DateValue, daysIn, withDate } from "./dates";
+import { groupedAsIn } from "./documentAmounts";
 import type { Editor, EditorState } from "./editor";
 import { recorded } from "./fieldHistory";
 import { type Fit, fitOf, lineFitOf, troublesAddedOf } from "./fit";
@@ -44,7 +45,9 @@ export function chooseAmount(
   value: AmountValue,
   { amount, leaving, typeOver }: { amount: number; leaving: boolean; typeOver?: TypeOver },
 ): void {
-  writeValue(editor, value, { write: (text) => withAmount(text, value, amount), returnFocus: !leaving, typeOver });
+  const texts = [...editor.store.get().layout.spans.values()].map((span) => span.text);
+  const grouped = groupedAsIn(texts, value);
+  writeValue(editor, value, { write: (text) => withAmount(text, grouped, amount), returnFocus: !leaving, typeOver });
 }
 
 function writeValue(
