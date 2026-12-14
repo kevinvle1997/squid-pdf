@@ -195,6 +195,20 @@ describe("finding your way", () => {
     expect(ringed).toHaveLength(1);
   });
 
+  test("the page ticks stay clear of every page, a page wider than the first too", async () => {
+    const landscape = { ...A4, width: A4.height, height: A4.width };
+    await inWindow(1440, 900, async () => {
+      const screen = await openEditor({ doc: { ...DOC, pages: [A4, landscape] } });
+      const ticks = screen.getByRole("navigation", { name: "Pages" }).getByRole("link");
+      await expect.element(ticks.first()).toBeVisible();
+      const ticksEnd = Math.max(...ticks.elements().map((tick) => tick.getBoundingClientRect().right));
+      for (const name of ["Page 1", "Page 2"]) {
+        const region = screen.getByRole("region", { name, exact: true }).element();
+        expect(ticksEnd).toBeLessThanOrEqual(region.getBoundingClientRect().left);
+      }
+    });
+  });
+
   test("? lists every key the editor answers to, and Escape shuts the list", async () => {
     const screen = await openEditor();
     await drawnButton(screen);

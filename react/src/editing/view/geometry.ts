@@ -296,6 +296,11 @@ export function sheetWidthOf(page: PageInfo): { "--sheet-width": string } {
   return { "--sheet-width": `${printedPxOf(page)}px` };
 }
 
+/** What stays beside the pages as they scroll clears the widest: a narrower page is centred inside its width. */
+export function widestSheetOf(pages: readonly PageInfo[]): { "--sheet-width": string } {
+  return { "--sheet-width": `${Math.max(0, ...pages.map(printedPxOf))}px` };
+}
+
 export function sheetShapeOf(page: PageInfo): CSSProperties {
   const [wide, tall] = shownSize(page);
   return { aspectRatio: `${wide} / ${tall}` };
