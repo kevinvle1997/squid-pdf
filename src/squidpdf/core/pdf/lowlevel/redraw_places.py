@@ -61,9 +61,7 @@ class RedrawPlaces:
         streams = {name: _stream_of(pdf, _MARK.format(name=name)) for name in boxes}
         erasing = _stream_of(pdf, ERASING_MARK)
         edges = {name: _edges_of(as_pymupdf_rect(box) * in_pdf) for name, box in boxes.items()}
-        marks = _Marks(
-            unmarked=dict(edges), streams=streams, boxes=list(edges.values()), erasing=erasing
-        )
+        marks = _Marks(edges=edges, streams=streams, erasing=erasing)
         options = mu.PdfFilterOptions()
         options.recurse = 0
         options.instance_forms = 0
@@ -89,16 +87,17 @@ class RedrawPlaces:
     def put(
         self, page: int, place: RedrawPlace, drawing: bytes, *, back_to_page: bytes
     ) -> None:
-        """Before its mark, which stays for the next redraw there; `back_to_page` is its own."""
+        """Before its last mark, which stays for the next redraw; `back_to_page` is its own."""
         mark = _MARK.format(name=place.name).encode()
-        for xref in self.doc[page].get_contents():
-            written = self.doc.xref_stream(xref)
-            if mark not in written:
+        # The last: a fill painted between the text objects that drew its words stays under it.
+        for xref in reversed(self.doc[page].get_contents()):
+            before, found, after = self.doc.xref_stream(xref).rpartition(mark)
+            if not found:
                 continue
             # A redraw is written in page space: what the page set before the mark is undone.
             undone = b"q " + back_to_page + b" cm " + _TEXT_SETTINGS_AT_START + b"\n"
             placed = undone + drawing + b"\nQ " + mark
-            self.doc.update_stream(xref, written.replace(mark, placed, 1))
+            self.doc.update_stream(xref, before + placed + after)
             return
 
     def unmark(self, page: int) -> None:
@@ -119,9 +118,8 @@ def _written(matrix: pymupdf.Matrix) -> bytes:
 
 @dataclass(slots=True)
 class _Marks:
-    unmarked: dict[str, _Edges]  # the boxes no text object has drawn in yet
+    edges: dict[str, _Edges]  # each box's, by its mark's name
     streams: dict[str, pymupdf.mupdf.PdfObj] = field(repr=False)
-    boxes: list[_Edges]
     erasing: pymupdf.mupdf.PdfObj = field(repr=False)
     drew_in: set[str] = field(default_factory=set)  # the boxes the text object so far drew in
     letters: int = 0  # the text object's so far
@@ -132,25 +130,25 @@ class _Marks:
     def note(self, letter: _Edges) -> None:
         """Plain numbers, not PyMuPDF's own test: it runs for each letter and each box."""
         # Touching, not by its middle: the erase takes a letter its box only reaches.
-        if any(_touches(letter, box) for box in self.boxes):
+        touches = any(_touches(letter, box) for box in self.edges.values())
+        if touches:
             self.touching.append(self.letters)
         self.letters += 1
-        if not self.unmarked:
+        # Its middle is in no box either.
+        if not touches:
             return
         # By its middle: a letter's box reaches into the lines above and below.
         left, top, right, bottom = letter
         middle = ((left + right) / 2, (top + bottom) / 2)
         x, y = _SINGLE_PRECISION_POINT.unpack(_SINGLE_PRECISION_POINT.pack(*middle))
-        for name, (x0, y0, x1, y1) in self.unmarked.items():
+        for name, (x0, y0, x1, y1) in self.edges.items():
             if x0 <= x < x1 and y0 <= y < y1:
                 self.drew_in.add(name)
 
     def ended(self) -> list[pymupdf.mupdf.PdfObj]:
-        """The marks the text object just ended takes: one per box, after its first."""
+        """The marks the text object just ended takes: one per box it drew in."""
         names = sorted(self.drew_in)
         self.marked |= self.drew_in
-        for name in names:
-            del self.unmarked[name]
         self.drew_in = set()
         erasing = [self.erasing] if self.touching else []
         if self.touching:

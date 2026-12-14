@@ -53,6 +53,7 @@ from tests.conftest import (
 from tests.helpers import (
     assert_close,
     assert_equal,
+    assert_false,
     assert_in,
     assert_not_in,
     assert_problem,
@@ -1606,6 +1607,28 @@ def test_an_edited_line_reads_where_it_stood_in_the_saved_files_text(mine):
     assert_close(y, middle["origin"][1], 0.05, "where the edit starts, down")
     contents = b"".join(pdf.xref_stream(xref) for xref in pdf[0].get_contents())
     assert_not_in(b"Redraw", contents, "the marks the redraw was placed by")
+
+
+# One sentence in two text objects, the date's highlight painted between; `_HIGHLIGHT` is in it.
+_HIGHLIGHT = pymupdf.Rect(112, 134, 164, 145)
+_HIGHLIGHTED_DATE = (
+    "BT /F 12 Tf 72 700 Td (Due by ) Tj ET "
+    "1 1 0 rg 111 696 54 13 re f 0 g "
+    "BT /F 12 Tf 113.35 700 Td (31 March) Tj ET"
+)
+
+
+@pytest.mark.parametrize("typed", ["Due on 31 March", "Due by 30 March"])
+def test_words_drawn_over_a_highlight_still_show_once_their_line_is_edited(mine, typed):
+    doc = upload(mine, drawn_page(_HIGHLIGHTED_DATE)).json()
+    line = span_starting(doc, 0, "Due by 31 March")
+    replace = {"kind": "replace", "span_id": line["id"], "text": typed}
+
+    pdf = _opened(_export(mine, doc, [replace]))
+
+    assert_equal(pdf[0].get_text().strip(), typed, "the line read back")
+    highlight = pdf[0].get_pixmap(clip=_HIGHLIGHT)
+    assert_false(highlight.is_unicolor, "the highlight is one colour: no word shows on it")
 
 
 # Each line's text object keeps a setting past the erase, its second line still drawn by it.
