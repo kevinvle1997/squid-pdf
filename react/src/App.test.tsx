@@ -172,6 +172,17 @@ test("Delete it now forgets the document persisted here, file and all", async ()
   await expect.poll(() => persistedDocument()).toBeNull();
 });
 
+test("Delete it now from the keyboard sends focus on to Choose a PDF as its offer goes, never to body", async () => {
+  await persistedHere(Date.now() + 60_000);
+  const screen = await render(<App />);
+  const deleteNow = screen.getByRole("button", { name: "Delete it now" });
+  await expect.element(deleteNow).toBeVisible();
+  deleteNow.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByRole("button", { name: "Open it again" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Choose a PDF" })).toHaveFocus();
+});
+
 function openedAt(path: string) {
   const before = window.location.pathname;
   window.history.replaceState(null, "", path);

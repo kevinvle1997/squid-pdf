@@ -102,7 +102,14 @@ export function Drop({
             <div className={styles.persistedActions}>
               <Button onPress={onReopen}>Open it again</Button>
               {/* Quiet beside it: opening is the likely press, and deleting can't be undone. */}
-              <Button variant="quiet" onPress={onForget}>
+              {/* Its offer goes once deleted, so focus goes on to the sheet's one action, never to body. */}
+              <Button
+                variant="quiet"
+                onPress={() => {
+                  choose.current?.focus();
+                  onForget();
+                }}
+              >
                 Delete it now
               </Button>
             </div>
