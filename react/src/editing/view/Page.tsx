@@ -8,6 +8,7 @@ import { DOUBLE_TAP_MS, DOUBLE_TAP_REACH_PX, LAZY_MARGIN } from "../constants";
 import { focusMoved } from "../editor";
 import { askForImage, imageLoaded, imageUnreadable, quickImageCovered } from "../images";
 import { openNewTextAt, pointOnPage } from "../newText";
+import { leftOutLines } from "../notices";
 import { type PageState, pageState, quickSrcShown, spanIn } from "../page";
 import type { NewTextReading, SpanReading } from "../project";
 import { stillShows } from "../redrawRegions";
@@ -111,6 +112,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
   const keepMarks = sheet.near || page.typingIn !== null || focusedIn || sentFocus;
   const notes = keepMarks ? changes : NO_CHANGES;
   const newTextNotes = keepMarks ? newTexts : NO_NEW_TEXTS;
+  const leftOut = useMemo(() => leftOutLines(page.notices, page.layout.lines), [page.notices, page.layout.lines]);
   const paper = useBarePaper(index, info);
   const takeFocus = useGoneTo(index);
   // Set once: a zoom's sharper image then loads over the exact one already shown, never a quick one.
@@ -143,6 +145,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
         changes={notes}
         newTexts={newTextNotes}
         lines={page.layout.lines}
+        leftOut={leftOut}
         noteHeightPt={sheet.noteHeightPt}
         pageNumber={shownNumber}
       />
@@ -187,11 +190,17 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
         {page.scrollTo !== null && <ScrollAnchor key={page.scrollTo.count} page={page} info={info} />}
         {keepMarks && (
           <SlipLayerContext.Provider value={slipLayer}>
-            <Marks page={page} info={info} />
+            <Marks page={page} info={info} leftOut={leftOut} />
           </SlipLayerContext.Provider>
         )}
       </Sheet>
-      <ChangeList changes={notes} newTexts={newTextNotes} lines={page.layout.lines} pageNumber={shownNumber} />
+      <ChangeList
+        changes={notes}
+        newTexts={newTextNotes}
+        lines={page.layout.lines}
+        leftOut={leftOut}
+        pageNumber={shownNumber}
+      />
     </section>
   );
 });

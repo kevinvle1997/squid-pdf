@@ -1,5 +1,5 @@
 // By where each came from, since each clears on its own terms.
-import type { Document } from "../api/types";
+import type { Document, NoticeInfo } from "../api/types";
 import type { Reading } from "./project";
 import type { Drawn } from "./render";
 
@@ -56,6 +56,19 @@ export function noticeLines(notices: Notices, drawn: Drawn, reading: Pick<Readin
   );
   const once = [...new Map(all.map((notice) => [notice.text, notice])).values()];
   return [...once.filter((notice) => notice.tone === "warn"), ...once.filter((notice) => notice.tone === "plain")];
+}
+
+/** Each line whose edit a render left out of the page, by the line's id, with why. */
+export function leftOutLines(
+  notices: readonly NoticeInfo[],
+  lines: ReadonlyMap<string, { readonly id: string }>,
+): ReadonlyMap<string, string> {
+  return new Map(
+    notices.flatMap((notice) => {
+      if (notice.kind !== "span" || !notice.edit_left_out) return [];
+      return [[lines.get(notice.span_id)?.id ?? notice.span_id, notice.detail]];
+    }),
+  );
 }
 
 export function heardIn(lines: readonly Notice[]): string {

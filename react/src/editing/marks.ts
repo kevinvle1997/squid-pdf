@@ -13,6 +13,7 @@ export interface Note {
 interface Look {
   readonly formField: boolean;
   readonly changed: boolean;
+  readonly leftOut: boolean;
   readonly trouble: boolean;
   readonly redacted: boolean;
   readonly wordsRedacted: boolean;
@@ -27,15 +28,17 @@ interface MarkedSpan {
   readonly fit: FitInfo | undefined;
   readonly redaction: RedactionInfo | undefined;
   readonly sentences: Sentences;
+  readonly leftOut?: string | undefined; // why a render left its line's edit out of the page
 }
 
-export function lookOf({ span, font, reading, fit, redaction, sentences }: MarkedSpan): Look {
+export function lookOf({ span, font, reading, fit, redaction, sentences, leftOut }: MarkedSpan): Look {
   const redacted = reading?.redacted ?? null;
   const changed = reading?.replaced ?? false;
-  const trouble = changed ? fit?.message : null;
+  const trouble = changed ? (leftOut ?? fit?.message) : null;
   const looks = {
     formField: span.form_field,
     changed,
+    leftOut: changed && leftOut !== undefined,
     trouble: Boolean(trouble),
     redacted: redacted === "whole",
     wordsRedacted: redacted !== null && redacted !== "whole",
@@ -90,9 +93,10 @@ interface MarkedLine {
   readonly fits: Readonly<Record<string, FitInfo>>;
   readonly redactions: Readonly<Record<string, RedactionInfo>>;
   readonly sentences: Sentences;
+  readonly leftOut?: string | undefined;
 }
 
-export function lineLookOf({ spans, fonts, readings, fits, redactions, sentences }: MarkedLine): Look {
+export function lineLookOf({ spans, fonts, readings, fits, redactions, sentences, leftOut }: MarkedLine): Look {
   const looks = spans.map((span) =>
     lookOf({
       span,
@@ -101,6 +105,7 @@ export function lineLookOf({ spans, fonts, readings, fits, redactions, sentences
       fit: fits[span.id],
       redaction: redactions[span.id],
       sentences,
+      leftOut,
     }),
   );
   const any = (part: (look: Look) => boolean) => looks.some(part);
@@ -108,6 +113,7 @@ export function lineLookOf({ spans, fonts, readings, fits, redactions, sentences
   return {
     formField: any((look) => look.formField),
     changed: any((look) => look.changed),
+    leftOut: any((look) => look.leftOut),
     trouble: any((look) => look.trouble),
     redacted,
     wordsRedacted: !redacted && any((look) => look.redacted || look.wordsRedacted),

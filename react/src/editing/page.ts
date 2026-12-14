@@ -1,5 +1,5 @@
 // Selected as parts compared with `shallowEqual`, each the same object until it changes, so a page redraws only then.
-import type { FitRules, Sentences, SpanInfo } from "../api/types";
+import type { FitRules, NoticeInfo, Sentences, SpanInfo } from "../api/types";
 import { NEW_TEXT_ASCENT_EM } from "./constants";
 import {
   changedWordsCount,
@@ -21,6 +21,7 @@ const NO_SPANS: readonly SpanInfo[] = [];
 const NO_FITS: PageFits = {};
 const NO_NEW_TEXT_FITS: PageNewTextFits = {};
 const NO_REDACTIONS: PageRedactions = {};
+const NO_NOTICES: readonly NoticeInfo[] = [];
 
 export interface PageState {
   readonly spans: readonly SpanInfo[];
@@ -30,6 +31,7 @@ export interface PageState {
   readonly fits: PageFits;
   readonly newTextFits: PageNewTextFits;
   readonly redactions: PageRedactions;
+  readonly notices: readonly NoticeInfo[];
   readonly matches: ReadonlyMap<string, readonly Match[]> | undefined;
   readonly foundAt: string | null;
   readonly shownMismatches: ReadonlySet<string>;
@@ -62,6 +64,7 @@ export function pageState(state: EditorState, index: number): PageState {
     fits: state.drawn.fits.get(index) ?? NO_FITS,
     newTextFits: state.drawn.newTextFits.get(index) ?? NO_NEW_TEXT_FITS,
     redactions: state.drawn.redactions.get(index) ?? NO_REDACTIONS,
+    notices: state.drawn.notices.get(index) ?? NO_NOTICES,
     matches: state.find.matches.get(index),
     foundAt:
       state.find.current !== null && state.layout.spans.get(state.find.current)?.page === index
