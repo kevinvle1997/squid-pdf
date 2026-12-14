@@ -29,7 +29,8 @@ export interface AmountValue extends Extent {
 }
 
 const ALONE_BEFORE = String.raw`(?<![\p{L}\p{N}])`;
-const ALONE_AFTER = String.raw`(?![\p{L}\p{N}])`;
+// Nor going on as a number, or "$1.2M", stopped by its M, would be read again as $1.
+const ALONE_AFTER = String.raw`(?![\p{L}\p{N}]|[.,]\d)`;
 const SPACES = String.raw` \u00a0\u202f\u2009`;
 const SPACE = `[${SPACES}]`;
 const MINUS = String.raw`[\-\u2212]`;

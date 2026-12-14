@@ -51,4 +51,12 @@ describe("an amount", () => {
     expect(amountsIn("$10-$20")).toEqual([]);
     expect(amountsIn("10-20 €")).toEqual([]);
   });
+
+  test("is none where a unit's letter makes its number another, and one still before a sentence's full stop", () => {
+    expect(amountsIn("Cut spend by 31% ($1.2M a year)")).toEqual([]);
+    expect(amountsIn("$2.5k")).toEqual([]);
+    expect(amountsIn("USD 3,5B")).toEqual([]);
+    expect(amountIn("We paid $1,234.56.").amount).toBe(1234.56);
+    expect(amountIn("At $12.50, it sold.").amount).toBe(12.5);
+  });
 });
