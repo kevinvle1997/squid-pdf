@@ -20,9 +20,9 @@ function useFocusSent(page: number) {
   return useCallback(
     (button: HTMLButtonElement | null) => {
       if (sent === null || button === null) return;
-      // Brought into view as asked, not as focus would: a page gone to shows from its top.
+      // Brought into view as asked, not as focus would.
       button.focus({ preventScroll: true });
-      if (!sent.inPlace) button.scrollIntoView({ block: sent.block, inline: "nearest" });
+      if (!sent.inPlace) button.scrollIntoView({ block: "nearest", inline: "nearest" });
       focusMoved(editor);
     },
     [sent, editor],

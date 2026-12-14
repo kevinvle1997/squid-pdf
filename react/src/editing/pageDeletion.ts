@@ -25,7 +25,7 @@ export function deletePage(editor: Editor, page: number): void {
   change(editor, [typed, { kind: "add", edits: [{ kind: "delete_page", page }] }], {
     ...ended,
     announcement: announcing(leftOutSentence(doc)),
-    focusTo: { page, block: "nearest" },
+    focusTo: { page },
   });
 }
 
@@ -33,6 +33,6 @@ export function putPageBack(editor: Editor, page: number): void {
   const { history } = editor.store.get();
   change(editor, { kind: "remove", ids: deleting(history, page) }, ({ reading, doc }) => ({
     announcement: announcing(putBackSentence(doc, { order: reading.order, page })),
-    focusTo: { page, block: "nearest" },
+    focusTo: { page },
   }));
 }
