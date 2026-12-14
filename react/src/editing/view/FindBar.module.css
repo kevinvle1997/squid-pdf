@@ -5,6 +5,8 @@
   min-height: var(--bar-height); padding-block: var(--s2); padding-inline: var(--s4);
 }
 .bar button { flex-shrink: 0; white-space: nowrap; }
+/* A press on a button that's off goes through to the bar, which keeps focus: taken, it would drop focus to body and cost the button its next press. */
+.bar :disabled { pointer-events: none; }
 .field { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--ink-lo); white-space: nowrap; }
 .input { composes: input from "../../ui/Input.module.css"; width: 24ch; }
 .options, .count:not(:empty) { margin-inline-start: var(--s3); padding-inline-start: var(--s6); border-inline-start: 1px solid var(--rule); }

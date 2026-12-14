@@ -900,6 +900,46 @@ describe("find and replace", () => {
     await expect.element(changeAll).toBeEnabled();
   });
 
+  /** React Aria's, in `usePress`: how long it waits for a press's click before making one, which a button that's off never takes. */
+  const REACT_ARIA_CLICK_WAIT_MS = 80;
+
+  /** Change all pressed once, so it's off, then pressed where it is, as a double-click's second click lands on it. */
+  async function pressedWhileOff(screen: RenderResult) {
+    const bar = await findWords(screen, "here");
+    const changeTo = bar.getByRole("textbox", { name: "Change to" });
+    await changeTo.fill("in here");
+    const changeAll = bar.getByRole("button", { name: "Change all" });
+    await changeAll.click();
+    await expect.element(changeAll).toBeDisabled();
+    await expect.element(changeTo).toHaveFocus();
+    await changeAll.click({ force: true });
+    return { bar, changeTo, changeAll };
+  }
+
+  test("a press on Change all while it's off leaves focus in the field it was in, and Escape there still closes find", async () => {
+    const screen = await openEditor();
+    await drawnButton(screen);
+    const { bar, changeTo } = await pressedWhileOff(screen);
+    await expect.element(changeTo).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(bar).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: /^Find/ })).toHaveFocus();
+  });
+
+  test("a press on Change all while it's off doesn't cost it its next press, once the count is back", async () => {
+    const screen = await openEditor();
+    await drawnButton(screen);
+    const { bar, changeTo, changeAll } = await pressedWhileOff(screen);
+    const pressedAt = performance.now();
+    await expect
+      .poll(() => performance.now() - pressedAt, { timeout: REACT_ARIA_CLICK_WAIT_MS * 8 })
+      .toBeGreaterThan(REACT_ARIA_CLICK_WAIT_MS * 2);
+    await changeTo.fill("in there");
+    await expect.element(bar.getByText(/^1 place will look/)).toBeVisible();
+    await changeAll.click();
+    await expect.element(screen.getByRole("button", { name: "was in in there", exact: true })).toBeInTheDocument();
+  });
+
   test("Change all is off while every place found would be left empty, and the count says why", async () => {
     const screen = await openEditor();
     await drawnButton(screen);
