@@ -234,6 +234,25 @@ describe("an amount in the field", () => {
     expect(editor.store.get().focusTo).toBeNull();
   });
 
+  test.each([
+    { how: "then Enter", keys: "1.350,00{Enter}" },
+    { how: "then Tab", keys: "1.350,00{Tab}" },
+    { how: "cut and pasted back", keys: "1.350,00{ControlOrMeta>}axv{/ControlOrMeta}" },
+  ])("typed in its number field as the page writes amounts, $how, is read as the page would be", async ({ keys }) => {
+    const words = "Pay 1.250,00 €";
+    const amount = aSpan({ id: "due", text: words, size: 20, bbox: due.bbox, room_pt: 200 });
+    editor = createEditor(
+      new File(["%PDF-"], "invoice.pdf"),
+      aDoc({ spans: [amount], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(`${words}0123456789`) })] }),
+      2,
+    );
+    const { screen } = await openField(words);
+    await screen.getByRole("button", { name: "Amount" }).click();
+    await expect.element(screen.getByRole("textbox", { name: "Amount" })).toHaveFocus();
+    await userEvent.keyboard(`{ControlOrMeta>}a{/ControlOrMeta}${keys}`);
+    await expect.poll(() => editor.store.get().draft?.text).toBe("Pay 1.350,00 €");
+  });
+
   test("Enter in its number field writes it as the page writes amounts, and focus goes back to the field", async () => {
     const words = "Pay 1.250,00 €";
     const amount = aSpan({ id: "due", text: words, size: 20, bbox: due.bbox, room_pt: 200 });
