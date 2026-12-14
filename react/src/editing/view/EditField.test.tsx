@@ -195,3 +195,22 @@ describe("an amount in the field", () => {
     await expect.element(screen.getByRole("button", { name: "Amount" })).toBeVisible();
   });
 });
+
+describe("an amount the page wrote with no decimals", () => {
+  test.each([
+    { words: "Round figure: $1,234", keys: "2345.67", written: "Round figure: $2,345.67" },
+    { words: "Yen price: ¥12,000", keys: "13500.5", written: "Yen price: ¥13,500.5" },
+  ])("takes a decimal point typed into its number field, and writes $written", async ({ words, keys, written }) => {
+    const amount = aSpan({ id: "due", text: words, size: 20, bbox: due.bbox, room_pt: 200 });
+    editor = createEditor(
+      new File(["%PDF-"], "invoice.pdf"),
+      aDoc({ spans: [amount], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(`${words}.0123456789`) })] }),
+      2,
+    );
+    const { screen, field } = await openField(words);
+    await screen.getByRole("button", { name: "Amount" }).click();
+    await expect.element(screen.getByRole("textbox", { name: "Amount" })).toHaveFocus();
+    await userEvent.keyboard(`{ControlOrMeta>}a{/ControlOrMeta}${keys}{Enter}`);
+    await expect.element(field).toHaveValue(written);
+  });
+});

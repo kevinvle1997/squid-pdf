@@ -147,12 +147,29 @@ export function withAmount(text: string, value: AmountValue, amount: number): st
 
 const A_MINUS: Negative = { open: "-", afterSign: "", afterNumber: "", close: "" };
 
+// Even where the page wrote none and the currency has none: a point dropped as it's typed makes 13500.5 into 135005.
+const DECIMALS_TAKEN = 2;
+
+export function mostDecimalsOf(format: AmountFormat): number {
+  return Math.max(format.decimals, minorUnitsOf(format.code), DECIMALS_TAKEN);
+}
+
+/** The page's own, unless the amount has more: then as many as it has, and its currency's at least ("$5.50"). */
+function decimalsToWrite(amount: number, format: AmountFormat): number {
+  const most = mostDecimalsOf(format);
+  const scaled = Math.round(Math.abs(amount) * 10 ** most);
+  let decimals = format.decimals;
+  while (scaled % 10 ** (most - decimals) !== 0) decimals++;
+  return decimals === format.decimals ? decimals : Math.max(decimals, minorUnitsOf(format.code));
+}
+
 function writtenAmount(amount: number, format: AmountFormat): string {
-  const scaled = String(Math.round(Math.abs(amount) * 10 ** format.decimals)).padStart(format.decimals + 1, "0");
-  const whole = scaled.slice(0, scaled.length - format.decimals);
-  const fraction = scaled.slice(scaled.length - format.decimals);
+  const decimals = decimalsToWrite(amount, format);
+  const scaled = String(Math.round(Math.abs(amount) * 10 ** decimals)).padStart(decimals + 1, "0");
+  const whole = scaled.slice(0, scaled.length - decimals);
+  const fraction = scaled.slice(scaled.length - decimals);
   const grouped = format.group === null ? whole : groupedAs(whole, format.group);
-  const number = format.decimals === 0 ? grouped : grouped + format.decimal + fraction;
+  const number = decimals === 0 ? grouped : grouped + format.decimal + fraction;
   const marks = amount < 0 ? (format.negative ?? A_MINUS) : null;
   return (
     (marks?.open ?? "") +
