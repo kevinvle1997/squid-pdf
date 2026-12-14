@@ -18,6 +18,7 @@ interface Props {
   font: FontInfo | undefined;
   fit: FitInfo | undefined;
   redaction: RedactionInfo | undefined;
+  underNewText: boolean;
   sentences: Sentences;
   focusTo: FocusSpan | null;
   notes: Notes;
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export const SpanMark = memo(function SpanMark(props: Props) {
-  const { span, info, reading, font, fit, redaction, sentences, focusTo, notes, noteId } = props;
+  const { span, info, reading, font, fit, redaction, underNewText, sentences, focusTo, notes, noteId } = props;
   const look = lookOf({ span, font, reading, fit, redaction, sentences });
   const markButton = useMarkButton(span, { hasNote: look.note !== null, focusTo, notes, noteId });
 
@@ -37,6 +38,7 @@ export const SpanMark = memo(function SpanMark(props: Props) {
     look.redacted && styles.redacted,
     look.wordsRedacted && styles.wordsRedacted,
     look.unredacted && styles.unredacted,
+    look.redacted && underNewText && styles.underNewText,
   );
   const ranges = redactedRangesOf(reading);
 
@@ -60,7 +62,7 @@ export const SpanMark = memo(function SpanMark(props: Props) {
         <span
           // By its place in the line: the ranges don't overlap, and keep their order.
           key={ranges[index]?.start}
-          className={styles.redactedRun}
+          className={classes(styles.redactedRun, underNewText && styles.underNewText)}
           aria-hidden="true"
           data-unredacted={look.unredacted ? "" : undefined}
           style={boxOf(box, info)}

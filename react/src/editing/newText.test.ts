@@ -3,7 +3,7 @@ import type { Render } from "../api/types";
 import { A4, aDoc, anInsert } from "../fixtures";
 import { NEW_TEXT_ASCENT_EM, NEW_TEXT_DESCENT_EM } from "./constants";
 import { change, createEditor } from "./editor";
-import { keptNewTexts, moveNewText, openNewTextAt } from "./newText";
+import { isUnderNewText, keptNewTexts, moveNewText, openNewTextAt } from "./newText";
 import { typeIntoNewText } from "./typing";
 
 vi.mock(import("../api/client"), async (original) => ({
@@ -36,4 +36,16 @@ test("new text typed past the room to its right moves its start left so it ends 
   expect(originOf()).toEqual([A4.width - 120, baseline]);
   typeIntoNewText(editor, "Signed by M. Halvorsen, and more than a page holds", { widthOf: () => A4.width + 50 });
   expect(originOf()).toEqual([0, baseline]);
+});
+
+test("a box is under new text that lies over any of it, not under one that only meets its edge or sits beside it", () => {
+  const box = { x0: 72, y0: 100, x1: 200, y1: 112 };
+  const overItsEnd = { x0: 190, y0: 108, x1: 260, y1: 121 };
+  const onTheLineBelow = { x0: 72, y0: 112, x1: 200, y1: 125 };
+  const beside = { x0: 300, y0: 100, x1: 360, y1: 112 };
+  expect(isUnderNewText(box, [])).toBe(false);
+  expect(isUnderNewText(box, [overItsEnd])).toBe(true);
+  expect(isUnderNewText(box, [onTheLineBelow])).toBe(false);
+  expect(isUnderNewText(box, [beside])).toBe(false);
+  expect(isUnderNewText(box, [beside, overItsEnd])).toBe(true);
 });

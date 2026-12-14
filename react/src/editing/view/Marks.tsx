@@ -7,7 +7,7 @@ import { tintsOn } from "../find";
 import { lineLookOf, lookOf } from "../marks";
 import type { Match } from "../matching";
 import { shownAmong } from "../mismatches";
-import { shownNewTextsAmong } from "../newText";
+import { isUnderNewText, shownNewTextsAmong } from "../newText";
 import { inPageOrder, type PageState, placedOnPage, spanIn } from "../page";
 import type { Redacted, SpanReading } from "../project";
 import { undoQuestionOf } from "../redaction";
@@ -31,6 +31,10 @@ export function Marks({ page, info }: { page: PageState; info: PageInfo }) {
   const fits = useMemo(
     () => landedFits(page.fits, { now: page.edits, drawnFrom: page.drawnFrom }),
     [page.fits, page.edits, page.drawnFrom],
+  );
+  const newTextBoxes = useMemo(
+    () => (page.edits?.newTexts ?? []).map(({ edit }) => newTextBoxIn(page.layout, edit)),
+    [page.edits, page.layout],
   );
   return (
     <>
@@ -56,6 +60,7 @@ export function Marks({ page, info }: { page: PageState; info: PageInfo }) {
               fonts={page.fonts}
               fits={fits}
               redactions={page.redactions}
+              underNewText={isUnderNewText(line.bbox, newTextBoxes)}
               sentences={page.sentences}
               focusTo={focusTo}
               notes={notes}
@@ -74,6 +79,7 @@ export function Marks({ page, info }: { page: PageState; info: PageInfo }) {
             font={fontOf(page.fonts, span)}
             fit={fits[span.id]}
             redaction={page.redactions[span.id]}
+            underNewText={isUnderNewText(span.bbox, newTextBoxes)}
             sentences={page.sentences}
             focusTo={page.focusTo?.spanId === span.id ? page.focusTo : null}
             notes={notes}

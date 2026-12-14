@@ -21,6 +21,7 @@ interface Props {
   fonts: FontsByObject;
   fits: PageFits;
   redactions: PageRedactions;
+  underNewText: boolean;
   sentences: Sentences;
   focusTo: FocusSpan | null;
   notes: Notes;
@@ -28,7 +29,7 @@ interface Props {
 }
 
 export const LineMark = memo(function LineMark(props: Props) {
-  const { line, info, readings, fonts, fits, redactions, sentences, focusTo, notes, noteId } = props;
+  const { line, info, readings, fonts, fits, redactions, underNewText, sentences, focusTo, notes, noteId } = props;
   const look = lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences });
   const markButton = useMarkButton(line, { hasNote: look.note !== null, focusTo, notes, noteId });
 
@@ -39,6 +40,7 @@ export const LineMark = memo(function LineMark(props: Props) {
     look.redacted && styles.redacted,
     look.wordsRedacted && styles.wordsRedacted,
     look.unredacted && styles.unredacted,
+    look.redacted && underNewText && styles.underNewText,
   );
   const fit = line.spans.map((span) => fits[span.id]).find((each) => each !== undefined);
   const markBox = markBoxOf(line, { replaced: look.changed, fit });
@@ -67,7 +69,7 @@ export const LineMark = memo(function LineMark(props: Props) {
         return redactedBoxes(span, { ranges, glyphs, redaction: redactions[span.id] }).map((box, index) => (
           <span
             key={`${span.id}:${ranges[index]?.start}`}
-            className={styles.redactedRun}
+            className={classes(styles.redactedRun, underNewText && styles.underNewText)}
             aria-hidden="true"
             data-unredacted={look.unredacted ? "" : undefined}
             style={boxOf(box, info)}
