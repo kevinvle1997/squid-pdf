@@ -151,6 +151,13 @@ describe("redacting a line of several runs", () => {
     expect(editor.store.get().focusTo).toEqual({ spanId: "before" });
   });
 
+  test("a span taken whole is said by its words, without the spaces at its ends", () => {
+    const [, , after] = line.spans;
+    const text = after?.text ?? "";
+    const sentence = redactedSentences(SENTENCES, { text, ranges: [{ start: 0, end: text.length }] });
+    expect(sentence).toBe(fill(SENTENCES.redacted, { text: "(one style)" }));
+  });
+
   test("with nothing selected, Redact takes all of the line, a span at a time, and Edit anyway opens the line again", () => {
     redact(editor, "before");
     expect(editor.store.get().reading.edits).toEqual([aRedact("before"), aRedact("bold"), aRedact("after")]);

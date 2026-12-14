@@ -117,6 +117,16 @@ export function redactedRangesOf(reading: SpanReading | undefined): readonly Red
   return redacted === null || redacted === "whole" ? [] : redacted;
 }
 
+/** A span redacted whole is some of its line's words, unless the line is too: then its mark is the box. */
+export function redactedRangesOnLine(
+  reading: SpanReading | undefined,
+  { lineRedacted }: { lineRedacted: boolean },
+): readonly RedactedRange[] {
+  if (lineRedacted) return [];
+  if (reading?.redacted === "whole") return [{ start: 0, end: reading.span.text.length }];
+  return redactedRangesOf(reading);
+}
+
 export function redactedBetween(text: string, { from, to }: { from: Redacted | null; to: Redacted | null }): string {
   const taken = (redacted: Redacted | null, at: number) =>
     redacted === "whole" || (redacted ?? []).some(({ start, end }) => start <= at && at < end);

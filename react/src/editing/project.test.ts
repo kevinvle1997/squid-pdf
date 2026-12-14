@@ -4,7 +4,7 @@ import redactedWords from "../../../tests/editing/redacted_words_cases.json";
 import type { Edit, Insert } from "../api/types";
 import { A4, aBoldSentence, aDeletePage, aDoc, anInsert, aRedact, aReplace, aSpan } from "../fixtures";
 import { EMPTY_HISTORY, entriesOf, type History, historyReducer } from "./history";
-import { pageOrder, project } from "./project";
+import { pageOrder, project, redactedRangesOnLine } from "./project";
 
 const SPANS = [aSpan({ id: "a" }), aSpan({ id: "b" }), aSpan({ id: "c", page: 1 })];
 const insert = anInsert({ page: 1, origin: [72, 300], size: 12 });
@@ -77,6 +77,17 @@ test.each(shared.cases)(
     expect(pageOrder(page_count, deletes)).toEqual(order);
   },
 );
+
+test("on a line, a span redacted whole reads as redacted from its first letter to its last, unless all the line is", () => {
+  const { spans } = aBoldSentence();
+  const redacted = add(EMPTY_HISTORY, aRedact("bold"), aRedact("after", { range: [2, 5] }));
+  const reading = project(aDoc({ spans }), entriesOf(redacted));
+  const rangesOf = (id: string, lineRedacted = false) => redactedRangesOnLine(reading.spans.get(id), { lineRedacted });
+  expect(rangesOf("before")).toEqual([]);
+  expect(rangesOf("bold")).toEqual([{ start: 0, end: 5 }]);
+  expect(rangesOf("after")).toEqual([{ start: 2, end: 5 }]);
+  expect(rangesOf("bold", true)).toEqual([]);
+});
 
 describe("a line's edit", () => {
   const { spans } = aBoldSentence();
