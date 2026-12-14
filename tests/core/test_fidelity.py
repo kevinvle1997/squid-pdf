@@ -282,6 +282,33 @@ def _origins_of(path: str) -> list[float]:
     return [origin[0] for run in traced for _letter, _glyph, origin, _box in run["chars"]]
 
 
+def test_words_set_apart_either_side_of_each_space_stay_apart_when_redrawn(
+    coded_words_apart_either_side, tmp_path
+):
+    out = str(tmp_path / "redrawn.pdf")
+    with open_pdf(coded_words_apart_either_side) as engine:
+        span = next(iter(engine.index()))
+        [report] = engine.assess(engine.index())
+        measured = engine.fit.measure(span, "BA AB BA")
+        redraw_and_save(engine, span, "BA AB BA", to=out)
+
+    assert_equal(report.state, "exact", "fidelity of a line spaced either side of its spaces")
+    assert_close(report.word_spacing, WORDS_APART_EM, _SPACING_EM, "its word spacing, in em")
+    assert_close(measured, span.bbox.width, _ORIGIN_TOLERANCE_PT, "measured width")
+    before = _word_letter_origins_of(coded_words_apart_either_side)
+    after = _word_letter_origins_of(out)
+    assert_equal(len(after), len(before), "letters drawn in its words")
+    for letter, (was, now) in enumerate(zip(before, after, strict=True)):
+        assert_close(now, was, _ORIGIN_TOLERANCE_PT, f"where letter {letter} of a word starts")
+
+
+def _word_letter_origins_of(path: str) -> list[float]:
+    """Without the spaces: a redraw sets all of a word's extra space after its space."""
+    traced = pymupdf.open(path)[0].get_texttrace()
+    chars = (char for run in traced for char in run["chars"])
+    return [origin[0] for letter, _glyph, origin, _box in chars if chr(letter) != " "]
+
+
 def test_a_font_whose_resource_name_has_an_escaped_byte_redraws_in_itself(tmp_path):
     path = coded_under(str(tmp_path / "named.pdf"), "F#E9")
     out = str(tmp_path / "redrawn.pdf")
@@ -401,7 +428,10 @@ def test_every_way_a_span_can_be_approximate_has_its_sentence():
 # 1250 in Arabic digits: numbers, yet they read back reversed.
 _ARABIC_DIGITS = {"text": "١٢٥٠", "face": "FreeSerif Regular"}
 # Under the least letter spacing a redraw copies, yet closed up it ends a few points short.
-_FAINTLY_SPACED = {"setting": "0.15 Tc", "text": "Terms of payment are thirty days net"}
+_FAINTLY_SPACED = {
+    "setting": "0.15 Tc",
+    "text": "Terms of payment are thirty days net of any deductions",
+}
 
 
 def test_letter_spaced_text_is_exact_and_a_redraw_sets_its_letters_as_far_apart(tmp_path):

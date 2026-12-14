@@ -206,6 +206,19 @@ def coded_words_apart(tmp_path_factory) -> str:
 
 
 @pytest.fixture(scope="module")
+def coded_words_apart_either_side(tmp_path_factory) -> str:
+    """As LibreOffice justifies a line: half of each word's extra space before its space."""
+    half = f"-{WORDS_APART_EM * _EM / 2:g}"
+    return _in_coded_symbol(
+        str(tmp_path_factory.mktemp("coded") / "either_side.pdf"),
+        f"BT /F1 12 Tf 172 700 Td [<2021> {half} <22> {half} <2120> {half} <22> {half} <2021>]"
+        " TJ ET".encode(),
+        # As its program sets them: a box as wide as its advance tells spaced from narrowed.
+        widths=" ".join([str(_ADVANCE)] * len(_BY_FIRST_USE)),
+    )
+
+
+@pytest.fixture(scope="module")
 def translucent(tmp_path_factory) -> str:
     path = str(tmp_path_factory.mktemp("translucent") / "translucent.pdf")
     doc = pymupdf.open()

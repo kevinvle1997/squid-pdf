@@ -43,6 +43,8 @@ from squidpdf.core.types import (
 # A ligature's later letters are read with this glyph: the one before drew them.
 _LIGATURE_TAIL = -1
 
+type _Gap = tuple[DrawnGlyph, DrawnGlyph]  # a letter, and the next one drawn
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FontSources:
@@ -375,35 +377,42 @@ class DocumentFonts:
 
     def letter_spacing(self, span: Span, own: PooledFont | None) -> float:
         """Kept only where the widths and the page's boxes agree, and past kerning."""
-        apart = self._set_apart(span, own, following=_within_a_word)
-        return apart.kept(beyond=0.0, past=constants.LETTER_SPACING_MIN_EM)
+        apart = self._set_apart(span, own, gaps=_within_words, beyond=0.0)
+        return apart.kept(past=constants.LETTER_SPACING_MIN_EM)
 
     def word_spacing(
         self, span: Span, own: PooledFont | None, *, letter_spacing: float
     ) -> float:
-        """What the page adds after a space past its letter spacing (PDF's Tw), kept alike."""
-        apart = self._set_apart(span, own, following=_after_a_space)
-        return apart.kept(beyond=letter_spacing, past=constants.WORD_SPACING_MIN_EM)
+        """What the page adds at a space past its letter spacing (PDF's Tw), kept alike."""
+        apart = self._set_apart(span, own, gaps=_around_spaces, beyond=letter_spacing)
+        return apart.kept(past=constants.WORD_SPACING_MIN_EM)
 
     def _set_apart(
         self,
         span: Span,
         own: PooledFont | None,
         *,
-        following: Callable[[DrawnGlyph, DrawnGlyph], bool],
+        gaps: Callable[[list[DrawnGlyph]], Iterable[list[_Gap]]],
+        beyond: float,
     ) -> _SetApart:
-        """In em: how far past its width a letter sits from the next `following` picks."""
+        """In em: how far past its width and `beyond` a letter `gaps` picks is from the next."""
         if not span.fragments or span.turned:
             return _SetApart(None, None)
         glyphs = self.cache.page_glyphs(span.page, partial(self.driver.drawn_glyphs, span.page))
         # In the order drawn: a line drawn twice over, as for a shadow, starts again.
-        pairs = [(a, b) for a, b in pairwise(glyphs.inside(span.bbox)) if following(a, b)]
-        if not pairs:
+        places = list(gaps(list(glyphs.inside(span.bbox))))
+        if not places:
             return _SetApart(None, None)
         along = span.size_along
         width_of = partial(_DrawnWidths.of(own).width, size=along)
-        by_widths = median((b.origin[0] - a.origin[0] - width_of(a)) / along for a, b in pairs)
-        by_boxes = median((b.origin[0] - a.origin[0] - a.width) / along for a, b in pairs)
+        by_widths = median(
+            sum((b.origin[0] - a.origin[0] - width_of(a)) / along - beyond for a, b in place)
+            for place in places
+        )
+        by_boxes = median(
+            sum((b.origin[0] - a.origin[0] - a.width) / along - beyond for a, b in place)
+            for place in places
+        )
         return _SetApart(by_widths, by_boxes)
 
     def usual_gap(self, span: Span, font: FontProgram) -> float:
@@ -427,14 +436,13 @@ class _SetApart:
     by_widths: float | None
     by_boxes: float | None
 
-    def kept(self, *, beyond: float, past: float) -> float:
+    def kept(self, *, past: float) -> float:
         if self.by_widths is None or self.by_boxes is None:
             return 0.0
-        added = self.by_widths - beyond
-        spaced = abs(added) >= past
+        spaced = abs(self.by_widths) >= past
         # Narrowed, not spaced: each letter's box is as narrow as it's set apart.
         agreed = abs(self.by_widths - self.by_boxes) < past
-        return added if spaced and agreed else 0.0
+        return self.by_widths if spaced and agreed else 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -459,12 +467,32 @@ class _DrawnWidths:
         return glyph.width if listed is None else listed * size / EM
 
 
+def _within_words(glyphs: list[DrawnGlyph]) -> Iterator[list[_Gap]]:
+    return ([gap] for gap in pairwise(glyphs) if _within_a_word(*gap))
+
+
+def _around_spaces(glyphs: list[DrawnGlyph]) -> Iterator[list[_Gap]]:
+    """A space's extra is one place: LibreOffice sets half of it before the space."""
+    gaps = list(pairwise(glyphs))
+    for position, after in enumerate(gaps):
+        if _after_a_space(*after):
+            before = gaps[max(position - 1, 0) : position]
+            yield [*(gap for gap in before if _before_a_space(*gap)), after]
+
+
 def _within_a_word(letter: DrawnGlyph, following: DrawnGlyph) -> bool:
     drawn = letter.glyph != _LIGATURE_TAIL and following.glyph != _LIGATURE_TAIL
     letters = not letter.letter.isspace() and not following.letter.isspace()
     level = abs(letter.origin[1] - following.origin[1]) <= constants.BASELINE_EPS
     onward = following.origin[0] > letter.origin[0]
     return drawn and letters and level and onward
+
+
+def _before_a_space(letter: DrawnGlyph, space: DrawnGlyph) -> bool:
+    drawn = letter.glyph != _LIGATURE_TAIL
+    level = abs(letter.origin[1] - space.origin[1]) <= constants.BASELINE_EPS
+    onward = space.origin[0] > letter.origin[0]
+    return not letter.letter.isspace() and drawn and level and onward
 
 
 def _after_a_space(space: DrawnGlyph, following: DrawnGlyph) -> bool:
