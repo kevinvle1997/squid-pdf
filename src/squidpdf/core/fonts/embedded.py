@@ -7,9 +7,10 @@ from dataclasses import dataclass, field
 from squidpdf.core.app.message import Message
 from squidpdf.core.fonts.coverage import Coverage, coverage_of
 from squidpdf.core.pdf.driver import DriverError, FontProgram, PdfDriver
-from squidpdf.core.types import EM, CodedFont, FontCode, FontKind, PageFont
+from squidpdf.core.types import EM, CodedFont, FontCode, FontFileType, FontKind, PageFont
 
-_CODE_BYTES: dict[FontKind, int] = {"truetype": 1, "type0": 2, "type3": 1}
+_CODE_BYTES: dict[FontKind, int] = {"truetype": 1, "type0": 2, "type1": 1, "type3": 1}
+_WRITTEN_BY_CODE: tuple[FontFileType, ...] = ("truetype", "type1")
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -69,8 +70,11 @@ def _open_drawn(driver: PdfDriver, page_font: PageFont) -> tuple[EmbeddedFont, C
     if page_font.in_form:
         raise FontUnusable(Message("font_cant_write"))
     coded = _read_coded_font(driver, page_font)
-    coverage = coverage_of(b"", (ord(letter) for letter in coded.letters), coded.glyph_ids)
-    return EmbeddedFont(_DrawnLetters(coded), b"", coded), coverage
+    return EmbeddedFont(_DrawnLetters(coded), b"", coded), _coded_letters_coverage(coded)
+
+
+def _coded_letters_coverage(coded: CodedFont) -> Coverage:
+    return coverage_of(b"", (ord(letter) for letter in coded.letters), coded.glyph_ids)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +106,9 @@ def _open_font_file(
     try:
         coded, coded_coverage = _read_by_code(driver, page_font, font_file)
     except FontUnusable:
-        if listed_letters:
+        # Added to a page again, a Type 1 program is a font only some readers can draw.
+        addable = page_font.file_type != "type1"
+        if listed_letters and addable:
             return EmbeddedFont(program, font_file, None), coverage
         raise
     return EmbeddedFont(program, font_file, coded), coded_coverage
@@ -111,10 +117,13 @@ def _open_font_file(
 def _read_by_code(
     driver: PdfDriver, page_font: PageFont, font_file: bytes
 ) -> tuple[CodedFont, Coverage]:
-    writable = page_font.file_type == "truetype" and not page_font.in_form
+    writable = page_font.file_type in _WRITTEN_BY_CODE and not page_font.in_form
     if not writable:
         raise FontUnusable(Message("font_cant_write"))
     coded = _read_coded_font(driver, page_font)
+    # A Type 1 program's outlines can't be read here: a letter counts once its code has a glyph.
+    if page_font.file_type == "type1":
+        return coded, _coded_letters_coverage(coded)
     coverage = coverage_of(font_file, glyph_ids=coded.glyph_ids)
     if not coverage.usable:
         raise FontUnusable(Message("font_unreadable"))
@@ -127,6 +136,9 @@ def _read_coded_font(driver: PdfDriver, font: PageFont) -> CodedFont:
     if code_bytes is None:
         raise FontUnusable(Message("font_cant_write"))
     font_codes = driver.font_codes(font.font_object, code_bytes)
+    # A Type 1 font reaches each glyph by its name, so the name says the letter without a guess.
+    if font_codes is None and font.kind == "type1":
+        font_codes = driver.named_codes(font.font_object)
     if font_codes is None:
         raise FontUnusable(Message("font_no_letter_list"))
 

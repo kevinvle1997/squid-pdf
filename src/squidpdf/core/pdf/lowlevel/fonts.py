@@ -17,6 +17,9 @@ from squidpdf.core.types import FontCode, GlyphId
 
 _ONE_BYTE_CODES = 256
 
+# MuPDF's letter for a glyph whose name says none.
+_NO_LETTER = "\ufffd"
+
 _W_TOKEN = re.compile(r"\[|\]|-?\d+(?:\.\d+)?")
 
 _RUN_TOKENS = 3
@@ -47,6 +50,12 @@ class FontRecords:
             else:
                 code_count = font.cid_to_gid_len or font.font.glyph_count
             codes = (_font_code(font, value) for value in range(code_count))
+            return [code for code in codes if code is not None]
+
+    def named_codes(self, font_object: int) -> list[FontCode]:
+        """By the name each code's glyph has; a width of 0 is a code the file never draws."""
+        with self._mupdf_font_record(font_object) as font:
+            codes = (_named_code(font, value) for value in range(_ONE_BYTE_CODES))
             return [code for code in codes if code is not None]
 
     def listed_widths(self, font_object: int) -> dict[str, float] | None:
@@ -141,6 +150,15 @@ def _font_code(font: pymupdf.mupdf.pdf_font_desc, value: int) -> FontCode | None
     return FontCode(
         value=value, letter=letter, glyph=_glyph_of(font, cid), width=_width_of(font, cid)
     )
+
+
+def _named_code(font: pymupdf.mupdf.pdf_font_desc, value: int) -> FontCode | None:
+    cid = _cid_of(font, value)
+    letter = _letter_of(font, value, cid)
+    width = _width_of(font, cid)
+    if letter is None or letter == _NO_LETTER or width <= 0:
+        return None
+    return FontCode(value=value, letter=letter, glyph=_glyph_of(font, cid), width=width)
 
 
 def _listed_letter_of(font: pymupdf.mupdf.pdf_font_desc, code: int) -> str | None:

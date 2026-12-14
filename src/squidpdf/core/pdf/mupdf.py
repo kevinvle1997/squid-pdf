@@ -418,6 +418,9 @@ class _MuPDFDriver:
     def font_codes(self, font_object: int, code_bytes: int) -> list[FontCode] | None:
         return self.file.fonts.font_codes(font_object, code_bytes)
 
+    def named_codes(self, font_object: int) -> list[FontCode]:
+        return self.file.fonts.named_codes(font_object)
+
     def listed_widths(self, font_object: int) -> dict[str, float] | None:
         return self.file.fonts.listed_widths(font_object)
 
