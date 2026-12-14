@@ -33,7 +33,7 @@ export function onBarePaper(target: EventTarget | null, layer: Element): boolean
   return target === layer || (target instanceof HTMLImageElement && target.parentElement === layer);
 }
 
-/** Not React Aria's `preventFocusOnPress`, which would keep the slip's own fields from taking focus too. */
+/** Not React Aria's `preventFocusOnPress`, which would keep a slip's or the find bar's own fields from taking focus too. */
 export function keepFocusOnPress(event: Pick<MouseEvent, "target" | "preventDefault">): void {
   if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
 }

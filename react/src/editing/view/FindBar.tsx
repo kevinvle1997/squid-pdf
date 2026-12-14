@@ -25,7 +25,7 @@ import { shallowEqual } from "../store";
 import { formOf } from "../words";
 import { useEditor, useEditorState } from "./context";
 import styles from "./FindBar.module.css";
-import { COMMAND } from "./keys";
+import { COMMAND, keepFocusOnPress } from "./keys";
 
 export function FindBar() {
   const open = useEditorState((state) => state.find.open);
@@ -64,7 +64,7 @@ function FindFields() {
   const canChange = searched && changeToTyped && placesChanged > 0;
   return (
     // biome-ignore lint/a11y/useSemanticElements: Chromium gives <search> no landmark yet, so a screen reader would miss it.
-    <div role="search" className={styles.bar} aria-label="Find and replace">
+    <div role="search" className={styles.bar} aria-label="Find and replace" onMouseDown={keepFocusOnPress}>
       <TextField
         className={styles.field}
         value={find.query}
