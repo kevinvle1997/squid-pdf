@@ -1190,6 +1190,27 @@ describe("new text", () => {
     await expect.element(screen.getByRole("textbox", { name: "Change “Signed M. Halvorsen”" })).toHaveFocus();
   });
 
+  test("new text over a redaction shows through its box, as the download draws it; moved off, the box is the page's white again", async () => {
+    const screen = await openEditor({ doc: RED_DOC });
+    const mark = await drawnButton(screen);
+    mark.element().focus();
+    await userEvent.keyboard("{Control>}{Backspace}{/Control}");
+    const redacted = screen.getByRole("button", { name: "was here (redacted)" });
+    await expect.element(redacted).toHaveFocus();
+    const blend = () => getComputedStyle(redacted.element()).mixBlendMode;
+    expect(blend()).toBe("normal");
+
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await userEvent.keyboard("Signed{Enter}");
+    await expect.element(screen.getByRole("button", { name: "Signed" })).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{ArrowUp}{ArrowUp}{/Shift}");
+    await expect.poll(blend).toBe("multiply");
+    expect(getComputedStyle(redacted.element()).backgroundColor).toBe(colorOf("--sheet"));
+
+    await userEvent.keyboard("{Shift>}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{/Shift}");
+    await expect.poll(blend).toBe("normal");
+  });
+
   test("Tab from the fonts goes on to the page's next line, and the typing is kept", async () => {
     const screen = await openEditor({ doc: RED_DOC });
     await doubleClickPaper(screen, [300, 60]);

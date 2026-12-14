@@ -137,6 +137,10 @@ export function newTextLineOf({ origin: [x, y], size }: { origin: PagePoint; siz
 
 export type Box = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
 
+export function isUnderNewText(box: Box, newTextBoxes: readonly Box[]): boolean {
+  return newTextBoxes.some((text) => text.x0 < box.x1 && text.x1 > box.x0 && text.y0 < box.y1 && text.y1 > box.y0);
+}
+
 function asSpanOf(insert: Insert, { font, inFile }: { font: FontInfo | undefined; inFile: boolean }): SpanInfo {
   const [x, y] = insert.origin;
   const { size } = insert;

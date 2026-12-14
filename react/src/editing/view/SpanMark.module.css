@@ -34,6 +34,8 @@
   opacity: 1; height: 2px; background: var(--mark-change);
 }
 .redactedRun { composes: redacted from "../../ui/Redacted.module.css"; position: absolute; pointer-events: none; }
+/* New text over a redaction is in the download, so the page's drawing of it shows through the box's white. */
+.underNewText { mix-blend-mode: multiply; }
 .redacted.unredacted, .redacted.unredacted[data-hovered], .redactedRun[data-unredacted] {
   background: var(--mark-warn-soft); box-shadow: inset 0 0 0 1.5px var(--mark-warn);
 }
@@ -46,4 +48,6 @@
   /* A gradient is dropped in this mode: a dashed border keeps the warning's shape. */
   .formField::after { height: 0; background: none; border-top: 2px dashed CanvasText; }
   .changed::after, .redacted::after, .wordsRedacted::after { height: 2px; border-top: 0; background: Highlight; }
+  /* A blend can't see through the fill this mode forces on the box, so it has none. */
+  .redacted.underNewText, .redactedRun.underNewText { background: transparent; }
 }
