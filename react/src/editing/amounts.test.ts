@@ -1,11 +1,41 @@
 import { describe, expect, test } from "vitest";
-import { type AmountValue, amountsIn, withAmount } from "./amounts";
+import { type AmountValue, amountsIn, asReaderWrites, withAmount } from "./amounts";
 
 function amountIn(text: string): AmountValue {
   const [amount, ...more] = amountsIn(text);
   if (amount === undefined || more.length > 0) throw new Error(`not one amount: ${text}`);
   return amount;
 }
+
+describe("an amount typed into its editor", () => {
+  const value = amountIn("1.250,00 €");
+
+  test.each([
+    { typed: "1.350,00", locale: "en-US", as: "1350" },
+    { typed: "1350,05", locale: "en-US", as: "1350.05" },
+    { typed: "1 350,00 €", locale: "en-US", as: "1350" },
+    { typed: "1.350.000,00", locale: "en-US", as: "1350000" },
+    { typed: "-1.350,50", locale: "en-US", as: "-1350.5" },
+    { typed: "9000.50", locale: "de-DE", as: "9000,5" },
+    { typed: "9,000.50", locale: "de-DE", as: "9000,5" },
+    { typed: "9000,50", locale: "en-GB", as: "9000.5" },
+  ])("in marks $locale writes no number with is put in its own: $typed", ({ typed, locale, as }) => {
+    expect(asReaderWrites(typed, { value, locale })).toBe(as);
+  });
+
+  test.each([
+    { typed: "980.5", locale: "en-US" },
+    { typed: "€1,350.00", locale: "en-US" },
+    { typed: "1.350", locale: "en-US" },
+    { typed: "9.000,50", locale: "de-DE" },
+    { typed: "1 350,5", locale: "fr-FR" },
+    { typed: "1’350.50", locale: "de-CH" },
+    { typed: "1.35.00,5", locale: "en-US" },
+    { typed: "", locale: "en-US" },
+  ])("as $locale writes a number, or as nobody does, is left to the number field: $typed", ({ typed, locale }) => {
+    expect(asReaderWrites(typed, { value, locale })).toBeUndefined();
+  });
+});
 
 describe("an amount", () => {
   test.each([

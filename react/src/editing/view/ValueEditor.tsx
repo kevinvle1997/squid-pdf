@@ -3,6 +3,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   memo,
+  type Ref,
   type RefObject,
   useCallback,
   useContext,
@@ -27,13 +28,14 @@ import {
   Heading,
   Input,
   NumberField,
+  NumberFieldStateContext,
 } from "react-aria-components";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { coarsePointer, onPointerChange } from "../../ui/pointer";
 import { Shortcut } from "../../ui/Tooltip";
 import { Warn } from "../../ui/Warn";
-import type { AmountValue } from "../amounts";
+import { type AmountValue, asReaderWrites } from "../amounts";
 import { isUndoOrRedo } from "../commands";
 import type { DateValue } from "../dates";
 import { announce, focusMoved } from "../editor";
@@ -258,8 +260,39 @@ function AmountEditor({ value, field, labelledBy }: EditorProps<AmountValue>) {
         if (event.key === "Enter") closeValueEditor(editor);
       }}
     >
-      <Input ref={inputRef} className={styles.amount} />
+      <AmountInput value={value} ref={inputRef} />
     </NumberField>
+  );
+}
+
+/** In the capture phase: React draws again before the number field's own handlers run, so they read what's retyped. */
+function AmountInput({ value, ref }: { value: AmountValue; ref: Ref<HTMLInputElement> }) {
+  const state = useContext(NumberFieldStateContext);
+  const { locale } = useLocale();
+
+  function retype(typed: string) {
+    const retyped = asReaderWrites(typed, { value, locale });
+    if (retyped !== undefined) state?.setInputValue(retyped);
+  }
+
+  return (
+    <Input
+      ref={ref}
+      className={styles.amount}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Enter") retype(event.currentTarget.value);
+      }}
+      onBlurCapture={(event) => retype(event.currentTarget.value)}
+      onPasteCapture={(event) => {
+        const { selectionStart, selectionEnd, value: shown } = event.currentTarget;
+        const overAll = (selectionEnd ?? 0) - (selectionStart ?? 0) === shown.length;
+        const retyped = asReaderWrites(event.clipboardData.getData("text/plain"), { value, locale });
+        // The number field reads a paste over all it shows at once, from the clipboard itself.
+        if (!overAll || retyped === undefined) return;
+        event.preventDefault();
+        state?.commit(retyped);
+      }}
+    />
   );
 }
 

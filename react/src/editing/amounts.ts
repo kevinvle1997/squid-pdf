@@ -65,6 +65,39 @@ export function amountsIn(text: string): AmountValue[] {
   return amounts;
 }
 
+const WRITTEN_NUMBER = new RegExp(`^(?:${NUMBER})$`, "u");
+const APOSTROPHES = String.raw`'\u2019`;
+const NOT_OF_A_NUMBER = new RegExp(`[^\\p{N}.,${APOSTROPHES}${SPACES}]`, "gu");
+const MINUS_FIRST = new RegExp(`^\\P{N}*${MINUS}`, "u");
+
+/** The number field reads by the reader's language alone: "1.350,00" is 1.35 to it in English. */
+export function asReaderWrites(
+  typed: string,
+  { value, locale }: { value: AmountValue; locale: string },
+): string | undefined {
+  const written = typed.replace(NOT_OF_A_NUMBER, "").trim();
+  if (!WRITTEN_NUMBER.test(written) || readerWrites(written, locale)) return undefined;
+  const number = numberOf(written, { minorUnits: minorUnitsOf(value.format.code) });
+  if (number === undefined) return undefined;
+  const amount = MINUS_FIRST.test(typed) ? -number.value : number.value;
+  return new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: number.decimals }).format(amount);
+}
+
+function readerWrites(written: string, locale: string): boolean {
+  const parts = new Intl.NumberFormat(locale).formatToParts(1234567.8);
+  const [group, decimal] = (["group", "decimal"] as const).map((type) =>
+    typedFor(parts.find((part) => part.type === type)?.value),
+  );
+  return new RegExp(`^(?:\\d{1,3}(?:${group}\\d{3})+|\\d+)(?:${decimal}\\d*)?$`, "u").test(written);
+}
+
+/** A keyboard has one space and one apostrophe for the several a language may group with. */
+function typedFor(mark: string | undefined): string {
+  if (mark === undefined) return "(?!)";
+  const alike = [SPACES, APOSTROPHES].find((marks) => new RegExp(`^[${marks}]$`, "u").test(mark));
+  return `[${alike ?? `\\u{${mark.codePointAt(0)?.toString(16)}}`}]`;
+}
+
 function inRange(text: string, amount: AmountValue): boolean {
   // A minus the amount opens with may be the range's dash.
   const open = amount.format.negative?.open ?? "";
