@@ -173,7 +173,7 @@ export function redactedSentences(
   sentences: Sentences,
   { text, ranges }: { text: string; ranges: readonly RedactedRange[] },
 ) {
-  const each = ranges.map(({ start, end }) => fill(sentences.redacted, { text: text.slice(start, end) }));
+  const each = ranges.map(({ start, end }) => fill(sentences.redacted, { text: text.slice(start, end).trim() }));
   return each.join(sentences.join_sentences ?? " ");
 }
 

@@ -26,7 +26,10 @@ import { createEditor, type Editor, undo } from "../editor";
 import { openFind, typeQuery } from "../find";
 import { askForNearImages } from "../images";
 import { openNewTextAt } from "../newText";
+import { redact } from "../redaction";
 import { loadShippedFaces } from "../shippedFaces";
+import { edit } from "../typing";
+import { fill } from "../words";
 import { EditorContext } from "./context";
 import { onBarePaper } from "./keys";
 import { Page } from "./Page";
@@ -895,6 +898,21 @@ describe("a line of several runs", () => {
     await userEvent.keyboard("!");
     await expect.poll(lastRun).toBe(" (one style) !");
     expect(editor.store.get().history.done).toEqual([]);
+  });
+
+  test("a run redacted whole on a line that keeps its other words is boxed where it was, and the line says so", async () => {
+    const screen = await draw();
+    await drawnMark(screen, SENTENCE);
+    edit(editor, "before", null);
+    redact(editor, null, { selected: [SENTENCE.indexOf("spans"), SENTENCE.indexOf(" (one")] });
+    const said = fill(SENTENCES.redacted, { text: "spans" });
+    await expect.element(screen.getByRole("button", { name: `${SENTENCE} ${said}`, exact: true })).toBeInTheDocument();
+    const boxes = [...screen.container.querySelectorAll<HTMLElement>("span[aria-hidden]")].filter((each) =>
+      getComputedStyle(each).boxShadow.includes(colorOf("--mark-change")),
+    );
+    expect(boxes).toHaveLength(1);
+    expect(parseFloat(boxes[0]?.style.left ?? "")).toBeCloseTo((177 / A4.width) * 100, 3);
+    expect(parseFloat(boxes[0]?.style.width ?? "")).toBeCloseTo((25 / A4.width) * 100, 3);
   });
 
   async function compose(words: string) {

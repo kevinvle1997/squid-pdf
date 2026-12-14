@@ -5,7 +5,7 @@ import { classes } from "../../ui/classes";
 import type { FocusSpan } from "../editor";
 import type { Line } from "../lines";
 import { lineLookOf } from "../marks";
-import { redactedRangesOf, type SpanReading } from "../project";
+import { redactedRangesOnLine, type SpanReading } from "../project";
 import { redactedBoxes, redactedSentences } from "../redaction";
 import type { PageFits, PageRedactions } from "../render";
 import { type FontsByObject, fontOf } from "../spanFonts";
@@ -46,7 +46,7 @@ export const LineMark = memo(function LineMark(props: Props) {
   const markBox = markBoxOf(line, { replaced: look.changed, fit });
   const reads = line.spans.map((span) => readings.get(span.id)?.text ?? span.text).join("");
   const redactedWords = line.spans.flatMap((span) => {
-    const ranges = redactedRangesOf(readings.get(span.id));
+    const ranges = redactedRangesOnLine(readings.get(span.id), { lineRedacted: look.redacted });
     return ranges.length === 0 ? [] : [redactedSentences(sentences, { text: span.text, ranges })];
   });
 
@@ -64,7 +64,7 @@ export const LineMark = memo(function LineMark(props: Props) {
         {redactedWords.length > 0 && <span className="vh"> {redactedWords.join(" ")}</span>}
       </Button>
       {line.spans.flatMap((span) => {
-        const ranges = redactedRangesOf(readings.get(span.id));
+        const ranges = redactedRangesOnLine(readings.get(span.id), { lineRedacted: look.redacted });
         const glyphs = fontOf(fonts, span)?.glyphs;
         return redactedBoxes(span, { ranges, glyphs, redaction: redactions[span.id] }).map((box, index) => (
           <span
