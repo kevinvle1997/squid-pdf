@@ -2,7 +2,7 @@
 // and what's chosen there is written into the field's text, as typing it would be.
 
 import type { FontInfo, SpanInfo } from "../api/types";
-import { type AmountValue, withAmount } from "./amounts";
+import { type AmountValue, mostDecimalsOf, withAmount } from "./amounts";
 import { type CalendarDay, type DateValue, daysIn, withDate } from "./dates";
 import type { Editor, EditorState } from "./editor";
 import { recorded } from "./fieldHistory";
@@ -172,5 +172,5 @@ export function amountFormatOptions({ format }: AmountValue): Intl.NumberFormatO
   const { code, decimals } = format;
   const style: Intl.NumberFormatOptions =
     code === undefined ? { style: "decimal" } : { style: "currency", currency: code };
-  return { ...style, minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+  return { ...style, minimumFractionDigits: decimals, maximumFractionDigits: mostDecimalsOf(format) };
 }

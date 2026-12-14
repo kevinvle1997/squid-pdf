@@ -32,6 +32,19 @@ describe("an amount", () => {
     expect(withAmount(text, amount, to)).toBe(as);
   });
 
+  test("written without cents keeps none for a whole amount, and takes its currency's for one that has them", () => {
+    const text = "Round figure: $1,234";
+    expect(withAmount(text, amountIn(text), 2345)).toBe("Round figure: $2,345");
+    expect(withAmount(text, amountIn(text), 2345.67)).toBe("Round figure: $2,345.67");
+    expect(withAmount("1.234 €", amountIn("1.234 €"), 5.5)).toBe("5,50 €");
+    expect(withAmount("KWD 5", amountIn("KWD 5"), 5.5)).toBe("KWD 5.500");
+  });
+
+  test("in a currency with no cents is written with the decimals it's given, and with none when whole", () => {
+    expect(withAmount("¥12,000", amountIn("¥12,000"), 13500)).toBe("¥13,500");
+    expect(withAmount("¥12,000", amountIn("¥12,000"), 13500.5)).toBe("¥13,500.5");
+  });
+
   test("is none without a currency's sign or code, nor a range", () => {
     expect(amountsIn("1250")).toEqual([]);
     expect(amountsIn("(1,250.00)")).toEqual([]);
