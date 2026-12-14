@@ -9,10 +9,12 @@ import { animationsDone, colorOf, dropFontOn, emulateTouchScreen, middleOf, tapA
 import { type PersistedWork, persistState } from "../../documents/localPersistence";
 import {
   A4,
+  aBoldSentence,
   aDoc,
   aDocumentNotice,
   aFont,
   aFontList,
+  aLeftOutNotice,
   aProblem,
   aRedaction,
   aReplace,
@@ -147,6 +149,26 @@ describe("the editor", () => {
     await expect.element(screen.getByText(drewOtherwise, { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByText(leftOut, { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByRole("status")).toHaveTextContent(`${drewOtherwise} ${leftOut}`);
+  });
+
+  test("an edit the render left out of the page is no change: not counted, not read out, and its note says why", async () => {
+    const sentence = "Text is grouped into spans (one style)";
+    const why = "Part of this line couldn't be taken off the page, so the whole line is left as it was.";
+    vi.mocked(renderStrips).mockResolvedValue(aReply({ notices: [aLeftOutNotice(why, "bold")] }));
+    const screen = await openEditor({ doc: aDoc(aBoldSentence()) });
+    await editMark(screen, sentence);
+    await userEvent.keyboard("{ArrowRight}!{Enter}");
+    await expect.element(screen.getByText(why, { exact: true }).first()).toBeVisible();
+
+    const mark = screen.getByRole("button", { name: sentence, exact: true });
+    await expect.element(mark).toHaveAttribute("data-warned");
+    await expect.element(screen.getByRole("banner").getByText("1 change", { exact: false })).not.toBeInTheDocument();
+    const typed = `${sentence}!`;
+    const note = screen.getByRole("button", { name: `Undo: “${typed}” was left out, so the page stays “${sentence}”` });
+    await expect.element(note).toBeVisible();
+    await note.click();
+    await expect.element(screen.getByRole("status")).toHaveTextContent(fill(SENTENCES.put_back, { text: sentence }));
+    expect(mark.element()).not.toHaveAttribute("data-warned");
   });
 
   test("a signed document says so under the bar as it opens, heard once, and it stays there past the first edit", async () => {

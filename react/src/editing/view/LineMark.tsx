@@ -23,14 +23,16 @@ interface Props {
   redactions: PageRedactions;
   underNewText: boolean;
   sentences: Sentences;
+  leftOut: string | undefined;
   focusTo: FocusSpan | null;
   notes: Notes;
   noteId: string;
 }
 
 export const LineMark = memo(function LineMark(props: Props) {
-  const { line, info, readings, fonts, fits, redactions, underNewText, sentences, focusTo, notes, noteId } = props;
-  const look = lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences });
+  const { line, info, readings, fonts, fits, redactions, underNewText, sentences, leftOut } = props;
+  const { focusTo, notes, noteId } = props;
+  const look = lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences, leftOut });
   const markButton = useMarkButton(line, { hasNote: look.note !== null, focusTo, notes, noteId, turnCw: info.turn_cw });
 
   const className = classes(
@@ -43,8 +45,9 @@ export const LineMark = memo(function LineMark(props: Props) {
     look.redacted && underNewText && styles.underNewText,
   );
   const fit = line.spans.map((span) => fits[span.id]).find((each) => each !== undefined);
-  const markBox = markBoxOf(line, { replaced: look.changed, fit });
-  const reads = line.spans.map((span) => readings.get(span.id)?.text ?? span.text).join("");
+  const markBox = markBoxOf(line, { replaced: look.changed && !look.leftOut, fit });
+  const typed = look.leftOut ? undefined : readings;
+  const reads = line.spans.map((span) => typed?.get(span.id)?.text ?? span.text).join("");
   const redactedWords = line.spans.flatMap((span) => {
     const ranges = redactedRangesOnLine(readings.get(span.id), { lineRedacted: look.redacted });
     return ranges.length === 0 ? [] : [redactedSentences(sentences, { text: span.text, ranges })];

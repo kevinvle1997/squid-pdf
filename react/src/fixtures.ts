@@ -286,6 +286,10 @@ export function aSpanNotice(detail: string, spanId = "span"): SpanNoticeInfo {
   return { kind: "span", span_id: spanId, edit_left_out: false, code: "notice", params: {}, detail };
 }
 
+export function aLeftOutNotice(detail: string, spanId: string): SpanNoticeInfo {
+  return { ...aSpanNotice(detail, spanId), edit_left_out: true };
+}
+
 export function aFileNotice(detail: string): FileNoticeInfo {
   return { kind: "file", code: "notice", params: {}, detail };
 }

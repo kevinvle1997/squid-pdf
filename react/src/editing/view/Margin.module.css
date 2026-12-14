@@ -29,6 +29,8 @@
 }
 .addedWords { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .caret { flex: none; align-self: center; }
+.typed { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note.leftOut, .note.leftOut[data-hovered] .typed { color: var(--ink-lo); }
 .now { color: var(--ink); }
 .bar { flex: none; width: var(--s3); border-top: 2px solid currentColor; }
 @keyframes penned { from { opacity: 0; transform: translateX(var(--s2)); } }
@@ -42,7 +44,7 @@
   scroll-margin-block-end: calc(var(--s4) + var(--hit) + var(--s7) + env(safe-area-inset-bottom, 0px));
 }
 .list .bar { grid-row: 1; grid-column: 1; align-self: center; }
-.list .old, .now { grid-column: 2; white-space: normal; }
+.list .old, .list .typed, .now { grid-column: 2; white-space: normal; }
 .list .old { display: block; }
 .list .run { overflow: visible; }
 .undo {

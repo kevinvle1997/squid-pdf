@@ -20,14 +20,17 @@ interface Props {
   redaction: RedactionInfo | undefined;
   underNewText: boolean;
   sentences: Sentences;
+  leftOut: string | undefined;
   focusTo: FocusSpan | null;
   notes: Notes;
   noteId: string;
 }
 
 export const SpanMark = memo(function SpanMark(props: Props) {
-  const { span, info, reading, font, fit, redaction, underNewText, sentences, focusTo, notes, noteId } = props;
-  const look = lookOf({ span, font, reading, fit, redaction, sentences });
+  const { span, info, reading, font, fit, redaction, underNewText, sentences, leftOut } = props;
+  const { focusTo, notes, noteId } = props;
+  const look = lookOf({ span, font, reading, fit, redaction, sentences, leftOut });
+  const drawn = look.changed && !look.leftOut;
   const markButton = useMarkButton(span, { hasNote: look.note !== null, focusTo, notes, noteId, turnCw: info.turn_cw });
 
   const className = classes(
@@ -50,11 +53,11 @@ export const SpanMark = memo(function SpanMark(props: Props) {
         data-span={span.id}
         data-warned={look.trouble ? "" : undefined}
         style={{
-          ...boxOf(markBoxOf(span, { replaced: reading?.replaced ?? false, fit }), info),
+          ...boxOf(markBoxOf(span, { replaced: drawn, fit }), info),
           ...baselineOf(span.bbox, span.origin[1] ?? span.bbox.y1),
         }}
       >
-        <span className="vh">{reading?.text ?? span.text}</span>
+        <span className="vh">{look.leftOut ? span.text : (reading?.text ?? span.text)}</span>
         {look.redacted && <span className="vh"> (redacted)</span>}
         {ranges.length > 0 && <span className="vh"> {redactedSentences(sentences, { text: span.text, ranges })}</span>}
       </Button>

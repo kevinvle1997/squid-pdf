@@ -26,6 +26,7 @@ import { type Mismatches, type MismatchPlace, mismatchesOf, placeOf } from "./mi
 import { focusAfterNewText, keptNewText, keptNewTexts, newTextPlaceOf } from "./newText";
 import {
   heardIn,
+  leftOutLines,
   NO_NOTICES,
   type Notices,
   newlyHeard,
@@ -571,8 +572,20 @@ function keptChanges(reading: Reading): SpanReading[] {
   return keptReadings(reading).filter(({ replaced, redacted }) => replaced || redacted !== null);
 }
 
+/** Without a replace a render left out of the page: it's in the edit list, and not in the download. */
+function drawnOnly<T extends SpanReading>(
+  readings: readonly T[],
+  { drawn, layout }: Pick<EditorState, "drawn" | "layout">,
+): readonly T[] {
+  const leftOut = new Set([...drawn.notices.values()].flatMap((said) => [...leftOutLines(said, layout.lines).keys()]));
+  if (leftOut.size === 0) return readings;
+  return readings.filter(({ span, redacted }) => {
+    return redacted !== null || !leftOut.has(layout.lines.get(span.id)?.id ?? span.id);
+  });
+}
+
 export function changedWordsCount(state: EditorState): number {
-  const changedSpans = keptChanges(state.reading).map(({ span }) => span.id);
+  const changedSpans = drawnOnly(keptChanges(state.reading), state).map(({ span }) => span.id);
   return lineCount(state.layout, changedSpans) + keptNewTexts(state.reading).length;
 }
 
@@ -650,7 +663,7 @@ export function changedMismatches({
   drawn,
   layout,
 }: Pick<EditorState, "reading" | "drawn" | "layout">): MismatchPlace[] {
-  const spans = keptReadings(reading).flatMap((spanReading) => {
+  const spans = drawnOnly(keptReadings(reading), { drawn, layout }).flatMap((spanReading) => {
     const { span } = spanReading;
     const fit = landedFitOf(drawn, spanReading);
     return placeOf(span, { changed: true, reading: spanReading, fit, font: fontOf(layout.fonts, span) }) ?? [];

@@ -24,7 +24,13 @@ import { RunsField } from "./RunsField";
 import { SpanMark } from "./SpanMark";
 import { UndoRedaction } from "./UndoRedaction";
 
-export function Marks({ page, info }: { page: PageState; info: PageInfo }) {
+interface Props {
+  page: PageState;
+  info: PageInfo;
+  leftOut: ReadonlyMap<string, string>;
+}
+
+export function Marks({ page, info, leftOut }: Props) {
   const [notes] = useState(createNotes);
   const noteId = useId();
   const readings = useMemo(() => new Map(page.edits?.spans.map((reading) => [reading.span.id, reading])), [page.edits]);
@@ -62,6 +68,7 @@ export function Marks({ page, info }: { page: PageState; info: PageInfo }) {
               redactions={page.redactions}
               underNewText={isUnderNewText(line.bbox, newTextBoxes)}
               sentences={page.sentences}
+              leftOut={leftOut.get(line.id)}
               focusTo={focusTo}
               notes={notes}
               noteId={noteId}
@@ -81,13 +88,14 @@ export function Marks({ page, info }: { page: PageState; info: PageInfo }) {
             redaction={page.redactions[span.id]}
             underNewText={isUnderNewText(span.bbox, newTextBoxes)}
             sentences={page.sentences}
+            leftOut={leftOut.get(span.id)}
             focusTo={page.focusTo?.spanId === span.id ? page.focusTo : null}
             notes={notes}
             noteId={noteId}
           />
         );
       })}
-      <PageNote notes={notes} id={noteId} page={page} readings={readings} fits={fits} />
+      <PageNote notes={notes} id={noteId} page={page} readings={readings} fits={fits} leftOut={leftOut} />
       {page.unredacting !== null && (
         <UndoRedactionAt spanId={page.unredacting} page={page} info={info} readings={readings} />
       )}
@@ -148,12 +156,14 @@ function PageNote({
   page,
   readings,
   fits,
+  leftOut,
 }: {
   notes: Notes;
   id: string;
   page: PageState;
   readings: ReadonlyMap<string, SpanReading>;
   fits: PageFits;
+  leftOut: ReadonlyMap<string, string>;
 }) {
   const { shown, last } = useSyncExternalStore(notes.store.subscribe, notes.store.get);
   const { isFocusVisible } = useFocusVisible();
@@ -170,8 +180,9 @@ function PageNote({
           fit: fits[span.id],
           redaction: redactions[span.id],
           sentences,
+          leftOut: leftOut.get(span.id),
         })
-      : lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences });
+      : lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences, leftOut: leftOut.get(line.id) });
   if (note === null) return null;
   return (
     <Tooltip

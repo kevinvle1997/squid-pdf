@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Button, Group } from "react-aria-components";
 import type { PageInfo } from "../../api/types";
+import { classes } from "../../ui/classes";
 import { Icon } from "../../ui/Icon";
 import { Tip } from "../../ui/Tooltip";
 import type { Editor, Layout } from "../editor";
@@ -16,39 +17,49 @@ interface Props {
   changes: readonly SpanReading[];
   newTexts: readonly NewTextReading[];
   lines: Layout["lines"];
+  leftOut: ReadonlyMap<string, string>;
   noteHeightPt: number;
   pageNumber: number;
 }
 
-export function Margin({ info, changes, newTexts, lines, noteHeightPt, pageNumber }: Props) {
+export function Margin({ info, changes, newTexts, lines, leftOut, noteHeightPt, pageNumber }: Props) {
   const newText = useEditorState((state) => sentenceOrNothing(state.doc.sentences.new_text));
   if (changes.length === 0 && newTexts.length === 0) return <div className={styles.margin} />;
-  const notes = marginNotesOf(changes, newTexts, lines);
+  const notes = marginNotesOf(changes, newTexts, { lines, leftOut });
   const places = notePlaces(
     notes.map(({ line }) => line),
     noteHeightPt,
   );
   return (
     <Group className={styles.margin} aria-label={`Changes on page ${pageNumber}`}>
-      {notes.map(({ key, note, undo }, index) => (
+      {notes.map(({ key, note, leftOut: why, undo }, index) => (
         <div key={key} className={styles.place} style={topOf(places[index] ?? 0, info)}>
-          <Tip
-            heading={note.was.length === 0 ? newText : `Was “${inLine(joinedRuns(note.was), note.cut)}”`}
-            detail={`Now “${inLine(note.now, note.cut)}”`}
-            changed={note.was.length > 0}
-          >
-            <UndoNote label={note.label} undo={undo}>
-              <UndoMark />
-              {note.inserted === null ? (
-                <Struck runs={note.struck} />
-              ) : (
-                <span className={styles.added}>
-                  <InsertMark />
-                  <span className={styles.addedWords}>{note.inserted}</span>
-                </span>
-              )}
-            </UndoNote>
-          </Tip>
+          {why === null ? (
+            <Tip
+              heading={note.was.length === 0 ? newText : `Was “${inLine(joinedRuns(note.was), note.cut)}”`}
+              detail={`Now “${inLine(note.now, note.cut)}”`}
+              changed={note.was.length > 0}
+            >
+              <UndoNote label={note.label} undo={undo}>
+                <UndoMark />
+                {note.inserted === null ? (
+                  <Struck runs={note.struck} />
+                ) : (
+                  <span className={styles.added}>
+                    <InsertMark />
+                    <span className={styles.addedWords}>{note.inserted}</span>
+                  </span>
+                )}
+              </UndoNote>
+            </Tip>
+          ) : (
+            <Tip heading={why} detail={`You typed “${inLine(note.now, note.cut)}”`}>
+              <UndoNote label={note.label} undo={undo} leftOut>
+                <UndoMark />
+                <span className={styles.typed}>{inLine(note.now, note.cut)}</span>
+              </UndoNote>
+            </Tip>
+          )}
         </div>
       ))}
     </Group>
@@ -74,11 +85,13 @@ export function ChangeList({
   changes,
   newTexts,
   lines,
+  leftOut,
   pageNumber,
 }: {
   changes: readonly SpanReading[];
   newTexts: readonly NewTextReading[];
   lines: Layout["lines"];
+  leftOut: ReadonlyMap<string, string>;
   pageNumber: number;
 }) {
   const newText = useEditorState((state) => sentenceOrNothing(state.doc.sentences.new_text));
@@ -86,20 +99,28 @@ export function ChangeList({
   return (
     <section className={styles.list} aria-label={`Your changes on page ${pageNumber}`}>
       <ul>
-        {marginNotesOf(changes, newTexts, lines).map(({ key, note, undo }) => (
+        {marginNotesOf(changes, newTexts, { lines, leftOut }).map(({ key, note, leftOut: why, undo }) => (
           <li key={key}>
-            <UndoNote label={note.label} undo={undo}>
-              {note.was.length === 0 ? (
-                <span className={styles.added}>
-                  <InsertMark />
-                  {newText}
-                </span>
-              ) : (
-                <Struck runs={note.was} cut={note.cut} />
-              )}
-              <span className={styles.now}>{inLine(note.now, note.cut)}</span>
-              <span className={styles.undo}>Undo</span>
-            </UndoNote>
+            {why === null ? (
+              <UndoNote label={note.label} undo={undo}>
+                {note.was.length === 0 ? (
+                  <span className={styles.added}>
+                    <InsertMark />
+                    {newText}
+                  </span>
+                ) : (
+                  <Struck runs={note.was} cut={note.cut} />
+                )}
+                <span className={styles.now}>{inLine(note.now, note.cut)}</span>
+                <span className={styles.undo}>Undo</span>
+              </UndoNote>
+            ) : (
+              <UndoNote label={note.label} undo={undo} leftOut>
+                <span className={styles.typed}>{inLine(note.now, note.cut)}</span>
+                <span className={styles.now}>{why}</span>
+                <span className={styles.undo}>Undo</span>
+              </UndoNote>
+            )}
           </li>
         ))}
       </ul>
@@ -107,10 +128,25 @@ export function ChangeList({
   );
 }
 
-function UndoNote({ label, undo, children }: { label: string; undo: (editor: Editor) => void; children: ReactNode }) {
+function UndoNote({
+  label,
+  undo,
+  leftOut = false,
+  children,
+}: {
+  label: string;
+  undo: (editor: Editor) => void;
+  leftOut?: boolean;
+  children: ReactNode;
+}) {
   const editor = useEditor();
   return (
-    <Button className={styles.note} aria-label={label} onPress={() => undo(editor)} data-margin-note="">
+    <Button
+      className={classes(styles.note, leftOut && styles.leftOut)}
+      aria-label={label}
+      onPress={() => undo(editor)}
+      data-margin-note=""
+    >
       {children}
       <i className={styles.bar} aria-hidden="true" />
     </Button>

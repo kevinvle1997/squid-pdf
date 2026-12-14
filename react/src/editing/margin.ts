@@ -83,13 +83,15 @@ export function joinedRuns(runs: readonly string[]): string {
   return runs.join(" … ");
 }
 
-export function noteOf({ span, text, redacted }: SpanReading): NoteWords {
+export function noteOf({ span, text, redacted }: SpanReading, { leftOut = false } = {}): NoteWords {
   if (redacted !== null) {
     const runs = redacted === "whole" ? [span.text] : redacted.map(({ start, end }) => span.text.slice(start, end));
     return redactedNoteOf(runs);
   }
   const original = span.text;
-  const label = `Undo: “${text}” goes back to “${original}”`;
+  const label = leftOut
+    ? `Undo: “${text}” was left out, so the page stays “${original}”`
+    : `Undo: “${text}” goes back to “${original}”`;
   const { was, now, cut } = excerptsOf(original, text);
   const struck = [changedWordsIn(original, text)];
   return { label, struck, inserted: insertedWordsIn(original, text), was: [was], now, cut };
@@ -114,11 +116,12 @@ function newTextNoteOf({ edit }: NewTextReading): NoteWords {
 interface MarginNote {
   readonly key: string;
   readonly note: NoteWords;
+  readonly leftOut: string | null; // why a render left the edit out of the page
   readonly line: { readonly y0: number; readonly y1: number };
   readonly undo: (editor: Editor) => void;
 }
 
-function lineNoteOf(line: Line, changes: readonly SpanReading[]): NoteWords | null {
+function lineNoteOf(line: Line, changes: readonly SpanReading[], { leftOut }: { leftOut: boolean }): NoteWords | null {
   const redacted = changes.filter((change) => change.redacted !== null).map((change) => noteOf(change));
   if (redacted.length > 0) return redactedNoteOf(redacted.flatMap((note) => note.was));
   if (!changes.some((change) => change.replaced)) return null;
@@ -128,10 +131,10 @@ function lineNoteOf(line: Line, changes: readonly SpanReading[]): NoteWords | nu
   const [first] = line.spans;
   if (first === undefined) return null;
   const whole = { span: { ...first, text: original }, text: now, replaced: true, strategy: undefined, redacted: null };
-  return noteOf(whole);
+  return noteOf(whole, { leftOut });
 }
 
-function changeNotesOf(changes: readonly SpanReading[], lines: ReadonlyMap<string, Line>): MarginNote[] {
+function changeNotesOf(changes: readonly SpanReading[], { lines, leftOut }: NotedIn): MarginNote[] {
   const groups = new Map<string, SpanReading[]>();
   for (const change of changes) {
     const key = lines.get(change.span.id)?.id ?? change.span.id;
@@ -140,22 +143,31 @@ function changeNotesOf(changes: readonly SpanReading[], lines: ReadonlyMap<strin
   return [...groups].flatMap(([key, group]) => {
     const [first] = group;
     const line = lines.get(key);
-    const note = line === undefined ? first && noteOf(first) : lineNoteOf(line, group);
+    // A redaction on the line is made whatever became of the line's edit.
+    const why = group.some((change) => change.redacted !== null) ? null : (leftOut.get(key) ?? null);
+    const said = { leftOut: why !== null };
+    const note = line === undefined ? first && noteOf(first, said) : lineNoteOf(line, group, said);
     const box = line?.bbox ?? first?.span.bbox;
     if (note === null || note === undefined || box === undefined) return [];
-    return [{ key, note, line: box, undo: (editor: Editor) => putBack(editor, key) }];
+    return [{ key, note, leftOut: why, line: box, undo: (editor: Editor) => putBack(editor, key) }];
   });
+}
+
+interface NotedIn {
+  readonly lines: ReadonlyMap<string, Line>;
+  readonly leftOut: ReadonlyMap<string, string>;
 }
 
 export function marginNotesOf(
   changes: readonly SpanReading[],
   newTexts: readonly NewTextReading[],
-  lines: ReadonlyMap<string, Line>,
+  notedIn: NotedIn,
 ): MarginNote[] {
-  const spans = changeNotesOf(changes, lines);
+  const spans = changeNotesOf(changes, notedIn);
   const added = newTexts.map((text) => ({
     key: `new text ${text.newTextId}`,
     note: newTextNoteOf(text),
+    leftOut: null,
     line: newTextLineOf(text.edit),
     undo: (editor: Editor) => takeOutNewText(editor, text.newTextId),
   }));
