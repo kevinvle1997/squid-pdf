@@ -13,6 +13,8 @@ from typing import Any, cast
 
 import pymupdf
 import pytest
+from fontTools.misc import eexec
+from fontTools.misc.psCharStrings import T1CharString
 from fontTools.subset import Subsetter
 from fontTools.ttLib import TTFont
 
@@ -1704,3 +1706,108 @@ def _letters_starting(page: pymupdf.Page, start: str) -> list[dict]:
 
 def _text_of(letters: list[dict]) -> str:
     return "".join(letter["c"] for letter in letters)
+
+
+# The published keys a Type 1 program hides its private part and its drawings with.
+_TYPE1_PRIVATE_KEY = 55665
+_TYPE1_DRAWING_KEY = 4330
+_THROWN_AWAY = b"\0\0\0\0"  # a reader drops the first four bytes it reads back
+_TYPE1_SQUARE = [50, 0, "rmoveto", 500, "hlineto", 700, "vlineto", -500, "hlineto", "closepath"]
+_TYPE1_ADVANCES = {".notdef": 600, "space": 300, "hyphen": 400, "A": 600, "B": 600}
+_TYPE1_CODES = {" ": "space", "-": "hyphen", "A": "A", "B": "B"}
+_TYPE1_PLAIN = (
+    "%!PS-AdobeFont-1.0: Named 001.000\n10 dict begin\n/FontName /Named def\n"
+    "/FontType 1 def\n/PaintType 0 def\n/FontMatrix [0.001 0 0 0.001 0 0] def\n"
+    "/FontBBox {0 0 600 700} def\n/Encoding StandardEncoding def\n"
+    "currentdict end\ncurrentfile eexec\n"
+)
+_TYPE1_PRIVATE = (
+    "dup /Private 5 dict dup begin\n"
+    "/RD {{string currentfile exch readstring pop}} executeonly def\n"
+    "/ND {{noaccess def}} executeonly def\n/NP {{noaccess put}} executeonly def\n"
+    "/BlueValues [] def\n/password 5839 def\nend\n"
+    "/CharStrings {drawings} dict dup begin\n"
+)
+_TYPE1_END = (
+    b"end\nend\nreadonly put\nnoaccess put\n"
+    b"dup /FontName get exch definefont pop\nmark currentfile closefile\n"
+)
+_TYPE1_ZEROS = (b"0" * 64 + b"\n") * 8 + b"cleartomark\n"
+_TYPE1_DESCRIPTOR = (
+    "<</Type/FontDescriptor/FontName/Named/Flags 4/FontBBox[0 0 600 700]/ItalicAngle 0"
+    "/Ascent 700/Descent 0/CapHeight 700/StemV 80/FontFile {file} 0 R>>"
+)
+_TYPE1_LINE = "A-B A"
+# The two ways a file says which letter a Type 1 font's code is.
+_TYPE1_WRITERS = {
+    "with a letter list, as LibreOffice writes it": True,
+    "by its glyphs' names alone, as pdfTeX writes it": False,
+}
+
+
+def _type1_drawing(advance: int, *, inked: bool) -> bytes:
+    outline = _TYPE1_SQUARE if inked else []
+    drawing = T1CharString(program=[0, advance, "hsbw", *outline, "endchar"])
+    drawing.compile()
+    compiled = cast(bytes, drawing.bytecode)  # fontTools types it as unset until compiled
+    return eexec.encrypt(_THROWN_AWAY + compiled, _TYPE1_DRAWING_KEY)[0]
+
+
+def _type1_program() -> tuple[bytes, bytes, bytes]:
+    """Its plain part, hidden part and closing zeros. A, B and the hyphen are plain squares."""
+    private = _TYPE1_PRIVATE.format(drawings=len(_TYPE1_ADVANCES)).encode()
+    for name, advance in _TYPE1_ADVANCES.items():
+        drawing = _type1_drawing(advance, inked=name not in {".notdef", "space"})
+        private += b"/%s %d RD %s ND\n" % (name.encode(), len(drawing), drawing)
+    hidden = eexec.encrypt(_THROWN_AWAY + private + _TYPE1_END, _TYPE1_PRIVATE_KEY)[0]
+    return _TYPE1_PLAIN.encode(), hidden, _TYPE1_ZEROS
+
+
+def _set_in_type1(*, letter_list: bool) -> bytes:
+    """One line in a Type 1 font, its letters said by a letter list or by glyph names alone."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    plain, hidden, zeros = _type1_program()
+    lengths = {"Length1": plain, "Length2": hidden, "Length3": zeros}
+    sizes = {key: str(len(part)) for key, part in lengths.items()}
+    font_file = new_stream(doc, plain + hidden + zeros, **sizes)
+    descriptor = new_object(doc, _TYPE1_DESCRIPTOR.format(file=font_file))
+    codes = range(ord(" "), ord("B") + 1)
+    advances = {ord(letter): _TYPE1_ADVANCES[name] for letter, name in _TYPE1_CODES.items()}
+    widths = " ".join(str(advances.get(code, 0)) for code in codes)
+    letters = _type1_letters(doc, letter_list)
+    font = new_object(
+        doc,
+        f"<</Type/Font/Subtype/Type1/BaseFont/Named/FirstChar {codes[0]}/LastChar {codes[-1]}"
+        f"/Widths[{widths}]/FontDescriptor {descriptor} 0 R{letters}>>",
+    )
+    doc.xref_set_key(page.xref, "Resources", f"<</Font<</F1 {font} 0 R>>>>")
+    content = new_stream(doc, f"BT /F1 12 Tf 72 700 Td ({_TYPE1_LINE}) Tj ET")
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    return doc.tobytes()
+
+
+def _type1_letters(doc: pymupdf.Document, letter_list: bool) -> str:
+    if not letter_list:
+        named = " ".join(f"{ord(letter)}/{name}" for letter, name in _TYPE1_CODES.items())
+        return f"/Encoding<</Type/Encoding/Differences[{named}]>>"
+    listed = " ".join(f"<{ord(letter):02X}> <{ord(letter):04X}>" for letter in _TYPE1_CODES)
+    body = f"{len(_TYPE1_CODES)} beginbfchar {listed} endbfchar"
+    return f"/ToUnicode {new_stream(doc, to_unicode('<00> <FF>', body))} 0 R"
+
+
+@pytest.mark.parametrize("letter_list", _TYPE1_WRITERS.values(), ids=_TYPE1_WRITERS.keys())
+def test_an_edit_in_a_type_1_font_is_drawn_by_the_font_the_file_had(mine, letter_list):
+    doc = upload(mine, _set_in_type1(letter_list=letter_list)).json()
+    [line] = doc["spans"]
+    replace = {"kind": "replace", "span_id": line["id"], "text": "B-A A"}
+
+    pdf = _opened(_export(mine, doc, [replace]))
+
+    assert_equal(line["fidelity"], "exact", "the line's fidelity, said before the edit")
+    # "pfa" is a Type 1 program, which a reader draws only from a font of the Type1 kind.
+    fonts = [(kind, file_type) for _object, file_type, kind, *_ in pdf[0].get_fonts(full=True)]
+    assert_equal(fonts, [("Type1", "pfa")], "each font's kind, and the kind of file it holds")
+    assert_equal(
+        pdf[0].get_text(), "B-A A\n", "the line read back, its hyphen and spaces as set"
+    )
