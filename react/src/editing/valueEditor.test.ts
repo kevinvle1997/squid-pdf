@@ -6,7 +6,7 @@ import { type CalendarDay, dateReadingOf, datesIn } from "./dates";
 import { createEditor } from "./editor";
 import { editableValueIn } from "./formattedValues";
 import { edit, spanDraftOf, typeInto } from "./typing";
-import { chooseDate, markedDays, openValueEditor } from "./valueEditor";
+import { chooseDate, markedDays, openValueEditor, type TypeOver } from "./valueEditor";
 import { fill } from "./words";
 
 vi.mock(import("../api/client"), async (original) => ({
@@ -58,12 +58,12 @@ describe("a date chosen twice in one edit", () => {
   async function editing(words: string) {
     const editor = editorEditing(aSpan({ id: "s", text: words, room_pt: 400 }), halfWideGlyphs(words));
     await vi.waitFor(() => expect(editor.store.get().dates).not.toBeNull());
-    const choose = (date: CalendarDay) => {
+    const choose = (date: CalendarDay, typeOver?: TypeOver) => {
       const state = editor.store.get();
       const held = spanDraftOf(state)?.value ?? null;
       const value = editableValueIn(spanDraftOf(state)?.text ?? "", { dates: state.dates, at: undefined, held });
       if (value?.kind !== "date" || !openValueEditor(editor, value)) throw new Error("no date");
-      chooseDate(editor, value, date);
+      chooseDate(editor, value, { date, typeOver });
       return spanDraftOf(editor.store.get())?.text;
     };
     return { editor, choose };
@@ -73,6 +73,17 @@ describe("a date chosen twice in one edit", () => {
     const { choose } = await editing("Payé le 1er mars 2026");
     expect(choose({ year: 2026, month: 4, day: 2 })).toBe("Payé le 2 avril 2026");
     expect(choose({ year: 2026, month: 4, day: 1 })).toBe("Payé le 1er avril 2026");
+  });
+
+  test("typed in by the field itself, keeps the form it was opened with all the same, and closes its editor", async () => {
+    const { editor, choose } = await editing("Payé le 1er mars 2026");
+    const typeOver = (text: string) => {
+      typeInto(editor, text);
+      return true;
+    };
+    expect(choose({ year: 2026, month: 4, day: 2 }, typeOver)).toBe("Payé le 2 avril 2026");
+    expect(spanDraftOf(editor.store.get())?.valueEditorOpen).toBe(false);
+    expect(choose({ year: 2026, month: 4, day: 1 }, typeOver)).toBe("Payé le 1er avril 2026");
   });
 
   test("written over by hand between the two, takes the form typed", async () => {

@@ -50,6 +50,7 @@ import {
   shownDayAfter,
 } from "../valueEditor";
 import { useEditor, useEditorState } from "./context";
+import { typingInto } from "./fieldKeys";
 import { useFocusSent } from "./focusSent";
 import { ALT } from "./keys";
 import { useLeaveTyping } from "./leaveTyping";
@@ -63,6 +64,8 @@ interface Props {
   value: EditableValue;
   field: RefObject<HTMLElement | null>;
 }
+
+type EditorProps<Value extends EditableValue> = Props & { value: Value; labelledBy: string };
 
 /** Drawn again only for another value: typing elsewhere in its line reads the same one anew with each letter. */
 export const ValueEditor = memo(function ValueEditor({ value, field }: Props) {
@@ -112,7 +115,7 @@ export const ValueEditor = memo(function ValueEditor({ value, field }: Props) {
           control
         )}
         <DisclosurePanel className={styles.panel}>
-          {open && <EditorFor value={value} labelledBy={controlId} />}
+          {open && <EditorFor value={value} field={field} labelledBy={controlId} />}
         </DisclosurePanel>
       </Disclosure>
     </div>
@@ -123,18 +126,18 @@ function sameProps(before: Props, after: Props): boolean {
   return before.field === after.field && sameValue(before.value, after.value);
 }
 
-function EditorFor({ value, labelledBy }: { value: EditableValue; labelledBy: string }) {
+function EditorFor({ value, field, labelledBy }: EditorProps<EditableValue>) {
   switch (value.kind) {
     case "date":
-      return <DateEditor value={value} labelledBy={labelledBy} />;
+      return <DateEditor value={value} field={field} labelledBy={labelledBy} />;
     case "amount":
-      return <AmountEditor value={value} labelledBy={labelledBy} />;
+      return <AmountEditor value={value} field={field} labelledBy={labelledBy} />;
     default:
       return value satisfies never;
   }
 }
 
-function DateEditor({ value, labelledBy }: { value: DateValue; labelledBy: string }) {
+function DateEditor({ value, field, labelledBy }: EditorProps<DateValue>) {
   const editor = useEditor();
   const text = useEditorState((state) => state.draft?.text ?? "");
   const { year, month, day } = value.date;
@@ -165,7 +168,8 @@ function DateEditor({ value, labelledBy }: { value: DateValue; labelledBy: strin
       setShown(date.day);
       return;
     }
-    chooseDate(editor, value, { year: date.year, month: date.month, day: date.day });
+    const chosen = { year: date.year, month: date.month, day: date.day };
+    chooseDate(editor, value, { date: chosen, typeOver: typingInto(field.current) });
   }
 
   return (
@@ -232,7 +236,7 @@ function Days(props: CalendarGridProps) {
   return <CalendarGrid ref={takeFocus} {...props} />;
 }
 
-function AmountEditor({ value, labelledBy }: { value: AmountValue; labelledBy: string }) {
+function AmountEditor({ value, field, labelledBy }: EditorProps<AmountValue>) {
   const editor = useEditor();
   const input = useRef<HTMLInputElement>(null);
   const takeFocus = useFocusSent<HTMLInputElement>((to) => "valueEditor" in to);
@@ -246,7 +250,8 @@ function AmountEditor({ value, labelledBy }: { value: AmountValue; labelledBy: s
       className={styles.amountField}
       onChange={(amount) => {
         if (Number.isNaN(amount)) return;
-        chooseAmount(editor, value, { amount, leaving: document.activeElement !== input.current });
+        const leaving = document.activeElement !== input.current;
+        chooseAmount(editor, value, { amount, leaving, typeOver: typingInto(field.current) });
       }}
       // Enter gives the amount on key down, focus back on key up: the number field hands handlers the plain event.
       onKeyUp={(event) => {

@@ -4,7 +4,7 @@ import type { Editor } from "../editor";
 import type { EditableValue } from "../formattedValues";
 import { splitOrJoin } from "../splitting";
 import { enter, finish, stepWayOut } from "../typing";
-import { openValueEditor } from "../valueEditor";
+import { openValueEditor, type TypeOver } from "../valueEditor";
 import { selectIn, selectionIn } from "./lineSelection";
 
 /** A key in the field: Alt+Down opens its value's editor, Up and Down choose how a long line fits, Shift+Enter splits, Enter keeps, Escape stops. */
@@ -44,6 +44,19 @@ export function splitAtCaret(editor: Editor, field: EventTarget | null): void {
   if (to === null || !field.isConnected) return;
   if (input === null) selectIn(field, to, to);
   else input.setSelectionRange(to, to);
+}
+
+export function typingInto(field: EventTarget | null): TypeOver {
+  return (text, part) => {
+    if (!(field instanceof HTMLInputElement)) return false;
+    field.focus();
+    const words = text.slice(part.start, part.end + text.length - field.value.length);
+    const typesIt = field.value.slice(0, part.start) + words + field.value.slice(part.end) === text;
+    // Nothing to type, or the input no longer holds what the part was read in.
+    if (text === field.value || !typesIt) return false;
+    field.setSelectionRange(part.start, part.end);
+    return document.execCommand("insertText", false, words);
+  };
 }
 
 /** What Cmd+Z, Cmd+Shift+Z and Ctrl+Y ask of a line field's typing, as an input's keys do: none for any other key. */
