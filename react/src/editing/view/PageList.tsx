@@ -1,17 +1,19 @@
+import { useMemo } from "react";
 import { Link } from "react-aria-components";
 import { isShortcutPress, passShortcut } from "../commands";
 import { goToPage } from "../pageList";
 import { shownNumberOf } from "../project";
 import { useEditor, useEditorState } from "./context";
 import { useFocusSent } from "./focusSent";
-import { sheetWidthOf } from "./geometry";
+import { widestSheetOf } from "./geometry";
 import styles from "./PageList.module.css";
 
 export function PageList() {
   const order = useEditorState((state) => state.reading.order);
-  const first = useEditorState((state) => state.doc.pages[state.reading.order[0] ?? 0]);
+  const pages = useEditorState((state) => state.doc.pages);
+  const widest = useMemo(() => widestSheetOf(pages), [pages]);
   const asked = useEditorState((state) => state.zoom.asked);
-  const placed = { ...(first !== undefined && sheetWidthOf(first)), ...(asked !== null && { "--zoom": asked }) };
+  const placed = { ...widest, ...(asked !== null && { "--zoom": asked }) };
   return (
     <nav aria-label="Pages" className={styles.list} style={placed} data-zoomed={asked === null ? undefined : ""}>
       <div className={styles.ticks}>

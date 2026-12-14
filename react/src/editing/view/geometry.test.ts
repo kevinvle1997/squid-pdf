@@ -6,6 +6,7 @@ import {
   NEW_TEXT_ASCENT_EM,
   NEW_TEXT_DESCENT_EM,
   NEW_TEXT_FIELD_MIN_EM,
+  PX_PER_PT,
   SLIP_GAP_PT,
 } from "../constants";
 import {
@@ -17,6 +18,7 @@ import {
   previewStyleOf,
   slipPlaceOf,
   slipSideOf,
+  widestSheetOf,
 } from "./geometry";
 
 describe("a span's mark", () => {
@@ -82,6 +84,20 @@ describe("a slip under a line near the window's foot", () => {
     },
   ])("$what", ({ at, asked, side }) => {
     expect(slipSideOf(at, A4, asked)).toBe(side);
+  });
+});
+
+describe("the widest sheet", () => {
+  const landscape = { ...A4, width: A4.height, height: A4.width };
+
+  test("is the widest page's, wherever it comes in the document", () => {
+    expect(widestSheetOf([A4, landscape, A4])).toEqual({ "--sheet-width": `${A4.height * PX_PER_PT}px` });
+    expect(widestSheetOf([A4, A4])).toEqual({ "--sheet-width": `${A4.width * PX_PER_PT}px` });
+  });
+
+  test("measures a page as it's shown: a quarter turn shows its height across", () => {
+    expect(widestSheetOf([A4, { ...A4, turn_cw: 90 }])).toEqual({ "--sheet-width": `${A4.height * PX_PER_PT}px` });
+    expect(widestSheetOf([A4, { ...landscape, turn_cw: 90 }])).toEqual(widestSheetOf([A4]));
   });
 });
 
