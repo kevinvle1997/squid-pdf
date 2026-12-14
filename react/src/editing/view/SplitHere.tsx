@@ -14,7 +14,8 @@ export function SplitHere({ after, shownNumber, info }: { after: number; shownNu
       <Button
         className={styles.button}
         aria-label={`Split after page ${shownNumber}`}
-        isDisabled={exporting}
+        // Pending, not disabled: a disabled button drops the focus it holds to body.
+        isPending={exporting}
         onPress={() => void splitAfter(editor, after)}
       >
         <Scissors />

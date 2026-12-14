@@ -73,7 +73,8 @@ export function Bar({ feedback }: { feedback: FeedbackOffer | null }) {
             onFocus={() => exportIntended(editor)}
             onBlur={() => exportUnintended(editor)}
             onPressStart={() => exportAhead(editor)}
-            isDisabled={exporting}
+            // Pending, not disabled: a disabled button drops the focus it holds to body.
+            isPending={exporting}
           >
             Export <kbd>{COMMAND}S</kbd>
           </Button>

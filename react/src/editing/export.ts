@@ -126,7 +126,7 @@ export function partName(fileName: string, pages: readonly number[]): string {
 async function exportParts(editor: Editor, parts: readonly Part[]): Promise<void> {
   const { store } = editor;
   if (store.get().exporting) return;
-  finish(editor, true, { also: { exporting: true } });
+  finish(editor, true, { returnFocus: true, also: { exporting: true } });
   const edits = store.get().reading.edits;
   const notices: Notice[] = [];
   let went = true;

@@ -345,6 +345,64 @@ describe("export, started on the way to pressing it", () => {
   });
 });
 
+describe("export from the keyboard", () => {
+  const PDF = { pdf: new Blob(["%PDF-"], { type: "application/pdf" }), skipped: [], notices: [] };
+  const TWO_PAGES = aDoc({ spans: [span], fonts: [aFont("Times-Roman")], pages: [A4, A4] });
+
+  /** An export that answers only when told to, so the test sees the screen while the file is made. */
+  function heldExport() {
+    let answer: () => void = () => undefined;
+    const held = new Promise<typeof PDF>((resolve) => {
+      answer = () => resolve(PDF);
+    });
+    vi.mocked(exportPdf).mockReset().mockReturnValue(held);
+    return () => answer();
+  }
+
+  test("Enter on Export leaves focus on it: off while the file is made, where a second Enter asks for nothing, and on again after", async () => {
+    const answer = heldExport();
+    const screen = await openEditor();
+    const exportButton = screen.getByRole("button", { name: /^Export/ });
+    await expect.element(exportButton).toBeInTheDocument();
+    exportButton.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    await expect.element(exportButton).toHaveFocus();
+    await expect.element(exportButton).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Enter}");
+
+    answer();
+    await expect.element(screen.getByText("Downloaded contract.pdf.").first()).toBeVisible();
+    await expect.element(exportButton).toHaveFocus();
+    await expect.element(exportButton).not.toHaveAttribute("aria-disabled");
+    expect(exportPdf).toHaveBeenCalledTimes(1);
+  });
+
+  test("Enter on Split here leaves focus on it, while its files are made and after", async () => {
+    const answer = heldExport();
+    const screen = await openEditor({ doc: TWO_PAGES });
+    const splitHere = await drawnButton(screen, "Split after page 1");
+    splitHere.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    await expect.element(splitHere).toHaveFocus();
+
+    answer();
+    await expect.element(screen.getByText("Downloaded contract, page 2.pdf.").first()).toBeVisible();
+    await expect.element(splitHere).toHaveFocus();
+  });
+
+  test("Cmd+S while typing keeps the words, exports them, and gives focus back to their line", async () => {
+    vi.mocked(exportPdf).mockReset().mockResolvedValue(PDF);
+    const screen = await openEditor();
+    await typeInSpan(screen, "is here");
+    await userEvent.keyboard("{Control>}s{/Control}");
+    await expect.element(screen.getByText("Downloaded contract, edited.pdf.").first()).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "is here" })).toHaveFocus();
+    expect(vi.mocked(exportPdf).mock.calls[0]?.[1]).toEqual([aReplace(span.id, "is here")]);
+  });
+});
+
 describe("an emptied span", () => {
   test("the chip says it can't be left empty, and Enter keeps the field open", async () => {
     const screen = await openEditor();
