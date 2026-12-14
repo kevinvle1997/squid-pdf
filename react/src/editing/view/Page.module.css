@@ -21,6 +21,8 @@
   width: var(--page-width);
   margin: 0 auto var(--s8);
   position: relative; inset-inline-start: calc(var(--page-start) - var(--centred));
+  /* Gone to by its tick, it takes focus as the pages do from the skip link: nothing to press, so no ring. */
+  scroll-margin-block-start: calc(2 * var(--bar-height) + var(--hit) + var(--s4)); outline: none;
 }
 .sheet, .trim, .slips { grid-row: 1; grid-column: 2; max-width: var(--shown-width); }
 .sheet {

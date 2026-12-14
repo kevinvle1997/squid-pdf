@@ -5,6 +5,7 @@ import { classes } from "../../ui/classes";
 import { Trim } from "../../ui/Trim";
 import { Warn } from "../../ui/Warn";
 import { DOUBLE_TAP_MS, DOUBLE_TAP_REACH_PX, LAZY_MARGIN } from "../constants";
+import { focusMoved } from "../editor";
 import { askForImage, imageLoaded, imageUnreadable, quickImageCovered } from "../images";
 import { openNewTextAt, pointOnPage } from "../newText";
 import { type PageState, pageState, quickSrcShown, spanIn } from "../page";
@@ -69,6 +70,21 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
   return { ref, near, noteHeightPt };
 }
 
+function useGoneTo(index: number) {
+  const editor = useEditor();
+  const sent = useEditorState(({ focusTo }) => focusTo !== null && "goneTo" in focusTo && focusTo.goneTo === index);
+  return useCallback(
+    (page: HTMLElement | null) => {
+      if (!sent || page === null) return;
+      // Brought into view as asked, not as focus would: a page gone to shows from its top.
+      page.focus({ preventScroll: true });
+      page.scrollIntoView({ block: "start", inline: "nearest" });
+      focusMoved(editor);
+    },
+    [sent, editor],
+  );
+}
+
 interface Props {
   index: number;
   info: PageInfo;
@@ -95,6 +111,7 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
   const notes = keepMarks ? changes : NO_CHANGES;
   const newTextNotes = keepMarks ? newTexts : NO_NEW_TEXTS;
   const paper = useBarePaper(index, info);
+  const takeFocus = useGoneTo(index);
   // Set once: a zoom's sharper image then loads over the exact one already shown, never a quick one.
   const [landed, setLanded] = useState(false);
   const quickSrc = quickSrcShown(page, landed);
@@ -112,6 +129,8 @@ export const Page = memo(function Page({ index, info, shownNumber }: Props) {
   return (
     <section
       {...focusWithinProps}
+      ref={takeFocus}
+      tabIndex={-1}
       className={styles.page}
       aria-label={label}
       style={sheetWidthOf(info)}

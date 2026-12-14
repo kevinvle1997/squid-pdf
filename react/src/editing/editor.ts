@@ -56,12 +56,16 @@ export interface FocusSpan {
 
 interface FocusPage {
   readonly page: number;
-  readonly block: ScrollLogicalPosition;
   readonly inPlace?: boolean;
 }
 
 interface FocusTick {
   readonly tick: number;
+}
+
+/** The page itself, not its control: a key pressed next mustn't delete the page gone to. */
+interface FocusPageGoneTo {
+  readonly goneTo: number;
 }
 
 export interface FocusNewText {
@@ -81,7 +85,15 @@ interface FocusValueEditor {
   readonly valueEditor: string;
 }
 
-export type FocusTo = FocusSpan | FocusPage | FocusTick | FocusNewText | FocusField | FocusFaces | FocusValueEditor;
+export type FocusTo =
+  | FocusSpan
+  | FocusPage
+  | FocusTick
+  | FocusPageGoneTo
+  | FocusNewText
+  | FocusField
+  | FocusFaces
+  | FocusValueEditor;
 
 export interface Unredacting {
   readonly spanId: string;
@@ -519,7 +531,7 @@ function pageStepped(editor: Editor, action: HistoryAction, { page, on }: { page
     announcement: announcing(
       reading.deleted.has(page) ? leftOutSentence(doc) : putBackSentence(doc, { order: reading.order, page }),
     ),
-    ...(on.page === page && { focusTo: { page, block: "nearest" } }),
+    ...(on.page === page && { focusTo: { page } }),
   }));
 }
 

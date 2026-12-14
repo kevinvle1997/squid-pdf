@@ -769,6 +769,20 @@ describe("deleting a page", () => {
     await changeLine(screen, { name: "here on three", text: "here on three, put back" });
   });
 
+  test("a page gone to by its tick takes focus itself, so Space or Enter there deletes nothing", async () => {
+    const screen = await openEditor({ doc: FOUR });
+    await screen.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Page 3" }).click();
+    const region = screen.getByRole("region", { name: "Page 3", exact: true });
+    await expect.poll(() => region.element().getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2);
+    await expect.element(deleteButton(screen, 3)).toBeVisible();
+
+    await userEvent.keyboard(" ");
+    await expect.element(slip(screen)).not.toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(slip(screen)).not.toBeInTheDocument();
+    await expect.element(region).toHaveFocus();
+  });
+
   test("the last page left can't be deleted", async () => {
     const screen = await openEditor({ doc: { ...FOUR, pages: [A4, A4] } });
     await expect.element(deleteButton(screen, 2)).toBeEnabled();
