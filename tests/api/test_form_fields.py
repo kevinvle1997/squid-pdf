@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pymupdf
 
 from squidpdf.core import words
@@ -11,8 +13,10 @@ _SCALE = 2
 _INLINE_NAME = "Ada Quill"
 
 
-def _said(rendered: dict) -> list[tuple[str, str, str, str]]:
-    return [(n["kind"], n["span_id"], n["code"], n["detail"]) for n in rendered["notices"]]
+def _said(notices: list[dict]) -> list[tuple[str, str, bool, str, str]]:
+    return [
+        (n["kind"], n["span_id"], n["edit_left_out"], n["code"], n["detail"]) for n in notices
+    ]
 
 
 def test_a_form_field_is_marked_before_any_edit_and_a_replace_in_it_is_left_out_and_said(
@@ -37,8 +41,10 @@ def test_a_form_field_is_marked_before_any_edit_and_a_replace_in_it_is_left_out_
 
     key = "form_field_not_edited"
     assert_equal(doc["sentences"][key], words.sentence(key), "what the browser says of one")
-    expected = [("span", field["id"], key, words.sentence(key))]
-    assert_equal(_said(rendered), expected, "what render tells the user")
+    expected = [("span", field["id"], True, key, words.sentence(key))]
+    assert_equal(_said(rendered["notices"]), expected, "what render tells the user")
+    in_header = json.loads(exported.headers["Squid-Notices"])
+    assert_equal(_said(in_header), expected, "what export says isn't in the file")
     lines = pymupdf.open(stream=exported.content, filetype="pdf")[0].get_text().splitlines()
     expected_lines = ["Name: Ada Lovelace", FORM_FIELD_VALUE, "DD/MM/YYYY"]
     assert_equal(sorted(lines), sorted(expected_lines), "the file's lines")
@@ -53,7 +59,7 @@ def test_a_redaction_in_a_form_field_takes_its_words_out_of_the_field(mine, form
     rendered = mine.post(f"/api/documents/{doc['id']}/render", json=body).json()
     exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
 
-    assert_equal(_said(rendered), [], "what render tells the user")
+    assert_equal(_said(rendered["notices"]), [], "what render tells the user")
     saved = pymupdf.open(stream=exported.content, filetype="pdf")
     assert_equal([widget.field_value for widget in saved[0].widgets()], ["", ""], "the values")
     assert_equal(saved[0].get_text().splitlines(), [FORM_LINE, FORM_HINT], "the page's lines")

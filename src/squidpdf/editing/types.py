@@ -39,6 +39,7 @@ class Skipped:
 class SpanNotice:
     span_id: str
     detail: Message
+    edit_left_out: bool = False  # its line's edit isn't on the page, so export says it too
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +125,7 @@ class Rendered:
 @dataclass(frozen=True, slots=True)
 class Exported:
     skipped_edits: list[int]
-    file_notices: list[Message]
+    notices: list[Notice]
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +179,7 @@ class SkippedInfo(MessageInfo):
 class SpanNoticeInfo(SaidInfo):
     kind: Literal["span"]
     span_id: str
+    edit_left_out: bool
 
 
 class InsertNoticeInfo(SaidInfo):

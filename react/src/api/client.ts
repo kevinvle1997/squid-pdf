@@ -5,9 +5,9 @@ import type {
   FeedbackBody,
   FeedbackSent,
   FeedbackState,
-  FileNoticeInfo,
   FontList,
   LinkSent,
+  NoticeInfo,
   PaymentPage,
   Problem,
   ProblemInfo,
@@ -208,7 +208,7 @@ export async function renderStrips(docId: string, body: RenderBody, signal: Abor
 export interface Exported {
   pdf: Blob;
   skipped: number[];
-  notices: FileNoticeInfo[];
+  notices: NoticeInfo[]; // what saving did to the whole file, and each edit it left out
 }
 
 export async function exportPdf(
@@ -221,6 +221,6 @@ export async function exportPdf(
     .split(",")
     .filter((position) => position.trim() !== "")
     .map(Number);
-  const notices = JSON.parse(response.headers.get("squid-notices") ?? "[]") as FileNoticeInfo[];
+  const notices = JSON.parse(response.headers.get("squid-notices") ?? "[]") as NoticeInfo[];
   return { pdf: await response.blob(), skipped, notices };
 }

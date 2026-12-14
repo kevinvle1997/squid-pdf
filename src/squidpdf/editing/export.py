@@ -52,7 +52,14 @@ from squidpdf.editing.errors import (
 )
 from squidpdf.editing.redaction import redactions_of
 from squidpdf.editing.replies import notice_info
-from squidpdf.editing.types import Exported, FileNotice, Replaced, Saved
+from squidpdf.editing.types import (
+    Exported,
+    FileNotice,
+    Notice,
+    Replaced,
+    Saved,
+    SpanNotice,
+)
 from squidpdf.editing.untouched_text import untouched_text_of
 
 _EXPORTED = "export.pdf"
@@ -134,7 +141,15 @@ def _make_pdf(
         )
     _tally_by_fidelity(saved.applied.replaced)
     skipped = [skip.position for skip in saved.applied.skipped]
-    return Exported(skipped_edits=skipped, file_notices=saved.notices)
+    of_the_file: list[Notice] = [FileNotice(message) for message in saved.notices]
+    return Exported(skipped, notices=_left_out(saved.applied.notices) + of_the_file)
+
+
+def _left_out(notices: list[Notice]) -> list[Notice]:
+    """Each edit asked for that the file lacks: the rest of what render notes is on the page."""
+    return [
+        notice for notice in notices if isinstance(notice, SpanNotice) and notice.edit_left_out
+    ]
 
 
 def _tally_by_fidelity(replaced: list[Replaced]) -> None:
@@ -197,7 +212,7 @@ def save_edited(
 
 
 def _reply_headers(exported: Exported, language: str) -> dict[str, str]:
-    notices = [notice_info(FileNotice(message), language) for message in exported.file_notices]
+    notices = [notice_info(notice, language) for notice in exported.notices]
     return {
         SKIPPED_HEADER: ", ".join(str(position) for position in exported.skipped_edits),
         # ASCII only, so a header in any language stays valid.
