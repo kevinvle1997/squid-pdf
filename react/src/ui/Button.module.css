@@ -15,27 +15,27 @@
   transform: translate(-50%, -50%);
 }
 .button[data-pressed] { transform: scale(.97); }
-.button[data-disabled] { cursor: default; }
+.button:is([data-disabled], [data-pending]) { cursor: default; }
 .button[data-focus-visible] { outline: 2px solid var(--change); outline-offset: 2px; }
 
 .secondary { background: transparent; border-color: var(--rule); color: var(--ink); }
 /* Its edge firms as it's pointed at, so the fill it shares with off never stands for on alone. */
 .secondary[data-hovered] { background: var(--rule-soft); border-color: var(--ink-lo); }
-.secondary[data-disabled] { background: var(--rule-soft); border-color: transparent; color: var(--ink-lo); }
+.secondary:is([data-disabled], [data-pending]) { background: var(--rule-soft); border-color: transparent; color: var(--ink-lo); }
 
 /* Its border is see-through, so the fill reaches the edge in every state. */
 .primary { background: var(--ink); border-color: transparent; color: var(--strip); font-weight: 600; }
 .primary[data-hovered] { background: color-mix(in srgb, var(--ink) 88%, var(--strip)); }
-.primary[data-disabled] { background: var(--rule-soft); color: var(--ink-lo); }
+.primary:is([data-disabled], [data-pending]) { background: var(--rule-soft); color: var(--ink-lo); }
 .primary kbd { background: color-mix(in srgb, var(--strip) 16%, var(--ink)); color: var(--strip); }
 .primary[data-hovered] kbd { background: color-mix(in srgb, var(--strip) 28%, var(--ink)); }
 
 .quiet { background: transparent; border-color: transparent; color: var(--ink); }
 .quiet[data-hovered] { background: var(--rule-soft); }
-.quiet[data-disabled] { color: var(--ink-lo); }
+.quiet:is([data-disabled], [data-pending]) { color: var(--ink-lo); }
 
 /* A keycap is --rule-soft too, so on that fill it would vanish: it takes the surface's tint instead. */
-.secondary[data-hovered] kbd, .quiet[data-hovered] kbd, .primary[data-disabled] kbd, .secondary[data-disabled] kbd {
+.secondary[data-hovered] kbd, .quiet[data-hovered] kbd, .primary:is([data-disabled], [data-pending]) kbd, .secondary:is([data-disabled], [data-pending]) kbd {
   background: var(--strip); color: var(--ink-lo);
 }
 @media (pointer: coarse) {
@@ -44,7 +44,7 @@
 /* Fills are dropped here, so every button keeps a border and a quiet one still reads as a button. */
 @media (forced-colors: active) {
   .button { border-color: ButtonText; }
-  .button[data-disabled] { border-color: GrayText; color: GrayText; }
+  .button:is([data-disabled], [data-pending]) { border-color: GrayText; color: GrayText; }
 }
 @media (prefers-reduced-motion: reduce) {
   .button[data-pressed] { transform: none; }
