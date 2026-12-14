@@ -116,6 +116,23 @@ describe("a date in the field", () => {
     expect(editor.store.get().reading.spans.get("due")).toBeUndefined();
   });
 
+  test("Ctrl+Z in the field takes back a day chosen, then the typing before it, and Ctrl+Shift+Z writes both again", async () => {
+    const { screen, field } = await openField();
+    await userEvent.keyboard("{End} March");
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await screen.getByRole("button", { name: /March 16, 2026/ }).click();
+    await expect.element(field).toHaveValue("Due 16 March 2026 March");
+    await expect.element(field).toHaveFocus();
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(field).toHaveValue("Due 14 March 2026 March");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(field).toHaveValue(WORDS);
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}{Control>}{Shift>}z{/Shift}{/Control}");
+    await expect.element(field).toHaveValue("Due 16 March 2026 March");
+    expect(editor.store.get().history.done).toEqual([]);
+  });
+
   test("Escape closes the calendar and keeps the typing, focus back in the field", async () => {
     const { screen, field } = await openField();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
@@ -193,6 +210,24 @@ describe("an amount in the field", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(field).toHaveValue("Pay 980,50 €");
     await expect.element(field).toHaveFocus();
+  });
+
+  test("Ctrl+Z in the field takes back an amount its number field wrote", async () => {
+    const words = "Pay 1.250,00 €";
+    const amount = aSpan({ id: "due", text: words, size: 20, bbox: due.bbox, room_pt: 200 });
+    editor = createEditor(
+      new File(["%PDF-"], "invoice.pdf"),
+      aDoc({ spans: [amount], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs(`${words}0123456789`) })] }),
+      2,
+    );
+    const { screen, field } = await openField(words);
+    await screen.getByRole("button", { name: "Amount" }).click();
+    await screen.getByRole("textbox", { name: "Amount" }).fill("980.5");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(field).toHaveValue("Pay 980,50 €");
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(field).toHaveValue(words);
   });
 
   test("has its control as the edit starts, before the languages behind dates are learnt", async () => {

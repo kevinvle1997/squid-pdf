@@ -7,7 +7,7 @@ import { type CalendarDay, type DateValue, daysIn, withDate } from "./dates";
 import type { Editor, EditorState } from "./editor";
 import { recorded } from "./fieldHistory";
 import { type Fit, fitOf, lineFitOf, troublesAddedOf } from "./fit";
-import { type EditableValue, heldOf, heldWritten, runExtents } from "./formattedValues";
+import { type EditableValue, type Extent, heldOf, heldWritten, runExtents } from "./formattedValues";
 import { rulesFor } from "./lines";
 import { fontOf } from "./spanFonts";
 import { draftSpanOf, type SpanDraft, spanDraftOf, typedRunsState, typedState } from "./typing";
@@ -28,36 +28,60 @@ export function closeValueEditor(editor: Editor): void {
   editor.store.set({ draft: { ...draft, valueEditorOpen: false }, focusTo: { spanId: draft.spanId } });
 }
 
-export function chooseDate(editor: Editor, value: DateValue, date: CalendarDay): void {
-  writeValue(editor, value, { write: (text) => withDate(text, value, date) });
+/** Types `text` into an input over one `part` of it, as keys would: its own undo keeps what's typed, and empties at a text set from outside. */
+export type TypeOver = (text: string, part: Extent) => boolean;
+
+export function chooseDate(
+  editor: Editor,
+  value: DateValue,
+  { date, typeOver }: { date: CalendarDay; typeOver?: TypeOver },
+): void {
+  writeValue(editor, value, { write: (text) => withDate(text, value, date), typeOver });
 }
 
 export function chooseAmount(
   editor: Editor,
   value: AmountValue,
-  { amount, leaving }: { amount: number; leaving: boolean },
+  { amount, leaving, typeOver }: { amount: number; leaving: boolean; typeOver?: TypeOver },
 ): void {
-  writeValue(editor, value, { write: (text) => withAmount(text, value, amount), returnFocus: !leaving });
+  writeValue(editor, value, { write: (text) => withAmount(text, value, amount), returnFocus: !leaving, typeOver });
 }
 
 function writeValue(
   editor: Editor,
   value: EditableValue,
-  { write, returnFocus = true }: { write: (text: string) => string; returnFocus?: boolean },
+  {
+    write,
+    returnFocus = true,
+    typeOver,
+  }: { write: (text: string) => string; returnFocus?: boolean; typeOver?: TypeOver },
 ): void {
   const state = editor.store.get();
   const draft = spanDraftOf(state);
   if (draft === null || !draft.valueEditorOpen) return;
-  const typed =
-    draft.runs === null
-      ? typedState({ ...state, draft }, write(draft.text))
-      : writtenInRun({ ...state, draft }, value, { runs: draft.runs, text: write(draft.text) });
+  const text = write(draft.text);
+  const typedByField = draft.runs === null && returnFocus && typeOver?.(text, value) === true;
+  const typed = (typedByField ? draftHolding(editor, text) : null) ?? writtenState({ ...state, draft }, value, text);
   const held = heldWritten(value, { before: draft.text, after: typed.draft.text });
   editor.store.set({
     ...typed,
     draft: { ...typed.draft, valueEditorOpen: false, value: held },
     ...(returnFocus && { focusTo: { spanId: draft.spanId } }),
   });
+}
+
+function draftHolding(editor: Editor, text: string): { draft: SpanDraft } | null {
+  const draft = spanDraftOf(editor.store.get());
+  return draft?.text === text ? { draft } : null;
+}
+
+function writtenState(
+  state: EditorState & { draft: SpanDraft },
+  value: EditableValue,
+  text: string,
+): ReturnType<typeof typedState> {
+  const { runs } = state.draft;
+  return runs === null ? typedState(state, text) : writtenInRun(state, value, { runs, text });
 }
 
 function writtenInRun(
