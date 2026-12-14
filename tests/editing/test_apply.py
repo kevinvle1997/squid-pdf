@@ -510,7 +510,7 @@ def test_a_line_one_of_whose_runs_the_erase_cannot_clear_is_put_back_as_it_was(t
         applied = _apply(engine, [ReplaceRuns(runs)], index)
         engine.save(out)
 
-    stuck = [SpanNotice(spans[1].id, Message("line_not_edited"))]
+    stuck = [SpanNotice(spans[1].id, Message("line_not_edited"), edit_left_out=True)]
     assert_equal(applied.notices, stuck, "what's said of the line")
     assert_equal(applied.replaced, [], "an edit counted as drawn")
     blocks = pymupdf.open(out)[0].get_text("dict")["blocks"]

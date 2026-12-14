@@ -283,7 +283,7 @@ export function aReply(fields: Partial<Render> = {}): Render {
 }
 
 export function aSpanNotice(detail: string, spanId = "span"): SpanNoticeInfo {
-  return { kind: "span", span_id: spanId, code: "notice", params: {}, detail };
+  return { kind: "span", span_id: spanId, edit_left_out: false, code: "notice", params: {}, detail };
 }
 
 export function aFileNotice(detail: string): FileNoticeInfo {

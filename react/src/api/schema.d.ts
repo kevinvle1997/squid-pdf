@@ -1118,6 +1118,8 @@ export interface components {
             kind: "span";
             /** Span Id */
             span_id: string;
+            /** Edit Left Out */
+            edit_left_out: boolean;
         };
         /** @enum {string} */
         Strategy: "as-is" | "shrink" | "condense";

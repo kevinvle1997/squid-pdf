@@ -107,7 +107,12 @@ def skipped_info(skipped: Skipped, language: str) -> SkippedInfo:
 def notice_info(notice: Notice, language: str) -> NoticeInfo:
     said = words.said(notice.detail, language)
     if isinstance(notice, SpanNotice):
-        return {"kind": "span", "span_id": notice.span_id, **said}
+        return {
+            "kind": "span",
+            "span_id": notice.span_id,
+            "edit_left_out": notice.edit_left_out,
+            **said,
+        }
     if isinstance(notice, InsertNotice):
         return {"kind": "insert", "edit": notice.position, **said}
     if isinstance(notice, FileNotice):

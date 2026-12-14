@@ -685,8 +685,8 @@ def _finish_step(engine: Engine, step: Step, *, stuck: set[str]) -> Ran:
         return Ran()
     # A replace of text the erase couldn't clear: drawn, it would sit on the old text.
     if isinstance(step, _Redraw) and step.span.id in stuck:
-        stuck_notice = SpanNotice(step.span.id, Message("form_field_not_edited"))
-        return Ran([stuck_notice])
+        why = Message("form_field_not_edited")
+        return Ran([SpanNotice(step.span.id, why, edit_left_out=True)])
     if isinstance(step, _Redraw):
         fitted = step.fitted
         drawn = engine.draw(
@@ -737,7 +737,7 @@ def _put_back(engine: Engine, redraw: LineRedraw, *, stuck: set[str]) -> Ran:
         if span.id not in stuck:
             engine.draw(span, span.text, plan=redraw.put_back[span.id])
     notices: list[Notice] = [
-        SpanNotice(span.id, Message("line_not_edited"))
+        SpanNotice(span.id, Message("line_not_edited"), edit_left_out=True)
         for span in redraw.erased
         if span.id in stuck
     ]
