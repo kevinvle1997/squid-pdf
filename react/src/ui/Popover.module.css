@@ -3,6 +3,8 @@
   /* Wide enough that a row changing its words doesn't resize it under the pointer. */
   min-width: min(320px, calc(100vw - 2 * var(--s4)));
   max-width: min(420px, calc(100vw - 2 * var(--s4)));
+  /* React Aria caps its height at the room the window has: a longer list scrolls, its scrollbar in the popover's own colours. */
+  overflow-y: auto; scrollbar-color: var(--ink-faint) var(--strip);
   background: var(--strip);
   border-radius: var(--r-4);
   box-shadow: var(--lift-2);

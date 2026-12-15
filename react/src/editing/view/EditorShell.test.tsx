@@ -220,6 +220,23 @@ describe("finding your way", () => {
     await expect.element(list).not.toBeInTheDocument();
   });
 
+  test("the shortcut list, taller than a short window, scrolls to its last row by the wheel and by the keys", async () => {
+    await inWindow(720, 360, async () => {
+      const screen = await openEditor();
+      await drawnButton(screen);
+      await userEvent.keyboard("?");
+      const list = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+      const lastRow = list.getByText("This list");
+      await expect.element(lastRow).not.toBeInViewport();
+      await userEvent.wheel(list, { delta: { y: window.innerHeight } });
+      await expect.element(lastRow).toBeInViewport({ ratio: 1 });
+      await userEvent.keyboard("{Home}");
+      await expect.element(lastRow).not.toBeInViewport();
+      await userEvent.keyboard("{End}");
+      await expect.element(lastRow).toBeInViewport({ ratio: 1 });
+    });
+  });
+
   test("the tab names the document, starred while it has changes no export took", async () => {
     const screen = await openEditor();
     await expect.poll(() => document.title).toBe("contract.pdf · squid-pdf");
