@@ -1708,6 +1708,78 @@ def _text_of(letters: list[dict]) -> str:
     return "".join(letter["c"] for letter in letters)
 
 
+_JUSTIFIED_SIZE = 12
+_WORD_GAP = 6.0  # past what a redraw may move a word and still be exact
+_JUSTIFIED = ("Notices", "shall", "be", "sent", "to", "the", "address", "below", "and")
+# Each piece of a line that ends in a space, and how far past it the next piece is set.
+_GAP_AFTER_EACH_SPACE = [(f"{word} ", _WORD_GAP) for word in _JUSTIFIED]
+_GAP_BEFORE_THE_LAST_SPACE = [
+    *_GAP_AFTER_EACH_SPACE[:-1],
+    (_JUSTIFIED[-1], _WORD_GAP),
+    (" ", 0.0),
+]
+_ONE_GAP_CLOSED = [
+    (piece, 0.0 if piece == "sent " else gap) for piece, gap in _GAP_AFTER_EACH_SPACE
+]
+_JUSTIFIED_LINES = {
+    "its last space before its gap, as Chrome prints it": (
+        _GAP_AFTER_EACH_SPACE,
+        ("exact", None),
+        0.0,
+    ),
+    "its last space after its gap, as LibreOffice sets one before a font change": (
+        _GAP_BEFORE_THE_LAST_SPACE,
+        ("exact", None),
+        0.0,
+    ),
+    "one gap closed, which a redraw opens as wide as the others": (
+        _ONE_GAP_CLOSED,
+        ("approximate", "spaced_text"),
+        _WORD_GAP,
+    ),
+}
+
+
+def _set_piece_by_piece(pieces: list[tuple[str, float]]) -> bytes:
+    """One line in a font the file stores, its words set apart as a justified line's are."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    font = pymupdf.Font("tiro")
+    page.insert_font(fontname="emb", fontbuffer=font.buffer)
+    x = 72.0
+    for text, gap in pieces:
+        page.insert_text((x, 300), text, fontname="emb", fontsize=_JUSTIFIED_SIZE)
+        x += font.text_length(text, _JUSTIFIED_SIZE) + gap
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize(
+    ("pieces", "verdict", "moved_pt"), _JUSTIFIED_LINES.values(), ids=_JUSTIFIED_LINES.keys()
+)
+def test_a_justified_line_ending_in_a_space_is_exact_when_a_redraw_keeps_its_words_in_place(
+    mine, pieces, verdict, moved_pt
+):
+    page = _set_piece_by_piece(pieces)
+    doc = upload(mine, page).json()
+    [line] = doc["spans"]
+    # A "u" is as wide as the "n" it replaces: a word moves only if the redraw moves it.
+    typed = line["text"].replace("sent", "seut")
+    replace = {"kind": "replace", "span_id": line["id"], "text": typed}
+
+    pdf = _opened(_export(mine, doc, [replace]))
+
+    why = None if line["why"] is None else line["why"]["code"]
+    assert_equal((line["fidelity"], why), verdict, "the line's verdict, said before the edit")
+    assert_equal(pdf[0].get_text(), f"{typed}\n", "the line read back")
+    before = _word_starts(pymupdf.open(stream=page, filetype="pdf")[0])
+    moved = [abs(now - was) for was, now in zip(before, _word_starts(pdf[0]), strict=True)]
+    assert_close(max(moved), moved_pt, 0.05, "how far the redraw moved a word")
+
+
+def _word_starts(page: pymupdf.Page) -> list[float]:
+    return [x0 for x0, *_ in page.get_text("words")]
+
+
 # The published keys a Type 1 program hides its private part and its drawings with.
 _TYPE1_PRIVATE_KEY = 55665
 _TYPE1_DRAWING_KEY = 4330
