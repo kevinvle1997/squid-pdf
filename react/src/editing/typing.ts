@@ -20,6 +20,7 @@ import {
   lineFitOf,
   missingIn,
   runsPast,
+  similarFontTroublesOf,
   type TypedRun,
   troublesOf,
   wayDrawn,
@@ -220,13 +221,14 @@ export function stepWayOut(editor: Editor, by: 1 | -1): boolean {
 }
 
 function troubleKindOf(fit: Fit, rules: FitRules): string {
-  return `${fit.missing.join("")} ${runsPast(fit.deltaPt, fit.roomPt, rules)}`;
+  return `${runsPast(fit.deltaPt, fit.roomPt, rules)}`;
 }
 
 const WAYS_KEYS = "Up or Down chooses how it fits";
 
 interface Troubles {
   readonly sentences: string[];
+  readonly similarFont: string[];
   readonly kind: string;
   readonly offers: boolean;
   readonly verdict: Verdict | null;
@@ -237,20 +239,22 @@ export function troublesIn(state: EditorState, typed: string | readonly string[]
   const text = typed;
   if (state.draft?.kind === "newText") return newTextTroublesIn(state, state.draft, text);
   const typing = draftSpanOf(state);
-  if (typing === undefined) return { sentences: [], kind: "", offers: false, verdict: null };
+  if (typing === undefined) return { sentences: [], similarFont: [], kind: "", offers: false, verdict: null };
   const { draft, span, font } = typing;
   const { fit: rules, sentences } = state.doc;
-  const unedited = { offers: false, verdict: span };
+  const unedited = { similarFont: [], offers: false, verdict: span };
   if (span.form_field) return { sentences: [sentences.form_field_not_edited], kind: "form field", ...unedited };
   if (isEmpty(text)) return { sentences: [sentences.empty], kind: "empty", ...unedited };
   const verdict = editVerdictOf(state.drawn, { span, font, text, strategy: draft.strategy });
   const fit = fitOf(span, { font, text, rules });
   const drawing = drawingOf(span, { font, text, missing: fit.missing });
   const way = wayDrawn(draft.strategy, fit);
+  const similarFont = similarFontTroublesOf(drawing, sentences);
   const email = emailBroken(textIn(state.reading, span), text) ? [sentenceOrNothing(sentences.email_broken)] : [];
   return {
     sentences: [...troublesOf(fit, { rules, sentences, drawing, way }), ...email],
-    kind: `${troubleKindOf(fit, rules)} ${way} ${shortWarningOf(verdict) ?? ""} ${email.length}`,
+    similarFont,
+    kind: `${troubleKindOf(fit, rules)} ${way} ${shortWarningOf(verdict) ?? ""} ${email.length} ${drawing.leftOut.join("")}`,
     offers: waysOffered(fit).length > 0,
     verdict,
   };
@@ -259,25 +263,30 @@ export function troublesIn(state: EditorState, typed: string | readonly string[]
 function lineTroublesIn(state: EditorState, typed: readonly string[]): Troubles {
   const draft = spanDraftOf(state);
   const typedLine = draftLineOf(state, typed);
-  if (draft === null || typedLine === null) return { sentences: [], kind: "", offers: false, verdict: null };
+  if (draft === null || typedLine === null)
+    return { sentences: [], similarFont: [], kind: "", offers: false, verdict: null };
   const { line, runs, fit } = typedLine;
   const { sentences } = state.doc;
   const rules = rulesFor(line, state.doc.fit);
   // Before a change, any run may be redrawn: each says so as the field opens.
-  const unedited = { offers: false, verdict: worstOf(line.spans) };
+  const unedited = { similarFont: [], offers: false, verdict: worstOf(line.spans) };
   if (isEmpty(typed.join(""))) return { sentences: [sentences.empty], kind: "empty", ...unedited };
   const way = wayDrawn(draft.strategy, fit);
   const changed = runs.filter(({ span, text }) => text !== span.text);
   const drawings = changed.map(({ span, font, text }) =>
     drawingOf(span, { font, text, missing: missingIn(text, font.glyphs) }),
   );
-  const letters = [...new Set(drawings.flatMap((drawing) => letterTroublesOf(drawing, sentences)))];
+  const similarFont = [...new Set(drawings.flatMap((drawing) => similarFontTroublesOf(drawing, sentences)))];
+  const letters = [...new Set(drawings.flatMap((drawing) => letterTroublesOf(drawing, sentences)))].filter(
+    (letter) => !similarFont.includes(letter),
+  );
   const tooLong = troublesOf(fit, { rules, sentences, drawing: { face: "", switched: [], leftOut: [] }, way });
   const verdict = worstOf(
     redrawnVerdictsOf(state.drawn, { runs, fit, asked: draft.strategy }).map((each) => each.verdict),
   );
   return {
-    sentences: [...letters, ...tooLong],
+    sentences: [...similarFont, ...letters, ...tooLong],
+    similarFont,
     kind: `${troubleKindOf(fit, rules)} ${way} ${shortWarningOf(verdict) ?? ""} ${letters.join("")}`,
     offers: waysOffered(fit).length > 0,
     verdict,
@@ -290,8 +299,10 @@ function newTextTroublesIn(state: EditorState, draft: NewTextDraft, text: string
     draft.of !== null && sameInsert(draft.of.edit, insert) ? landedNewTextFitOf(state.drawn, draft.of) : undefined;
   const verdict = newTextVerdictOf(state.layout, { insert, fit });
   const drawing = newTextDrawingOf(state.layout, insert);
-  const kind = `${drawing.switched.join("")} ${drawing.leftOut.join("")} ${shortWarningOf(verdict) ?? ""}`;
-  return { sentences: letterTroublesOf(drawing, state.doc.sentences), kind, offers: false, verdict };
+  const kind = `${drawing.leftOut.join("")} ${shortWarningOf(verdict) ?? ""}`;
+  const { sentences } = state.doc;
+  const similarFont = similarFontTroublesOf(drawing, sentences);
+  return { sentences: letterTroublesOf(drawing, sentences), similarFont, kind, offers: false, verdict };
 }
 
 function emailBroken(before: string, typed: string): boolean {
@@ -439,8 +450,12 @@ function heardOfTroubles(
   const warning = now.verdict === null ? null : shortWarningOf(now.verdict);
   const warnedBefore = was.verdict === null ? null : shortWarningOf(was.verdict);
   const warningHeard = warning === warnedBefore || now.verdict === null ? [] : [heardOf(state, now.verdict)];
-  const changedKind = now.kind !== was.kind && (now.sentences.length > 0 || warningHeard.length > 0);
-  const parts = [...now.sentences, ...warningHeard, ...offered].filter((part) => part !== "");
+  const similarFontHeard = was.similarFont.length > 0;
+  const similarFontAppeared = now.similarFont.length > 0 && !similarFontHeard;
+  const heardNow = now.sentences.filter((sentence) => !(similarFontHeard && now.similarFont.includes(sentence)));
+  const changedKind =
+    (now.kind !== was.kind || similarFontAppeared) && (heardNow.length > 0 || warningHeard.length > 0);
+  const parts = [...heardNow, ...warningHeard, ...offered].filter((part) => part !== "");
   const heard = parts.join(state.doc.sentences.join_parts ?? " ");
   return changedKind ? announcing(heard) : state.announcement;
 }
