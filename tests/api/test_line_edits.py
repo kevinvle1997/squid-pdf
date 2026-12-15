@@ -6,7 +6,14 @@ import pymupdf
 import pytest
 
 from tests.api.conftest import around, drawn_page, render, span_starting, upload
-from tests.conftest import SENTENCE, drawn_with, each_letter, each_span, write_runs
+from tests.conftest import (
+    SENTENCE,
+    drawn_with,
+    each_letter,
+    each_span,
+    type3_pieces_at,
+    write_runs,
+)
 from tests.helpers import (
     assert_at_most,
     assert_close,
@@ -320,3 +327,33 @@ def test_a_word_of_the_line_below_starting_where_two_runs_meet_leaves_them_one_l
     joined = _line_of(upload(mine, doc.tobytes()).json(), "Please")
 
     assert_equal([span["text"] for span in joined], [text for text, _ in _BILL], "the line")
+
+
+def test_a_line_in_pieces_of_one_type3_face_is_edited_in_its_own_drawings(mine, tmp_path):
+    doc = upload(mine, Path(type3_pieces_at(str(tmp_path / "pieces.pdf"))).read_bytes()).json()
+    spans = _line_of(doc, "Da")
+    runs = [{"span_id": span["id"], "text": ""} for span in spans]
+    edit = {"kind": "replace_runs", "runs": runs, "strategy": "as-is"}
+    runs[0]["text"] = "Dale"
+
+    fits = render(mine, doc, [edit], [around(spans[0])]).json()["fits"]
+    exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": [edit]})
+
+    assert_equal(
+        ({span["fidelity"] for span in spans}, {fit["fidelity"] for fit in fits.values()}),
+        ({"exact"}, {"exact"}),
+        "the verdict before the edit, and the edit's",
+    )
+    page = pymupdf.open(stream=exported.content, filetype="pdf")[0]
+    letters = [
+        letter
+        for letter in each_letter(page.get_text("rawdict")["blocks"])
+        if letter["c"].strip()
+    ]
+    assert_equal("".join(letter["c"] for letter in letters), "Dale", "the line read back")
+    kinds = {kind for _xref, _ext, kind, *_ in page.get_fonts()}
+    assert_equal(kinds, {"Type3"}, "the saved page's fonts: the file's own drawings only")
+    places = [letter["origin"][0] - spans[0]["origin"][0] for letter in letters]
+    advance = places[1]
+    off = max(abs(place - advance * number) for number, place in enumerate(places))
+    assert_close(off, 0, _MOVED, "how far a letter is from where a redraw sets it")

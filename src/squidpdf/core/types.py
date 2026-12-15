@@ -149,6 +149,8 @@ class PageFont:
     resource: str
     codes_are_cids: bool
     in_form: bool
+    # A Type3 font's description, by object: copies sharing one are one face.
+    description_object: int | None
 
     @property
     def is_embedded(self) -> bool:
