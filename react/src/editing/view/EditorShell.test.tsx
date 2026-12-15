@@ -895,7 +895,8 @@ describe("deleting a page", () => {
   });
   const deleteButton = (screen: RenderResult, shownNumber: number) =>
     screen.getByRole("button", { name: `Delete page ${shownNumber}`, exact: true });
-  const slip = (screen: RenderResult) => screen.getByRole("main").getByText("This page is left out of the download");
+  const slip = (screen: RenderResult, shownNumber: number) =>
+    screen.getByRole("main").getByText(`Page ${shownNumber} is left out of the download`, { exact: true });
 
   async function changeLine(screen: RenderResult, { region = "Page 3", name = "", text = "" }) {
     screen.getByRole("region", { name: region, exact: true }).element().scrollIntoView();
@@ -907,15 +908,33 @@ describe("deleting a page", () => {
   test("leaves a slip in the page's place with Put back focused, and the bar counts the download's pages", async () => {
     const screen = await openEditor({ doc: FOUR });
     await deleteButton(screen, 3).click();
-    await expect.element(slip(screen)).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Put back" })).toHaveFocus();
-    await expect.element(screen.getByRole("status")).toHaveTextContent("This page is left out of the download");
+    await expect.element(slip(screen, 3)).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Put back page 3", exact: true })).toHaveFocus();
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is left out of the download");
     window.scrollTo(0, 0);
     await expect.element(screen.getByRole("banner").getByText("Page 1 of 3")).toBeVisible();
     await expect.element(screen.getByRole("banner").getByText("1 change")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: /^Page \d$/ }).elements()).toHaveLength(3);
     await expect.element(deleteButton(screen, 3)).toBeInTheDocument();
     await expect.element(deleteButton(screen, 4)).not.toBeInTheDocument();
+  });
+
+  test("each slip says which page is left out, in its text, its Put back button and the announcement", async () => {
+    const screen = await openEditor({ doc: FOUR });
+    await deleteButton(screen, 4).click();
+    await deleteButton(screen, 2).click();
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Page 2 is left out of the download");
+    await expect.element(slip(screen, 2)).toBeVisible();
+    await expect.element(slip(screen, 3)).toBeVisible();
+    const second = screen.getByRole("button", { name: "Put back page 2", exact: true });
+    const third = screen.getByRole("button", { name: "Put back page 3", exact: true });
+    await expect.element(second).toHaveFocus();
+    await expect.element(third).toBeVisible();
+
+    await third.click();
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is back in the download");
+    await expect.element(slip(screen, 3)).not.toBeInTheDocument();
+    await expect.element(second).toBeVisible();
   });
 
   test("its edits leave the changes' count, and Cmd+Z puts it back with them, focus on its button", async () => {
@@ -928,7 +947,7 @@ describe("deleting a page", () => {
     await expect.element(screen.getByRole("banner").getByText("2 changes")).toBeVisible();
 
     await userEvent.keyboard("{Control>}z{/Control}");
-    await expect.element(slip(screen)).not.toBeInTheDocument();
+    await expect.element(slip(screen, 3)).not.toBeInTheDocument();
     await expect.element(screen.getByRole("banner").getByText("3 changes")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "now on three", exact: true })).toBeInTheDocument();
     await expect.element(deleteButton(screen, 3)).toHaveFocus();
@@ -953,7 +972,7 @@ describe("deleting a page", () => {
     await expect.element(screen.getByRole("dialog").getByText("2 places", { exact: true })).toBeVisible();
     await userEvent.keyboard("{Escape}");
 
-    await screen.getByRole("button", { name: "Put back" }).click();
+    await screen.getByRole("button", { name: "Put back page 2", exact: true }).click();
     await expect.element(bar.getByText("Edits in 4 places will use a similar font")).toBeVisible();
     await deleteButton(screen, 2).click();
     await expect.element(bar.getByText("Edits in 2 places will use a similar font")).toBeVisible();
@@ -974,7 +993,7 @@ describe("deleting a page", () => {
     screen.getByRole("region", { name: "Page 1", exact: true }).element().scrollIntoView();
     await expect.element(screen.getByRole("button", { name: "there on one", exact: true })).toBeInTheDocument();
 
-    await screen.getByRole("button", { name: "Put back" }).click();
+    await screen.getByRole("button", { name: "Put back page 3", exact: true }).click();
     await changeLine(screen, { name: "here on three", text: "here on three, put back" });
   });
 
@@ -986,9 +1005,9 @@ describe("deleting a page", () => {
     await expect.element(deleteButton(screen, 3)).toBeVisible();
 
     await userEvent.keyboard(" ");
-    await expect.element(slip(screen)).not.toBeInTheDocument();
+    await expect.element(slip(screen, 3)).not.toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
-    await expect.element(slip(screen)).not.toBeInTheDocument();
+    await expect.element(slip(screen, 3)).not.toBeInTheDocument();
     await expect.element(region).toHaveFocus();
   });
 
@@ -1573,7 +1592,7 @@ describe("new text on a page with no text", () => {
     await expect.element(screen.getByRole("button", { name: "Delete page 2", exact: true })).toHaveFocus();
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await expect.element(field).toHaveFocus();
-    expect(screen.getByRole("main").getByText("This page is left out of the download").query()).toBeNull();
+    expect(screen.getByRole("main").getByText("is left out of the download").query()).toBeNull();
   });
 
   const BARE = aDoc({ spans: [], fonts: [] });

@@ -238,7 +238,7 @@ describe("a change put back from its own note", () => {
     expect(sent()).toEqual([earlier]);
     undo(editor);
     expect(sent()).toEqual([earlier, aDeletePage(1)]);
-    expect(heard()).toBe(DOC.sentences.page_left_out);
+    expect(heard()).toBe("Page 2 is left out of the download");
     redo(editor);
     expect(sent()).toEqual([earlier]);
     expect(heard()).toBe("Page 2 is back in the download");

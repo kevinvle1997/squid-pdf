@@ -347,8 +347,8 @@ test("a page deleted in the editor is missing from the download, and its slip pa
 }) => {
   await open(page);
   await page.getByRole("button", { name: "Delete page 1", exact: true }).click();
-  await expect(page.getByRole("main").getByText("This page is left out of the download")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Put back" })).toBeFocused();
+  await expect(page.getByRole("main").getByText("Page 1 is left out of the download")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Put back page 1", exact: true })).toBeFocused();
   expect(await seriousProblems(page)).toEqual([]);
 
   const kept = await exportedDocument(page);

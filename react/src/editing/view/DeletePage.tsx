@@ -6,7 +6,7 @@ import { Icon } from "../../ui/Icon";
 import { NameTip } from "../../ui/Tooltip";
 import { isShortcutPress, passShortcut } from "../commands";
 import { focusMoved } from "../editor";
-import { deletePage, leftOutSentence, putPageBack } from "../pageDeletion";
+import { deletePage, leftOutSentence, numberWhenBack, putPageBack } from "../pageDeletion";
 import { useEditor, useEditorState } from "./context";
 import styles from "./DeletePage.module.css";
 import { sheetWidthOf } from "./geometry";
@@ -56,7 +56,8 @@ export function DeletePage({ page, shownNumber }: { page: number; shownNumber: n
 
 export function DeletedPage({ page, info }: { page: number; info: PageInfo }) {
   const editor = useEditor();
-  const sentence = useEditorState((state) => leftOutSentence(state.doc));
+  const sentence = useEditorState((state) => leftOutSentence(state.doc, { order: state.reading.order, page }));
+  const shownNumber = useEditorState((state) => numberWhenBack(state.reading.order, page));
   const takeFocus = useFocusSent(page);
   const id = useId();
   return (
@@ -65,7 +66,12 @@ export function DeletedPage({ page, info }: { page: number; info: PageInfo }) {
         <p id={id} className={styles.said}>
           {sentence}
         </p>
-        <Button ref={takeFocus} aria-describedby={id} onPress={() => putPageBack(editor, page)}>
+        <Button
+          ref={takeFocus}
+          aria-label={`Put back page ${shownNumber}`}
+          aria-describedby={id}
+          onPress={() => putPageBack(editor, page)}
+        >
           Put back
         </Button>
       </div>

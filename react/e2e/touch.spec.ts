@@ -30,7 +30,7 @@ test.describe("on a touch screen", () => {
     expect(hit).toBeGreaterThanOrEqual(44);
     await expect(button.locator("kbd")).toHaveCount(0);
     await button.tap();
-    await expect(page.getByRole("main").getByText("This page is left out of the download")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Page 1 is left out of the download")).toBeVisible();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
 
