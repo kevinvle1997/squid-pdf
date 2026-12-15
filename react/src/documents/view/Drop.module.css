@@ -1,10 +1,7 @@
-.zone { outline: none; }
 .zone[data-drop-target] .sheet {
   background: var(--mark-change-soft);
   outline: 2px solid var(--mark-change); outline-offset: calc(-1 * var(--s3));
 }
-/* The zone's focus is a hidden button's, so the sheet shows it. */
-.zone[data-focus-visible] .sheet { outline: 2px solid var(--mark-change); outline-offset: calc(-1 * var(--s2)); }
 .then { margin: var(--s3) 0 0; font-size: var(--fs-lg); color: var(--ink-lo); text-wrap: balance; }
 .choose { composes: act from "../../ui/Sheet.module.css"; }
 /* Its line is kept when empty, so progress showing up moves nothing. */

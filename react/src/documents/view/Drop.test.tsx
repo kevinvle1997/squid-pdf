@@ -1,8 +1,9 @@
 import type { ComponentProps } from "react";
 import { expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../styles/tokens.css";
-import { emulateTouchScreen } from "../../browserTesting";
+import { dropFontOn, emulateTouchScreen } from "../../browserTesting";
 import { aDoc } from "../../fixtures";
 import { Drop } from "./Drop";
 
@@ -64,4 +65,19 @@ test("the promise's line links the code this page was built from", async () => {
     .element(screen.getByRole("link", { name: "read the code that does it" }))
     .toHaveAttribute("href", __SOURCE_CODE__);
   expect(__SOURCE_CODE__).toMatch(/^https:\/\/github\.com\/kevinvle1997\/squid-pdf(\/tree\/\S+)?$/);
+});
+
+test("the first Tab on the landing reaches Choose a PDF, and no drop button that does nothing is in the way", async () => {
+  const screen = await waiting();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose a PDF" }).element());
+  expect(screen.getByRole("button", { name: "Drop a PDF to open it" }).elements()).toEqual([]);
+});
+
+test("a PDF dropped on the landing is the one chosen", async () => {
+  const onChoose = vi.fn();
+  const screen = await waiting({ onChoose });
+  const file = new File(["%PDF-"], "contract.pdf", { type: "application/pdf" });
+  dropFontOn(screen.getByRole("heading", { level: 1 }).element(), file);
+  await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith(file));
 });
