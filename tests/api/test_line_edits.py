@@ -268,3 +268,55 @@ def test_a_split_where_a_span_has_no_text_is_a_bad_request(mine, lines_doc, cut)
     response = render(mine, lines_doc, [_part(first, "x", **cut)], [around(first)])
 
     assert_problem(response, "invalid_request", 400)
+
+
+_RAISED = (
+    ("Our office moved on the 1", 11, 0),
+    ("st", 6, 4),
+    (" and now covers 120 m", 11, 0),
+    ("2", 6, 4),
+    (" of floor space.", 11, 0),
+)
+_RAISED_AT = (_LEFT, 300)
+
+
+def _raised_page() -> bytes:
+    """Small letters raised in the middle of a line, as a word processor sets them."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    x, baseline = float(_RAISED_AT[0]), _RAISED_AT[1]
+    for text, size, rise in _RAISED:
+        page.insert_text((x, baseline - rise), text, fontsize=size, fontname="helv")
+        x += pymupdf.get_text_length(text, fontname="helv", fontsize=size)
+    return doc.tobytes()
+
+
+def test_a_line_with_a_raised_letter_inside_it_is_edited_a_side_at_a_time_in_place(mine):
+    doc = upload(mine, _raised_page()).json()
+    by_id = {span["id"]: span for span in doc["spans"]}
+    joined = [[by_id[span_id]["text"] for span_id in line["span_ids"]] for line in doc["lines"]]
+    assert_equal(joined, [], "a line that would close the room the raised letters hold")
+    before = span_starting(doc, 0, " and now covers")
+    after = span_starting(doc, 0, " of floor space")
+    edit = {"kind": "replace", "span_id": before["id"], "text": " and now covers 130 m"}
+
+    rendered = render(mine, doc, [edit], [around(before)]).json()
+    saved = _saved_letters(mine, doc, [edit])
+
+    assert_equal(rendered["notices"], [], "what's said of the edit")
+    x = _letter_x(saved, "of floor", baseline=_RAISED_AT[1])
+    assert_close(
+        x, after["origin"][0] + pymupdf.get_text_length(" ", "helv", 11), 0.05, "where"
+    )
+
+
+def test_a_word_of_the_line_below_starting_where_two_runs_meet_leaves_them_one_line(mine):
+    doc = pymupdf.open()
+    page = doc.new_page()
+    met = write_runs(page, _BILL, origin=_BILL_AT, size=_SIZE)[1]
+    below = (met - 0.5, _BILL_AT[1] + _SIZE)
+    page.insert_text(below, "i", fontsize=_SIZE, fontname="helv")
+
+    joined = _line_of(upload(mine, doc.tobytes()).json(), "Please")
+
+    assert_equal([span["text"] for span in joined], [text for text, _ in _BILL], "the line")
