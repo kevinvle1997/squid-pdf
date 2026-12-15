@@ -12,3 +12,9 @@
   /* A gradient is dropped too: a dashed border keeps the warning's shape. */
   .shown { outline: 1px dashed CanvasText; }
 }
+/* The page stays white under a dark theme of this mode, where a tint forced to the theme's black multiplies over its words: there it keeps its own colours. */
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .found, .shown { forced-color-adjust: none; }
+  .shown { outline-color: var(--mark-warn); }
+  .shown[data-warned]::before { border-top-color: var(--mark-warn); }
+}

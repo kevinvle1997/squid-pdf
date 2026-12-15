@@ -15,3 +15,7 @@
   .text::after { background: Highlight; }
   .focused { outline-color: Highlight; }
 }
+/* Under a dark theme of this mode the tint is forced to black, which multiplies over the words: there it keeps its own colour. */
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .hovered { forced-color-adjust: none; }
+}
