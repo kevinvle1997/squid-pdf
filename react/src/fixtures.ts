@@ -47,7 +47,7 @@ export const SENTENCES: Sentences = {
   split_redacted: "A line with redacted words can't be split.",
   reopened: "The server no longer had this document, so it was opened again from this browser.",
   export_left_out: "Downloaded, but some changes were left out: they point at text that isn't in this document.",
-  page_left_out: "This page is left out of the download",
+  page_left_out: "Page {page} is left out of the download",
   page_put_back: "Page {page} is back in the download",
   new_text: "New text",
   new_text_moves:

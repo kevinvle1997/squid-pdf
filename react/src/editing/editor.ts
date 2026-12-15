@@ -536,7 +536,9 @@ function sendingFocus(target: FocusTo): Partial<Pick<EditorState, "focusTo" | "s
 function pageStepped(editor: Editor, action: HistoryAction, { page, on }: { page: number; on: PressedOn }): void {
   change(editor, action, ({ reading, doc }) => ({
     announcement: announcing(
-      reading.deleted.has(page) ? leftOutSentence(doc) : putBackSentence(doc, { order: reading.order, page }),
+      reading.deleted.has(page)
+        ? leftOutSentence(doc, { order: reading.order, page })
+        : putBackSentence(doc, { order: reading.order, page }),
     ),
     ...(on.page === page && { focusTo: { page } }),
   }));
