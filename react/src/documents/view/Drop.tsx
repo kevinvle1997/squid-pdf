@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { Button as AriaButton, DropZone, FileTrigger, isFileDropItem } from "react-aria-components";
+import { isFileDropItem, useDrop } from "react-aria";
+import { Button as AriaButton, FileTrigger } from "react-aria-components";
 import type { DocumentsLeft } from "../../api/types";
 import type { FeedbackOffer } from "../../feedback/feedback";
 import { Feedback } from "../../feedback/view/Feedback";
@@ -57,15 +58,18 @@ export function Drop({
 }: Props) {
   const offered = landing.kind === "waiting" ? persisted : null;
   const choose = useRef<HTMLButtonElement>(null);
+  const zone = useRef<HTMLDivElement>(null);
+  // Not React Aria's DropZone: it adds a hidden button for keyboard drops, a Tab stop that does nothing here.
+  // Choose a PDF is the keyboard's way in.
+  const { dropProps, isDropTarget } = useDrop({
+    ref: zone,
+    onDrop: async (event) => {
+      const item = event.items.find(isFileDropItem);
+      if (item !== undefined) onChoose(await item.getFile());
+    },
+  });
   return (
-    <DropZone
-      className={styles.zone}
-      aria-label="Drop a PDF to open it"
-      onDrop={async (event) => {
-        const item = event.items.find(isFileDropItem);
-        if (item !== undefined) onChoose(await item.getFile());
-      }}
-    >
+    <div ref={zone} className={styles.zone} data-drop-target={isDropTarget || undefined} {...dropProps}>
       <SheetScreen
         title={
           <>
@@ -138,7 +142,7 @@ export function Drop({
           </p>
         )}
       </SheetScreen>
-    </DropZone>
+    </div>
   );
 }
 
