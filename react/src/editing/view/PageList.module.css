@@ -4,14 +4,17 @@
   padding-inline: var(--s5);
   container-type: inline-size;
 }
-.list ol { display: contents; list-style: none; margin: 0; padding: 0; }
+/* The ticks scroll and the count doesn't, so it stays in sight however long the list. */
+.list ol {
+  list-style: none; margin: 0; padding: 0; min-width: 0; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: inherit; align-items: inherit;
+}
 .list li { display: contents; }
 .ticks {
   composes: column from "./Page.module.css";
   position: absolute; top: var(--s7);
   inset-inline-end: calc(100cqw + var(--s5) - var(--page-start) + var(--s1));
   max-height: calc(100vh - 2 * var(--bar-height) - var(--s7));
-  overflow-y: auto;
   display: flex; flex-direction: column; align-items: flex-end;
 }
 .tick {
@@ -25,13 +28,11 @@
 .tick[data-hovered]::after { border-top-color: var(--ink); }
 .tick[data-current]::after { width: var(--s5); border-top-color: var(--ink); }
 .tick[data-focus-visible] { outline: 2px solid var(--change); outline-offset: 2px; }
-.where { font-size: var(--fs-micro); color: var(--ink-lo); font-variant-numeric: tabular-nums; }
+.where { flex: none; font-size: var(--fs-micro); color: var(--ink-lo); font-variant-numeric: tabular-nums; }
 @media (max-width: 820px) {
   .list { height: auto; padding-inline: var(--s4); background: var(--ground); }
-  .ticks {
-    position: static; max-height: none; overflow-x: auto; overflow-y: hidden;
-    flex-direction: row; align-items: center;
-  }
+  .ticks { position: static; max-height: none; flex-direction: row; align-items: center; }
+  .list ol { overflow-x: auto; overflow-y: hidden; }
   .tick::after { inset-inline: 0; margin-inline: auto; }
-  .where { flex: none; margin-inline-start: var(--s2); }
+  .where { margin-inline-start: var(--s2); }
 }
