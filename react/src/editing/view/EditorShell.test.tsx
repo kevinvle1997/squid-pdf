@@ -734,6 +734,44 @@ describe("the user's own copy of a font", () => {
   });
 });
 
+describe("a font's muted warning", () => {
+  const SUBSET = aFont("LiberationSans", { look_alike: "Liberation Sans Regular", glyphs: LETTERS });
+  const SUBSET_DOC = aDoc({ spans: [{ ...span, font: "LiberationSans" }], fonts: [SUBSET] });
+
+  async function muteWhileTyping(screen: RenderResult) {
+    await typeInSpan(screen, "was Q");
+    await screen.getByRole("button", { name: "Don't show again for this font" }).click();
+  }
+
+  test("is announced by the name the Fonts list shows", async () => {
+    const screen = await openEditor({ doc: SUBSET_DOC });
+    await muteWhileTyping(screen);
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent(fill(SENTENCES.warning_muted, { font: "Liberation Sans" }));
+  });
+
+  test("can be turned back on from the Fonts list, though the font isn't warned about at rest", async () => {
+    const screen = await openEditor({ doc: SUBSET_DOC });
+    await screen.getByRole("button", { name: "Fonts" }).click();
+    await expect.element(screen.getByText("Liberation Sans")).toBeVisible();
+    await expect.element(screen.getByRole("checkbox", { name: "Warn before each edit" })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await muteWhileTyping(screen);
+    await userEvent.keyboard("{Escape}");
+    await screen.getByRole("button", { name: "Fonts" }).click();
+    const warns = screen.getByRole("checkbox", { name: "Warn before each edit" });
+    await expect.element(warns).not.toBeChecked();
+
+    await screen.getByText("Warn before each edit").click();
+    await expect.element(warns).toBeChecked();
+    await userEvent.keyboard("{Escape}");
+    await typeInSpan(screen, "was Q");
+    await expect.element(screen.getByRole("button", { name: "Don't show again for this font" })).toBeVisible();
+  });
+});
+
 async function settledSlip() {
   await new Promise(requestAnimationFrame);
   await new Promise(requestAnimationFrame);

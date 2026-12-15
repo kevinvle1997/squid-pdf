@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Dialog, DialogTrigger, FileTrigger, Popover } from "react-aria-components";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
@@ -50,8 +50,11 @@ function FontRow({ copies }: { copies: FontCopies }) {
   const busy = useEditorState((state) => state.attaching !== null);
   const working = useEditorState((state) => state.attaching !== null && names.includes(state.attaching));
   const focusHere = useEditorState((state) => state.focusFont !== null && names.includes(state.focusFont));
-  const warned = useEditorState((state) => state.layout.warnedFonts.has(shownName));
   const warns = useEditorState((state) => !state.mutedFonts.has(shownName));
+  const warnedAtRest = useEditorState((state) => state.layout.warnedFonts.has(shownName));
+  // Muted as the list opened, the choice stays in the row while it's open: turning it back on doesn't take it away.
+  const [mutedAtOpen] = useState(!warns);
+  const canChoose = warnedAtRest || mutedAtOpen || !warns;
   const drawnBy = drawnByOf(copies, sentences);
   // Sent focus, the row's button takes it as it's drawn: the one pressed has just gone.
   const takeFocus = useCallback(
@@ -88,7 +91,7 @@ function FontRow({ copies }: { copies: FontCopies }) {
           </Button>
         </FileTrigger>
       )}
-      {warned && (
+      {canChoose && (
         <span className={styles.warns}>
           <Checkbox isSelected={warns} onChange={(on) => setWarningMuted(editor, shownName, { muted: !on })}>
             Warn before each edit
