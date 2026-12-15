@@ -141,7 +141,7 @@ export interface Layout {
   readonly fonts: FontsByObject;
   readonly lines: ReadonlyMap<string, Line>;
   readonly warnedFonts: ReadonlySet<string>;
-  readonly mismatchesAtRest: Mismatches;
+  readonly placesAtRest: readonly MismatchPlace[]; // every place the document won't match, deleted pages' too
 }
 
 export interface EditorState {
@@ -204,7 +204,7 @@ export function layoutOf(doc: Document): Layout {
     lines: linesBySpan(doc),
     fonts,
     warnedFonts: new Set(mismatches.map(({ span }) => shownNameIn(fonts, span))),
-    mismatchesAtRest: mismatchesOf(mismatches, { fonts, sentences: doc.sentences }),
+    placesAtRest: mismatches,
   };
 }
 
@@ -598,6 +598,20 @@ export function changesShown(
   const warned = fillCounted(different ? sentences.changes_some_different : sentences.changes_some_similar, count);
   if (plain === "" || warned === "") return { plain: "", warned: "" };
   return { plain, warned };
+}
+
+/** The places the document won't match as it is, its deleted pages left out. */
+export function atRestMismatches({
+  layout,
+  deleted,
+  sentences,
+}: {
+  layout: Pick<Layout, "placesAtRest" | "fonts">;
+  deleted: Reading["deleted"];
+  sentences: Sentences;
+}): Mismatches {
+  const kept = layout.placesAtRest.filter(({ span }) => !deleted.has(span.page));
+  return mismatchesOf(kept, { fonts: layout.fonts, sentences });
 }
 
 export function atRestSentence({ count, reasons }: Mismatches, sentences: Sentences): string {

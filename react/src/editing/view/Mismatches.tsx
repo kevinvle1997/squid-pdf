@@ -5,7 +5,7 @@ import { EyeToggle } from "../../ui/EyeToggle";
 import { GUTTER_PX } from "../../ui/gutter";
 import { Icon } from "../../ui/Icon";
 import { BELOW_BAR_PX } from "../constants";
-import { changedMismatches } from "../editor";
+import { atRestMismatches, changedMismatches } from "../editor";
 import { readableName } from "../fonts";
 import { type Mismatches, type MismatchRow, mismatchesOf } from "../mismatches";
 import { toggleShownMismatches } from "../shownMismatches";
@@ -54,8 +54,17 @@ function ShownMark() {
   );
 }
 
+export function useAtRestMismatches(): Mismatches {
+  // The deleted pages alone, not the whole reading: an edit kept groups nothing again.
+  const { layout, deleted, sentences } = useEditorState(
+    (state) => ({ layout: state.layout, deleted: state.reading.deleted, sentences: state.doc.sentences }),
+    shallowEqual,
+  );
+  return useMemo(() => atRestMismatches({ layout, deleted, sentences }), [layout, deleted, sentences]);
+}
+
 function AtRestGroups({ shown }: { shown: () => void }) {
-  const mismatches = useEditorState((state) => state.layout.mismatchesAtRest);
+  const mismatches = useAtRestMismatches();
   return <Groups mismatches={mismatches} shown={shown} />;
 }
 
