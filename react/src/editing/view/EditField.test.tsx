@@ -87,6 +87,46 @@ describe("a date in the field", () => {
     await expect.element(screen.getByText("looks identical")).toBeVisible();
   });
 
+  test("Alt+Down with the caret in a line's second date opens the calendar on that one, and a day chosen is written there", async () => {
+    const words = "From 14 March 2026 to 16 March 2026";
+    const lease = aSpan({ id: "due", text: words, size: 12, bbox: due.bbox, room_pt: 400 });
+    editor = createEditor(new File(["%PDF-"], "lease.pdf"), aDoc({ spans: [lease], fonts: DOC.fonts }), 2);
+    const { screen, field } = await openField(words);
+    await expect.element(screen.getByRole("button", { name: "Date" })).toBeVisible();
+    await userEvent.keyboard("{End}{ArrowLeft}{Alt>}{ArrowDown}{/Alt}");
+    await expect.element(screen.getByRole("button", { name: /March 16, 2026/ })).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}{Enter}");
+    await expect.element(field).toHaveValue("From 14 March 2026 to 15 March 2026");
+    await expect.element(field).toHaveFocus();
+  });
+
+  test("Alt+Down with the calendar open on the first date goes back to it, the caret in the second or not", async () => {
+    const words = "From 14 March 2026 to 16 March 2026";
+    const lease = aSpan({ id: "due", text: words, size: 12, bbox: due.bbox, room_pt: 400 });
+    editor = createEditor(new File(["%PDF-"], "lease.pdf"), aDoc({ spans: [lease], fonts: DOC.fonts }), 2);
+    const { screen, field } = await openField(words);
+    await screen.getByRole("button", { name: "Date" }).click();
+    await expect.element(screen.getByRole("button", { name: /March 14, 2026/ })).toHaveFocus();
+    await field.click();
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard("{End}{ArrowLeft}{Alt>}{ArrowDown}{/Alt}");
+    await expect.element(screen.getByRole("button", { name: /March 14, 2026/ })).toHaveFocus();
+  });
+
+  test("Alt+Down with the caret in the amount opens its number field, though the control shown is the date's", async () => {
+    const words = "Due 14 March 2026, total 1.250,00 €";
+    const both = aSpan({ id: "due", text: words, size: 12, bbox: due.bbox, room_pt: 400 });
+    editor = createEditor(new File(["%PDF-"], "invoice.pdf"), aDoc({ spans: [both], fonts: DOC.fonts }), 2);
+    const { screen, field } = await openField(words);
+    await expect.element(screen.getByRole("button", { name: "Date" })).toBeVisible();
+    await userEvent.keyboard("{End}{Alt>}{ArrowDown}{/Alt}");
+    await expect.element(screen.getByRole("textbox", { name: "Amount" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard(`{Home}${"{ArrowRight}".repeat("Due 1".length)}{Alt>}{ArrowDown}{/Alt}`);
+    await expect.element(screen.getByRole("button", { name: /March 14, 2026/ })).toHaveFocus();
+  });
+
   test("a day the font can't write is marked, and says why in a few words before it's chosen", async () => {
     const { screen } = await openField();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");

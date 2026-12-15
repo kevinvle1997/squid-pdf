@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { learnDateLanguages } from "./dateNames";
 import { type DateReading, type DateValue, dateReadingOf, withDate } from "./dates";
-import { editableValueIn, formattedValuesIn, heldThrough, sameValue } from "./formattedValues";
+import { caretValueIn, editableValueIn, formattedValuesIn, heldThrough, sameValue } from "./formattedValues";
 
 beforeAll(() => learnDateLanguages());
 
@@ -54,6 +54,19 @@ describe("the value an editor opens on", () => {
     expect(editableValueIn(text, { dates, at: text.indexOf("March"), held })?.kind).toBe("amount");
     expect(editableValueIn("Due 14 March 2026, total", { dates, at: undefined, held })?.kind).toBe("date");
     expect(editableValueIn("Write to anna@halde.de", { dates, at: 12, held: null })).toBeUndefined();
+  });
+
+  test("from the keyboard is the one the caret is in, so each can be reached; in the one shown, or in none, the one shown", () => {
+    const text = "From 1 April 2026 to 30 September 2026, total 1.250,00 €";
+    const dates = readingOf(text);
+    const shown = editableValueIn(text, { dates, at: undefined, held: null });
+    if (shown === undefined) throw new Error("no value");
+    expect(text.slice(shown.start, shown.end)).toBe("1 April 2026");
+    const second = caretValueIn(text, { dates, caret: text.indexOf("September"), shown });
+    expect(text.slice(second.start, second.end)).toBe("30 September 2026");
+    expect(caretValueIn(text, { dates, caret: text.length, shown }).kind).toBe("amount");
+    expect(caretValueIn(text, { dates, caret: text.indexOf("April"), shown })).toBe(shown);
+    expect(caretValueIn(text, { dates, caret: text.indexOf("total"), shown })).toBe(shown);
   });
 
   test("read again from the same words is the same value; moved along its line, or another day, it's another", () => {

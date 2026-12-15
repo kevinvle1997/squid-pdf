@@ -51,6 +51,14 @@ function valueUnder(values: readonly EditableValue[], at: number | undefined): E
   return at === undefined ? undefined : values.find((value) => value.start <= at && at <= value.end);
 }
 
+/** For the keyboard to reach each value of a text: `shown` first, since it holds the form it was opened with. */
+export function caretValueIn(
+  text: string,
+  { dates, caret, shown }: { dates: DateReading | null; caret: number; shown: EditableValue },
+): EditableValue {
+  return valueUnder([shown, ...editableIn(text, { dates })], caret) ?? shown;
+}
+
 export function runExtents(runs: readonly string[]): Extent[] {
   let start = 0;
   return runs.map((run) => {
