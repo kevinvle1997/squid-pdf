@@ -21,6 +21,9 @@
 .at { color: var(--ink); margin-inline-end: var(--s1); }
 @media (pointer: coarse) {
   .undoKey { display: none; }
+  /* A finger's size drawn in the layout, not only as a hit area: a neighbour's hit area, later in the page, would take the overlap. */
+  .step button { min-width: var(--hit); min-height: var(--hit); }
+  .options label { min-height: var(--hit); }
 }
 @container (max-width: 1080px) {
   .options, .count:not(:empty) { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
