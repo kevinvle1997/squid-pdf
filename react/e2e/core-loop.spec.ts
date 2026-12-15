@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { type Download, expect, type Locator, type Page } from "@playwright/test";
 import type { Document } from "../src/api/types";
 import { aProblem } from "../src/fixtures";
-import { open, SAMPLE, type Upload } from "./open";
+import { choose, open, SAMPLE, type Upload } from "./open";
 import { test } from "./policy";
 
 const LINE = "This agreement is made on 14 March 2026 between";
@@ -225,6 +225,25 @@ test("a page image the server refuses says why on the page, and comes back with 
   await context.setOffline(false);
   await expect(first.getByText(busy)).toHaveCount(0);
   await expect(first.locator("img").first()).toBeVisible();
+});
+
+test("a file chosen while the connection is down says so, and the next opens styled, its marks on the page", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await context.setOffline(true);
+  await choose(page);
+  await expect(page.getByRole("status")).toContainText("Couldn't reach the server.");
+
+  await context.setOffline(false);
+  await choose(page);
+  const image = page.getByRole("region", { name: "Page 1", exact: true }).locator("img").first();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const [sheet, mark] = [await image.boundingBox(), await page.getByRole("button", { name: LINE }).boundingBox()];
+  if (sheet === null || mark === null) throw new Error("the first page and its mark are drawn");
+  // Without the editor's stylesheet the marks pile up under the page.
+  expect(mark.y + mark.height).toBeLessThan(sheet.y + sheet.height);
 });
 
 test("a change put back from the margin leaves the page as it was", async ({ page }) => {

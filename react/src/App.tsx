@@ -30,6 +30,7 @@ import { type Landing, type Opened, openFile, type SignInFirst } from "./documen
 import { Drop } from "./documents/view/Drop";
 import type { AskedAhead } from "./editing/images";
 import { askForFirstPages } from "./editing/view/pageImages";
+import { askAgainForFailedStylesheets } from "./failedStylesheets";
 import { type FeedbackOffer, feedbackOffered } from "./feedback/feedback";
 import { isTermsPath, type TermsAnswer, termsAnswer, termsHrefOf } from "./terms/terms";
 import { TermsScreen } from "./terms/view/TermsScreen";
@@ -38,7 +39,7 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { SheetScreen } from "./ui/SheetScreen";
 
 // The editor's code comes in while the file uploads, so the landing loads only what it shows.
-const loadEditor = () => import("./editing/view/EditorShell");
+const loadEditor = () => askAgainForFailedStylesheets().then(() => import("./editing/view/EditorShell"));
 const EditorShell = lazy(() => loadEditor().then((module) => ({ default: module.EditorShell })));
 
 const INVITED_ONLY = "squid-pdf is open to invited people for now. We'll email you a link that signs you in.";
