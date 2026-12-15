@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { mergeRefs } from "react-aria";
 import { Link } from "react-aria-components";
 import { isShortcutPress, passShortcut } from "../commands";
-import { goToPage } from "../pageList";
+import { goToPage, scrollToShow } from "../pageList";
 import { shownNumberOf } from "../project";
 import { useEditor, useEditorState } from "./context";
 import { useFocusSent } from "./focusSent";
@@ -35,9 +36,11 @@ function Tick({ page, shownNumber }: { page: number; shownNumber: number }) {
   const current = useEditorState((state) => shownNumberOf(state.reading.order, state.pageInView) === shownNumber);
   // The list is held under the bar, in view: the page stays where it is.
   const takeFocus = useFocusSent<HTMLAnchorElement>((to) => "tick" in to && to.tick === page, { preventScroll: true });
+  const showInList = useShownInList(current);
+  const ref = useMemo(() => mergeRefs<HTMLAnchorElement>(takeFocus, showInList), [takeFocus, showInList]);
   return (
     <Link
-      ref={takeFocus}
+      ref={ref}
       className={styles.tick}
       aria-label={`Page ${shownNumber}`}
       aria-current={current ? "page" : undefined}
@@ -47,6 +50,18 @@ function Tick({ page, shownNumber }: { page: number; shownNumber: number }) {
         if (!isShortcutPress(event)) goToPage(editor, page);
       }}
     />
+  );
+}
+
+function useShownInList(current: boolean) {
+  return useCallback(
+    (tick: HTMLElement | null) => {
+      const list = tick?.closest("ol");
+      if (!current || !tick || !list) return;
+      // The list's own scroll, where scrollIntoView would move the document under the reader too.
+      list.scrollBy(scrollToShow(tick.getBoundingClientRect(), list.getBoundingClientRect()));
+    },
+    [current],
   );
 }
 

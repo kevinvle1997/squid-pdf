@@ -209,6 +209,44 @@ describe("finding your way", () => {
     });
   });
 
+  test.each([
+    ["beside the pages", 1440, 900],
+    ["in its row above them", 600, 800],
+  ])(
+    "a page list longer than its room, %s, keeps the tick of the page in view and the count in sight, and moves only as far as that takes",
+    async (_, width, height) => {
+      await inWindow(width, height, async () => {
+        const screen = await openEditor({ doc: { ...DOC, pages: Array.from({ length: 60 }, () => A4) } });
+        const list = screen.getByRole("navigation", { name: "Pages" });
+        const tick = (shownNumber: number) => list.getByRole("link", { name: `Page ${shownNumber}`, exact: true });
+        const scrollTo = async (shownNumber: number) => {
+          screen
+            .getByRole("region", { name: `Page ${shownNumber}`, exact: true })
+            .element()
+            .scrollIntoView();
+          await expect.element(tick(shownNumber)).toHaveAttribute("aria-current", "page");
+        };
+        await expect.element(tick(1)).toBeInViewport();
+        await userEvent.keyboard("{End}");
+        await expect.element(tick(60)).toHaveAttribute("aria-current", "page");
+        await expect.element(tick(60)).toBeInViewport();
+        await expect.element(list.getByText("60/60")).toBeInViewport();
+
+        const ticks = list.getByRole("list").element();
+        ticks.scrollBy(-60, -60);
+        const whereTheReaderLeftIt = [ticks.scrollLeft, ticks.scrollTop];
+        expect(Math.max(...whereTheReaderLeftIt)).toBeGreaterThan(0);
+        await scrollTo(50);
+        await expect.element(tick(50)).toBeInViewport();
+        expect([ticks.scrollLeft, ticks.scrollTop]).toEqual(whereTheReaderLeftIt);
+
+        await scrollTo(1);
+        await expect.element(tick(1)).toBeInViewport();
+        await expect.element(list.getByText("1/60")).toBeInViewport();
+      });
+    },
+  );
+
   test("? lists every key the editor answers to, and Escape shuts the list", async () => {
     const screen = await openEditor();
     await drawnButton(screen);
