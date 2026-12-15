@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { halfWideGlyphs } from "../fixtures";
-import { letterAt, selectionAcross, selectionAt } from "./caret";
+import { letterAt, pressOf, selectionAcross, selectionAt } from "./caret";
 
 const glyphs = halfWideGlyphs("abcdefghijklmnopqrstuvwxyz ");
 const TEN_PT = { size: 10, horizontal_scale: 1, letter_spacing_em: 0, word_spacing_em: 0 };
@@ -26,4 +26,16 @@ test("in a line of runs, the caret is counted across the line, and a double tap 
   expect(selectionAcross(runs, { atPt: 31, selects: "caret" })).toEqual([6, 6]);
   expect(selectionAcross(runs, { atPt: 42, selects: "caret" })).toEqual([8, 8]);
   expect(selectionAcross(runs, { atPt: 22, selects: "word" })).toEqual([4, 8]);
+});
+
+test("on a page shown turned, a press is placed along the line as the line runs on the screen", () => {
+  const span = { bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } };
+  const along = (turnCw: 0 | 90 | 180 | 270, pressed: [number, number], shown: [number, number]) =>
+    pressOf(span, { pressed, shown, turnCw, selects: "caret" })?.atPt;
+  const upright = [10, 35, 60, 90].map((px) => along(0, [px, 4], [100, 10]));
+  expect(upright).toEqual([10, 35, 60, 90]);
+  expect([10, 35, 60, 90].map((px) => along(90, [4, px], [10, 100]))).toEqual(upright);
+  expect([10, 35, 60, 90].map((px) => along(180, [100 - px, 4], [100, 10]))).toEqual(upright);
+  expect([10, 35, 60, 90].map((px) => along(270, [4, 100 - px], [10, 100]))).toEqual(upright);
+  expect(along(90, [4, 50], [10, 0])).toBeUndefined();
 });

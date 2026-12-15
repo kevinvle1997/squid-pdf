@@ -751,6 +751,20 @@ describe("a page", () => {
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 0]);
   });
 
+  test.each([90, 180, 270] as const)(
+    "on a page turned %i degrees, a click at the far end of the line puts the caret at the line's end",
+    async (turnCw) => {
+      openDocument(aDoc({ spans: [FORM_FIELD], fonts: [aFont("Times-Roman", { glyphs: halfWideGlyphs("SSN 078") })] }));
+      const screen = await draw(0, { ...A4, turn_cw: turnCw });
+      const mark = await drawnMark(screen, "SSN 078");
+      const { width, height } = mark.element().getBoundingClientRect();
+      const end = { 90: { x: 2, y: height - 2 }, 180: { x: 2, y: 2 }, 270: { x: 2, y: 2 } }[turnCw];
+      await mark.click({ position: { x: Math.min(end.x, width - 1), y: end.y } });
+      const input = screen.getByRole("textbox").element() as HTMLInputElement;
+      expect(input.selectionStart).toBe("SSN 078".length);
+    },
+  );
+
   test("a span's note stays while the pointer moves from its mark onto it, over the line above, and closes once it leaves both", async () => {
     const { screen, above, mark, start } = await hoveredUnderALine();
     const note = screen.getByRole("tooltip");

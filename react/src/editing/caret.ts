@@ -1,4 +1,4 @@
-import type { SpanInfo } from "../api/types";
+import type { PageInfo, SpanInfo } from "../api/types";
 import { lineWidthPt, type SetBy } from "./fit";
 
 export interface Press {
@@ -8,11 +8,24 @@ export interface Press {
 
 type Measure = { glyphs: Record<string, number>; span: SetBy };
 
+/** Where along the line a press landed, on a page shown turned: the line runs down the screen at 90, right to left at 180 and up at 270. */
 export function pressOf(
   span: Pick<SpanInfo, "bbox">,
-  { pressX, shownPx, selects }: { pressX: number; shownPx: number; selects: Press["selects"] },
+  {
+    pressed: [pressX, pressY],
+    shown: [shownWidthPx, shownHeightPx],
+    turnCw,
+    selects,
+  }: {
+    pressed: readonly [x: number, y: number];
+    shown: readonly [width: number, height: number];
+    turnCw: PageInfo["turn_cw"];
+    selects: Press["selects"];
+  },
 ): Press | null {
-  return shownPx > 0 ? { atPt: (pressX / shownPx) * (span.bbox.x1 - span.bbox.x0), selects } : null;
+  const alongPx = { 0: pressX, 90: pressY, 180: shownWidthPx - pressX, 270: shownHeightPx - pressY }[turnCw];
+  const lengthPx = turnCw % 180 === 0 ? shownWidthPx : shownHeightPx;
+  return lengthPx > 0 ? { atPt: (alongPx / lengthPx) * (span.bbox.x1 - span.bbox.x0), selects } : null;
 }
 
 export function selectionAt(text: string, press: Press, measure: Measure): [number, number] {
