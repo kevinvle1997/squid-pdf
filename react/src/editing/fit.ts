@@ -232,13 +232,16 @@ export function troublesOf(
 }
 
 export function letterTroublesOf(drawing: Drawing, sentences: Sentences): string[] {
-  const troubles: string[] = [];
   const named = (letters: readonly string[]) => letters.map((letter) => shownAs(letter, sentences.characters));
-  if (drawing.switched.length > 0) {
-    troubles.push(fill(sentences.missing, { chars: named(drawing.switched), font: drawing.face }));
-  }
-  if (drawing.leftOut.length > 0) troubles.push(fill(sentences.will_leave_out, { letters: named(drawing.leftOut) }));
-  return troubles;
+  const leftOut =
+    drawing.leftOut.length > 0 ? [fill(sentences.will_leave_out, { letters: named(drawing.leftOut) })] : [];
+  return [...similarFontTroublesOf(drawing, sentences), ...leftOut];
+}
+
+export function similarFontTroublesOf(drawing: Drawing, sentences: Sentences): string[] {
+  if (drawing.switched.length === 0) return [];
+  const chars = drawing.switched.map((letter) => shownAs(letter, sentences.characters));
+  return [fill(sentences.missing, { chars, font: drawing.face })];
 }
 
 export function troublesAddedOf(

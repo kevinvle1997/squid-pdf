@@ -1267,6 +1267,19 @@ describe("new text", () => {
     expect(status.element().firstElementChild).toBe(heard);
   });
 
+  test("typing a second letter the font lacks does not read the similar-font warning out again", async () => {
+    const screen = await openEditor({ doc: ARIAL_DOC });
+    await typeInSpan(screen, "was hereY");
+    const status = screen.getByRole("status");
+    await expect
+      .element(status)
+      .toHaveTextContent(fill(SENTENCES.missing, { chars: "Y", font: "Liberation Sans Regular" }));
+    const heard = status.element().firstElementChild;
+    await screen.getByRole("textbox").fill("was hereYZ");
+    await expect.element(screen.getByRole("textbox")).toHaveValue("was hereYZ");
+    expect(status.element().firstElementChild).toBe(heard);
+  });
+
   test("Cmd+Enter on a span opens new text on the line below it; arrows nudge it a point, Shift+arrows ten", async () => {
     const screen = await openEditor({ doc: RED_DOC });
     const mark = await drawnButton(screen);

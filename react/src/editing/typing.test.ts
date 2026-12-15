@@ -53,6 +53,23 @@ describe("an edit", () => {
     expect(editor.store.get().announcement.text).toBe("THIS EDIT WILL LOOK IDENTICAL.");
   });
 
+  test("the similar-font warning is heard when it first shows, not for each letter after, and again once it has gone and come back", () => {
+    const own = aSpan({ id: "own", text: "abc", font: "Kept" });
+    const fonts = [aFont("Kept", { glyphs: halfWideGlyphs("abc") })];
+    editor = createEditor(FILE, aDoc({ sentences: PSEUDO_SENTENCES, spans: [own], fonts }), 2);
+    edit(editor, "own", null);
+    const heard = () => editor.store.get().announcement;
+    typeInto(editor, "abcx");
+    const first = heard();
+    expect(first.text).toContain("x");
+    typeInto(editor, "abcxy");
+    expect(heard()).toBe(first);
+    typeInto(editor, "abc");
+    typeInto(editor, "abcy");
+    expect(heard()).not.toBe(first);
+    expect(heard().text).toContain("y");
+  });
+
   test.each([
     {
       what: "a letter no font we ship draws is said to be left out before Enter, as the render will say it after",
