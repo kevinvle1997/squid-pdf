@@ -148,7 +148,8 @@ export function RunsField({ line, info }: { line: Line; info: PageInfo }) {
     (element: HTMLDivElement | null) => {
       if (element === null) return;
       element.addEventListener("beforeinput", beforeInput);
-      if (refocus === null && !placed.current) element.focus();
+      // In place: a line wider than the window would scroll to its end, away from the word pressed.
+      if (refocus === null && !placed.current) element.focus({ preventScroll: true });
       if (refocus !== null && element === document.activeElement) focusMoved(editor);
       if (refocus !== null && element !== document.activeElement) {
         element.focus();
