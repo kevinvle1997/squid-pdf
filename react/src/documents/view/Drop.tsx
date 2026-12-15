@@ -80,7 +80,10 @@ export function Drop({
         sheetClassName={styles.sheet}
         foot={<Facts termsHref={termsHref} feedback={feedback} />}
       >
-        <p className={styles.then}>Then click any word to fix it.</p>
+        <p className={styles.then}>
+          Then <span className={styles.byPointer}>click</span>
+          <span className={styles.byTouch}>tap</span> any word to fix it.
+        </p>
         <FileTrigger acceptedFileTypes={["application/pdf"]} onSelect={(files) => files?.[0] && onChoose(files[0])}>
           <Button ref={choose} variant="primary" className={styles.choose} isDisabled={landing.kind === "opening"}>
             Choose a PDF
