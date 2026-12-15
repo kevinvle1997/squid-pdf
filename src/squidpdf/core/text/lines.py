@@ -5,6 +5,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from itertools import pairwise
+from typing import NamedTuple
 
 import squidpdf.core.constants as constants
 from squidpdf.core.types import Rect, Span
@@ -15,9 +16,37 @@ def lines_on(spans: list[Span], *, breaks: list[Rect], in_fields: set[str]) -> l
     level = [span for span in spans if not span.turned]
     apart = in_fields | _overlapped(level)
     joinable = [span for span in level if span.id not in apart]
-    chains = [chain for baseline in _each_baseline(joinable) for chain in _chains(baseline)]
+    placed = sorted(level, key=lambda span: span.bbox.x0)
+    by_left = _ByLeft(placed, [span.bbox.x0 for span in placed])
+    chains = [
+        chain for baseline in _each_baseline(joinable) for chain in _chains(baseline, by_left)
+    ]
     lines = [cut for chain in chains if len(chain) > 1 for cut in _cut(chain, breaks=breaks)]
     return [line for line in lines if len(line) > 1]
+
+
+class _ByLeft(NamedTuple):
+    spans: list[Span]
+    lefts: list[float]
+
+
+def _holds_another(previous: Span, span: Span, by_left: _ByLeft) -> bool:
+    """A raised letter between two words has room of its own: joined, they close it."""
+    band = Rect.union(previous.bbox, span.bbox)
+    first = bisect_left(by_left.lefts, previous.bbox.x1 + constants.KERNING_PT)
+    last = bisect_left(by_left.lefts, span.bbox.x0)
+    return any(
+        other is not previous
+        and other is not span
+        and _sits_in(other.bbox, band, before=span.bbox.x0)
+        for other in by_left.spans[first:last]
+    )
+
+
+def _sits_in(box: Rect, band: Rect, *, before: float) -> bool:
+    """Ends by the next word, most of its height on the line: no word of another line."""
+    on_the_line = min(box.y1, band.y1) - max(box.y0, band.y0)
+    return box.x1 <= before - constants.KERNING_PT and on_the_line > box.height / 2
 
 
 def _overlapped(spans: list[Span]) -> set[str]:
@@ -52,10 +81,10 @@ def _each_baseline(spans: list[Span]) -> Iterator[list[Span]]:
         yield sorted(group, key=lambda placed: placed.bbox.x0)
 
 
-def _chains(baseline: list[Span]) -> Iterator[list[Span]]:
+def _chains(baseline: list[Span], by_left: _ByLeft) -> Iterator[list[Span]]:
     chain = baseline[:1]
     for previous, span in pairwise(baseline):
-        if not _reads_on(previous, span):
+        if not _reads_on(previous, span) or _holds_another(previous, span, by_left):
             yield chain
             chain = []
         chain.append(span)
