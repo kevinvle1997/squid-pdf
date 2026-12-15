@@ -131,6 +131,7 @@ const SENTENCES_READ: Record<keyof Sentences, true> = {
   find_empty: true,
   find_some_empty: true,
   changed_places: true,
+  put_back_places: true,
   changes: true,
   changes_different: true,
   changes_similar: true,

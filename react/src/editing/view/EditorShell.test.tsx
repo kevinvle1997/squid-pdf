@@ -1037,6 +1037,22 @@ describe("find and replace", () => {
     await expect.element(screen.getByRole("button", { name: "was there" })).toBeInTheDocument();
   });
 
+  test("after Change all on several places, undo and redo say how many, as one step moves them all", async () => {
+    const lower = aSpan({ id: "s2", text: "also here", size: 20, bbox: { x0: 72, y0: 300, x1: 152, y1: 324 } });
+    const screen = await openEditor({ doc: aDoc({ spans: [span, lower], fonts: [aFont("Times-Roman")] }) });
+    await drawnButton(screen);
+    const bar = await findWords(screen, "here");
+    await bar.getByRole("textbox", { name: "Change to" }).fill("there");
+    await bar.getByRole("button", { name: "Change all" }).click();
+    const status = screen.getByRole("status");
+    await expect.element(status).toHaveTextContent("Changed 2 places.");
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(status).toHaveTextContent("Put back 2 places.");
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await expect.element(status).toHaveTextContent("Changed 2 places.");
+  });
+
   test("a double-click on Change all changes each place once, and it stays off until the count is back", async () => {
     const screen = await openEditor();
     await drawnButton(screen);

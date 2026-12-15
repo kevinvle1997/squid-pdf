@@ -106,6 +106,8 @@ find_some_empty.one = "{count} of them can't be left empty"
 find_some_empty.other = "{count} of them can't be left empty"
 changed_places.one = "Changed {count} place."
 changed_places.other = "Changed {count} places."
+put_back_places.one = "Put back {count} place."
+put_back_places.other = "Put back {count} places."
 
 changes.one = "{count} change"
 changes.other = "{count} changes"

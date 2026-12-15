@@ -181,6 +181,7 @@ class Sentences(TypedDict):
     find_empty: CountedSentence
     find_some_empty: CountedSentence
     changed_places: CountedSentence
+    put_back_places: CountedSentence
     changes: CountedSentence
     changes_different: CountedSentence
     changes_similar: CountedSentence

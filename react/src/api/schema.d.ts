@@ -990,6 +990,7 @@ export interface components {
             find_empty: components["schemas"]["CountedSentence"];
             find_some_empty: components["schemas"]["CountedSentence"];
             changed_places: components["schemas"]["CountedSentence"];
+            put_back_places: components["schemas"]["CountedSentence"];
             changes: components["schemas"]["CountedSentence"];
             changes_different: components["schemas"]["CountedSentence"];
             changes_similar: components["schemas"]["CountedSentence"];
