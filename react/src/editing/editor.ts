@@ -362,7 +362,8 @@ export function change(editor: Editor, action: HistoryAction | readonly HistoryA
     return;
   }
   const { history, layout, reading, notices, find } = next;
-  store.set({ history, layout, reading, notices, find, ...rest, ...focusedOn(layout, rest) });
+  // A question about a redaction ends when the history moves, so a redo can't ask it again.
+  store.set({ history, layout, reading, notices, find, unredacting: null, ...rest, ...focusedOn(layout, rest) });
   queue.draw(reading);
   void persistWork(editor);
 }
