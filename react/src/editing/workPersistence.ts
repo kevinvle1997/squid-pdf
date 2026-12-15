@@ -1,3 +1,4 @@
+import type { Edit } from "../api/types";
 import { sentenceOf } from "../bugs";
 import {
   forgetPersisted,
@@ -23,6 +24,8 @@ interface Work {
   readonly history: History;
   readonly fonts: readonly (readonly [string, PersistedFont])[];
   readonly quietFonts: readonly string[];
+  // Work kept before this was stored has none: all of it then counts as not downloaded.
+  readonly exported?: readonly Edit[];
 }
 
 // Each font copy's bytes, read once however often the work is persisted.
@@ -55,14 +58,14 @@ export function isWork(persisted: unknown): persisted is Work {
 }
 
 export async function persistWork(editor: Editor): Promise<void> {
-  const { history, doc, mutedFonts } = editor.store.get();
+  const { history, doc, mutedFonts, exported } = editor.store.get();
   const { persistence, reopener } = editor;
   const firstTime = !persistence.file;
   persistence.file = true;
   try {
     if (firstTime) await persistFile(editor.file);
     const fonts = await persistedFonts(editor.attached);
-    const work = { history, fonts, quietFonts: [...mutedFonts] };
+    const work = { history, fonts, quietFonts: [...mutedFonts], exported };
     await persistState({ doc, etag: reopener.etagOf(doc), work, until: persistence.until });
     persistence.history = history;
     forgetAtUntil(persistence);
@@ -105,6 +108,7 @@ export function restorePersisted(editor: Editor, { work, until, etag }: Persiste
     history: work.history,
     ...relaid({ history: work.history, reading: UNEDITED }, doc, { base: unsplitOf(layout) }),
     mutedFonts: new Set(work.quietFonts),
+    exported: work.exported ?? UNEDITED.edits,
   });
   for (const [fontName, { bytes, type }] of work.fonts) editor.attached.set(fontName, new Blob([bytes], { type }));
   Object.assign(editor.persistence, { file: true, history: work.history, until });
