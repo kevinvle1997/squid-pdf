@@ -464,8 +464,9 @@ function stepped(
   const redacting = step.some(({ edit }) => edit.kind === "redact");
   const redaction = redacting ? { was: before.spans.get(spanId)?.redacted ?? null } : null;
   const line = layout.lines.get(spanId);
+  const places = new Set(step.flatMap((entry) => spansOf(entry.edit).map((id) => layout.lines.get(id)?.id ?? id))).size;
   change(editor, action, ({ reading, doc }) => ({
-    announcement: announcing(stepAnnouncement(doc.sentences, { key, span, line, reading, redaction })),
+    announcement: announcing(stepAnnouncement(doc.sentences, { key, span, line, reading, redaction, places })),
     scrollTo: scrollingTo(spanId),
     ...(on.marginNote && { focusTo: { spanId } }),
   }));
@@ -479,14 +480,19 @@ function stepAnnouncement(
     line,
     reading,
     redaction,
+    places,
   }: {
     key: "back_to" | "changed_to";
     span: SpanInfo | undefined;
     line: Line | undefined;
     reading: Reading;
     redaction: { was: Redacted | null } | null;
+    places: number;
   },
 ): string {
+  if (redaction === null && places > 1) {
+    return fillCounted(key === "back_to" ? sentences.put_back_places : sentences.changed_places, places);
+  }
   if (span === undefined) return fill(sentences[key], { text: "" });
   const spans = line?.spans ?? [span];
   if (redaction === null) return fill(sentences[key], { text: spans.map((each) => textIn(reading, each)).join("") });

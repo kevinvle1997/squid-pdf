@@ -33,6 +33,8 @@ test("a character is named where it draws nothing or looks like another, quoted 
 test("a count takes the form the language's rules give it, from the two English has, written as numbers are", () => {
   expect(fillCounted(SENTENCES.changed_places, 1)).toBe("Changed 1 place.");
   expect(fillCounted(SENTENCES.changed_places, 1234)).toBe("Changed 1,234 places.");
+  expect(fillCounted(SENTENCES.put_back_places, 1)).toBe("Put back 1 place.");
+  expect(fillCounted(SENTENCES.put_back_places, 8)).toBe("Put back 8 places.");
   const named = new Intl.PluralRules("en").resolvedOptions().pluralCategories;
   expect(named.toSorted()).toEqual(["one", "other"]);
 });
