@@ -106,10 +106,19 @@ class DrawPlanner:
         if not isinstance(own_text.drawn_in, PooledFont):
             return None
         # Spaced or stretched past what a redraw sets again (a justified line): it closes up.
-        redrawn = self.width_of(span, own_text, size=span.size)
-        if abs(span.bbox.width - redrawn) > constants.TOLERANCE_PT:
+        page_width, redrawn_width = self._widths_to_last_word(span, own_text)
+        if abs(page_width - redrawn_width) > constants.TOLERANCE_PT:
             return why_approximate("spaced_text")
         return None
+
+    def _widths_to_last_word(self, span: Span, plan: DrawPlan) -> tuple[float, float]:
+        """On the page and redrawn, less a last space: each writer sets one its own way."""
+        last_word_end = self.fonts.last_word_end(span)
+        # No space ends it, or no letter was found before one: its box is all there is.
+        if last_word_end is None:
+            return span.bbox.width, self.width_of(span, plan, size=span.size)
+        words = replace(plan, text=plan.text.rstrip())
+        return last_word_end - span.bbox.x0, self.width_of(span, words, size=span.size)
 
     def width_of(self, span: Span, plan: DrawPlan, *, size: float) -> float:
         """As drawn on the page: the line's horizontal scaling narrows it."""

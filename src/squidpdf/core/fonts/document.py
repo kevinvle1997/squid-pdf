@@ -387,6 +387,20 @@ class DocumentFonts:
         apart = self._set_apart(span, own, gaps=_around_spaces, beyond=letter_spacing)
         return apart.kept(past=constants.WORD_SPACING_MIN_EM)
 
+    def last_word_end(self, span: Span) -> float | None:
+        """Where the page ends the last letter before the space a span ends with, if it does."""
+        if not span.text[-1:].isspace():
+            return None
+        glyphs = self.cache.page_glyphs(span.page, partial(self.driver.drawn_glyphs, span.page))
+        ends = (
+            glyph.origin[0] + glyph.width
+            for glyph in glyphs.inside(span.bbox)
+            if not glyph.letter.isspace()
+        )
+        # The next span's first letter can start inside the box: it ends past it.
+        within = (end for end in ends if end <= span.bbox.x1 + constants.ROUNDED_PT)
+        return max(within, default=None)
+
     def _set_apart(
         self,
         span: Span,
