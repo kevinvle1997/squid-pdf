@@ -8,6 +8,7 @@ import { heardIn, type Notice, plain, warn } from "./notices";
 import { textIn } from "./project";
 import { type Draft, finish } from "./typing";
 import { fill } from "./words";
+import { persistWork } from "./workPersistence";
 
 export interface ExportAhead {
   timer?: ReturnType<typeof setTimeout>;
@@ -143,6 +144,7 @@ async function exportParts(editor: Editor, parts: readonly Part[]): Promise<void
     notices: { ...store.get().notices, export: once },
     announcement: announcing(heardIn(once)),
   });
+  if (went && editor.persistence.file) void persistWork(editor);
 }
 
 async function downloaded(
