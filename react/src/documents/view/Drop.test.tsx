@@ -46,6 +46,14 @@ test("on a touch screen, where a file is seldom dropped, the heading asks for on
   await expect.element(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Open a PDF here");
 });
 
+test("under the heading, the landing says click to a mouse and tap on a touch screen, where there are only taps", async () => {
+  const screen = await waiting();
+  const line = () => (screen.getByText(/any word to fix it/).element() as HTMLElement).innerText;
+  expect(line()).toBe("Then click any word to fix it.");
+  await emulateTouchScreen();
+  expect(line()).toBe("Then tap any word to fix it.");
+});
+
 test("a document persisted here is offered to open again, with deleting it quiet beside that", async () => {
   const file = new File(["%PDF-"], "contract.pdf");
   const persisted = { file, doc: aDoc(), etag: null, work: null, until: Date.now() + 60_000 };
