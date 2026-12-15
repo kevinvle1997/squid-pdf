@@ -19,7 +19,7 @@ import styles from "./Bar.module.css";
 import { useEditor, useEditorState } from "./context";
 import { Fonts } from "./Fonts";
 import { COMMAND } from "./keys";
-import { MismatchCount } from "./Mismatches";
+import { MismatchCount, useAtRestMismatches } from "./Mismatches";
 import { Shortcuts } from "./Shortcuts";
 
 export function Bar({ feedback }: { feedback: FeedbackOffer | null }) {
@@ -29,7 +29,7 @@ export function Bar({ feedback }: { feedback: FeedbackOffer | null }) {
   const wordsChanged = useEditorState(changedWordsCount);
   const warned = useEditorState(warnedCount, shallowEqual);
   const runLong = useEditorState(runLongSentence);
-  const atRest = useEditorState((state) => state.layout.mismatchesAtRest);
+  const atRest = useAtRestMismatches();
   const sentences = useEditorState((state) => state.doc.sentences);
   const exporting = useEditorState((state) => state.exporting);
   const reopen = useEditorState((state) => state.notices.reopen);

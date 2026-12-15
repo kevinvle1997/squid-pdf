@@ -881,6 +881,34 @@ describe("deleting a page", () => {
     await expect.element(screen.getByRole("status")).toHaveTextContent("Page 3 is back in the download");
   });
 
+  test("before any change, its places leave the count of where an edit won't match, and Put back and Cmd+Z bring them", async () => {
+    const arial = (id: string, page: number, y: number) =>
+      aSpan({ ...ARIAL_SPAN, id, text: `line ${id}`, page, bbox: at(y) });
+    const doc = {
+      ...FOUR,
+      spans: [arial("a", 0, 100), arial("b", 1, 100), arial("c", 1, 140), arial("d", 2, 100)],
+      fonts: [NAMED],
+    };
+    const screen = await openEditor({ doc });
+    const bar = screen.getByRole("banner");
+    await expect.element(bar.getByText("Edits in 4 places will use a similar font")).toBeVisible();
+
+    await deleteButton(screen, 2).click();
+    await expect.element(bar.getByText("Edits in 2 places will use a similar font")).toBeVisible();
+    await screen.getByRole("button", { name: "Edits in 2 places will use a similar font" }).click();
+    await expect.element(screen.getByRole("dialog").getByText("2 places", { exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await screen.getByRole("button", { name: "Put back" }).click();
+    await expect.element(bar.getByText("Edits in 4 places will use a similar font")).toBeVisible();
+    await deleteButton(screen, 2).click();
+    await expect.element(bar.getByText("Edits in 2 places will use a similar font")).toBeVisible();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(bar.getByText("Edits in 4 places will use a similar font")).toBeVisible();
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await expect.element(bar.getByText("Edits in 2 places will use a similar font")).toBeVisible();
+  });
+
   test("find leaves it out of the count, and Change all leaves its words as they were", async () => {
     const screen = await openEditor({ doc: FOUR });
     await deleteButton(screen, 3).click();
