@@ -498,6 +498,22 @@ describe("redaction", () => {
     await expect.element(screen.getByRole("textbox", { name: "Change “was here”" })).toHaveFocus();
   });
 
+  test("redoing a redaction whose question was open brings it back and asks nothing", async () => {
+    const screen = await openEditor();
+    const redacted = await redactLine(screen);
+    await userEvent.keyboard("{Enter}");
+    const asked = screen.getByRole("group", { name: SENTENCES.undo_redaction });
+    await expect.element(asked).toBeVisible();
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(asked).not.toBeInTheDocument();
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+
+    await expect.element(redacted).toBeVisible();
+    await expect.element(asked).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: "Keep redaction" })).not.toBeInTheDocument();
+  });
+
   const MEASURED = aDoc({ spans: [span], fonts: [aFont("Times-Roman", { glyphs: LETTERS })] });
   const HERE_REDACTED = `was here ${fill(SENTENCES.redacted, { text: "here" })}`;
 
