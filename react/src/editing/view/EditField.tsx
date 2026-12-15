@@ -7,7 +7,7 @@ import { selectionAt } from "../caret";
 import { focusMoved } from "../editor";
 import { DEFAULT_FACE, previewFaceOf } from "../faces";
 import { fitOf, runsPast, settingOf } from "../fit";
-import { editableValueIn } from "../formattedValues";
+import { caretValueIn, editableValueIn } from "../formattedValues";
 import { redactedRangesOf, textIn } from "../project";
 import { redactedSentences } from "../redaction";
 import { fontOf } from "../spanFonts";
@@ -50,6 +50,7 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
   const press = useEditorState((state) => spanDraftOf(state)?.press ?? null);
   const dates = useEditorState((state) => state.dates);
   const held = useEditorState((state) => spanDraftOf(state)?.value ?? null);
+  const valueEditorOpen = useEditorState((state) => spanDraftOf(state)?.valueEditorOpen ?? false);
   const at = press === null ? undefined : selectionAt(start, press, { glyphs, span })[0];
   const value = ranges.length > 0 ? undefined : editableValueIn(text, { dates, at, held });
   const refocus = useEditorState((state) => {
@@ -104,7 +105,13 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
           className={trouble !== "" ? styles.troubleInput : styles.input}
           spellCheck={false}
           autoComplete="off"
-          onKeyDown={(event) => fieldKeyDown(editor, event, { value })}
+          onKeyDown={(event) => {
+            const caret = event.currentTarget.selectionStart ?? 0;
+            // An editor open already stays on its value: Alt+Down sends focus back to it.
+            const reaches = event.altKey && value !== undefined && !valueEditorOpen;
+            const caretValue = reaches ? caretValueIn(text, { dates, caret, shown: value }) : value;
+            fieldKeyDown(editor, event, { value: caretValue });
+          }}
           onBlur={leave}
           style={{
             ...where,
