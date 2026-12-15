@@ -31,15 +31,16 @@ function useSheet(index: number, info: PageInfo, { nearPages }: { nearPages: Set
   const [noteHeightPt, setNoteHeightPt] = useState(0);
   const ref = useCallback(
     (sheet: HTMLDivElement) => {
+      // One reading can hold several entries, a page that left and came back: the last is where it is now.
       const middle = new IntersectionObserver(
-        ([entry]) => {
-          if (entry?.isIntersecting) pageInView(editor, index);
+        (entries) => {
+          if (entries.at(-1)?.isIntersecting) pageInView(editor, index);
         },
         { rootMargin: "-50% 0px -50% 0px" },
       );
       const nearby = new IntersectionObserver(
-        ([entry]) => {
-          const isNear = entry?.isIntersecting ?? false;
+        (entries) => {
+          const isNear = entries.at(-1)?.isIntersecting ?? false;
           if (isNear) {
             nearPages.add(index);
             void askForImage(editor, index);

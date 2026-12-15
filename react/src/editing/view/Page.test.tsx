@@ -428,6 +428,37 @@ describe("a page", () => {
     await vi.waitFor(() => expect(sheet.querySelector("[data-preview]")).not.toBeNull());
   });
 
+  test("a page that left and came back between two readings of where it is, is the page in view, its marks drawn", async () => {
+    const watchers: { say: IntersectionObserverCallback; heard: IntersectionObserverEntry[]; watcher: Watcher }[] = [];
+    class Watcher extends IntersectionObserver {
+      constructor(say: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        const heard: IntersectionObserverEntry[] = [];
+        super((entries) => heard.push(...entries), options);
+        watchers.push({ say, heard, watcher: this });
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", Watcher);
+    try {
+      const screen = await draw(1);
+      const allHeard = (there: boolean) => () => {
+        for (const { heard } of watchers) expect(heard.map((entry) => entry.isIntersecting)).toContain(there);
+      };
+      await vi.waitFor(allHeard(true));
+      farAway();
+      await vi.waitFor(allHeard(false));
+      expect(screen.getByRole("button", { name: "was there" }).query()).toBeNull();
+      for (const { say, heard, watcher } of watchers) {
+        const [left, back] = [false, true].map((there) => heard.find((entry) => entry.isIntersecting === there));
+        if (left === undefined || back === undefined) throw new Error("heard both");
+        say([left, back], watcher);
+      }
+      expect(editor.store.get().pageInView).toBe(1);
+      await expect.element(screen.getByRole("button", { name: "was there" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("on a touch screen the field is set at 16 px, so iOS doesn't zoom, and drawn at the span's size", async () => {
     await emulateTouchScreen();
     const screen = await draw();
