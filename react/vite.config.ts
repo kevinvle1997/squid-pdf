@@ -54,6 +54,12 @@ export default defineConfig(({ isPreview }) => ({
       "vitest-browser-react",
     ],
   },
+  build: {
+    modulePreload: {
+      // A browser keeps a script's failed preload for good: one asked for with the connection down could never load.
+      resolveDependencies: (_chunk, scripts, { hostType }) => (hostType === "js" ? [] : scripts),
+    },
+  },
   server: {
     proxy: api,
     fs: { allow: [".."] },

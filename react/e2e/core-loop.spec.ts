@@ -238,7 +238,9 @@ test("a file chosen while the connection is down says so, and the next opens sty
 
   await context.setOffline(false);
   await choose(page);
-  const image = page.getByRole("region", { name: "Page 1", exact: true }).locator("img").first();
+  const first = page.getByRole("region", { name: "Page 1", exact: true });
+  await expect(first).toBeVisible();
+  const image = first.locator("img").first();
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   const [sheet, mark] = [await image.boundingBox(), await page.getByRole("button", { name: LINE }).boundingBox()];
   if (sheet === null || mark === null) throw new Error("the first page and its mark are drawn");
