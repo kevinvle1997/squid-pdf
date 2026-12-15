@@ -1,6 +1,6 @@
 import { type RefAttributes, useCallback, useRef, useSyncExternalStore } from "react";
 import type { ButtonProps, PressEvent } from "react-aria-components";
-import type { SpanInfo } from "../../api/types";
+import type { PageInfo, SpanInfo } from "../../api/types";
 import { type Press, pressOf } from "../caret";
 import { isShortcutPress, onEscape, passShortcut } from "../commands";
 import { DOUBLE_TAP_MS } from "../constants";
@@ -12,7 +12,13 @@ import type { Notes, Via } from "./notes";
 /** A span's or a line's mark as a button: a press edits it, its note shows on hover, focus or a tap, and it takes focus sent to it. */
 export function useMarkButton(
   mark: { id: string } & Pick<SpanInfo, "bbox">,
-  { hasNote, focusTo, notes, noteId }: { hasNote: boolean; focusTo: FocusSpan | null; notes: Notes; noteId: string },
+  {
+    hasNote,
+    focusTo,
+    notes,
+    noteId,
+    turnCw,
+  }: { hasNote: boolean; focusTo: FocusSpan | null; notes: Notes; noteId: string; turnCw: PageInfo["turn_cw"] },
 ): ButtonProps & RefAttributes<HTMLButtonElement> {
   const editor = useEditor();
   const described = useSyncExternalStore(notes.store.subscribe, () => notes.store.get().shown?.markId === mark.id);
@@ -30,9 +36,9 @@ export function useMarkButton(
   };
 
   function editAt(event: PressEvent, selects: Press["selects"]) {
-    const shownPx = event.target.getBoundingClientRect().width;
+    const { width, height } = event.target.getBoundingClientRect();
     notes.hide(mark.id);
-    edit(editor, mark.id, pressOf(mark, { pressX: event.x, shownPx, selects }));
+    edit(editor, mark.id, pressOf(mark, { pressed: [event.x, event.y], shown: [width, height], turnCw, selects }));
   }
 
   function pressed(event: PressEvent) {

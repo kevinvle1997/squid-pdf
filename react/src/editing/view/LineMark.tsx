@@ -31,7 +31,7 @@ interface Props {
 export const LineMark = memo(function LineMark(props: Props) {
   const { line, info, readings, fonts, fits, redactions, underNewText, sentences, focusTo, notes, noteId } = props;
   const look = lineLookOf({ spans: line.spans, fonts, readings, fits, redactions, sentences });
-  const markButton = useMarkButton(line, { hasNote: look.note !== null, focusTo, notes, noteId });
+  const markButton = useMarkButton(line, { hasNote: look.note !== null, focusTo, notes, noteId, turnCw: info.turn_cw });
 
   const className = classes(
     styles.span,

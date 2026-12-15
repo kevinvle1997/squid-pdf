@@ -28,7 +28,7 @@ interface Props {
 export const SpanMark = memo(function SpanMark(props: Props) {
   const { span, info, reading, font, fit, redaction, underNewText, sentences, focusTo, notes, noteId } = props;
   const look = lookOf({ span, font, reading, fit, redaction, sentences });
-  const markButton = useMarkButton(span, { hasNote: look.note !== null, focusTo, notes, noteId });
+  const markButton = useMarkButton(span, { hasNote: look.note !== null, focusTo, notes, noteId, turnCw: info.turn_cw });
 
   const className = classes(
     styles.span,
