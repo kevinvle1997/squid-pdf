@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pymupdf
 import pytest
 
-from tests.api.conftest import around, render, upload
-from tests.conftest import SENTENCE, each_letter, each_span, write_runs
+from tests.api.conftest import around, drawn_page, render, span_starting, upload
+from tests.conftest import SENTENCE, drawn_with, each_letter, each_span, write_runs
 from tests.helpers import (
     assert_at_most,
     assert_close,
@@ -219,6 +221,40 @@ def test_edits_on_both_sides_of_a_split_both_stand_where_the_page_drew_them(mine
         _MOVED,
         "the other, from the split",
     )
+
+
+def test_words_set_apart_after_a_split_stay_where_the_page_drew_them(mine):
+    sent = drawn_page("BT /F 12 Tf 6 Tw 72 700 Td (Line to edit) Tj ET")
+    doc = upload(mine, sent).json()
+    line = span_starting(doc, 0, "Line")
+
+    letters = _saved_letters(mine, doc, [_part(line, "Lime", end=len("Line"))])
+
+    page = pymupdf.open(stream=sent, filetype="pdf")[0]
+    drawn = list(each_letter(page.get_text("rawdict")["blocks"]))
+    baseline = line["origin"][1]
+    for word in ("to", "edit"):
+        was = _letter_x(drawn, word, baseline=baseline)
+        now = _letter_x(letters, word, baseline=baseline)
+        assert_close(now, was, _MOVED, f"where {word!r} is")
+
+
+def test_an_edit_before_a_split_in_text_a_redraw_wont_match_is_still_approximate(
+    mine, tmp_path
+):
+    # Under the least letter spacing a redraw copies, so the part a split keeps closes up.
+    long_line = "Terms of payment are thirty days net of any deductions"
+    path = drawn_with(str(tmp_path / "spaced.pdf"), setting="0.15 Tc", text=long_line)
+    doc = upload(mine, Path(path).read_bytes()).json()
+    line = span_starting(doc, 0, "Terms")
+    edit = _part(line, "Term", end=len("Terms"))
+
+    fit = render(mine, doc, [edit], [around(line)]).json()["fits"][line["id"]]
+
+    assert_equal(line["why"]["code"], "spaced_text", "why the line is approximate")
+    why = fit["why"]
+    judged = (fit["fidelity"], None if why is None else why["code"])
+    assert_equal(judged, ("approximate", "spaced_text"), "the edit, as render says it")
 
 
 @pytest.mark.parametrize(
