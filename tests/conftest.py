@@ -200,6 +200,46 @@ _TYPE3_CODES = {"H": 1, "e": 2, "l": 3, "o": 4, "Y": 5, "w": 6}
 TYPE3_TEXTS = ("Hello", "Yellow")
 
 
+_PIECE_CODES = {"D": 1, "a": 2, "n": 3, "i": 4, "e": 5, "l": 6}
+TYPE3_PIECES = ("Da", "n", "iel")
+_PIECE_SIZE = 12
+_PIECE_WIDTH = 600
+
+
+def type3_pieces_at(path: str) -> str:
+    """A word in pieces as Chrome prints a web font: a Type3 font each, no letter shared.
+
+    One /FontDescriptor says they are one face, and the letters can't."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    letter = doc.get_new_xref()
+    doc.update_object(letter, "<<>>")
+    doc.update_stream(letter, b"600 0 0 0 600 700 d1 0 0 600 700 re f")
+    description = doc.get_new_xref()
+    doc.update_object(
+        description,
+        "<</Type/FontDescriptor/FontName/AAAAAA+Drawn-Bold/Flags 32"
+        "/FontBBox[0 0 600 700]/ItalicAngle 0>>",
+    )
+    fonts, lines, x = [], [], 72.0
+    for number, text in enumerate(TYPE3_PIECES):
+        codes = {_PIECE_CODES[ch]: ch for ch in text}
+        font = _type3_copy(
+            doc, codes, letter=letter, prefix="A", table=_PIECE_CODES, description=description
+        )
+        fonts.append(f"/F{number} {font}")
+        shown = "".join(f"{_PIECE_CODES[ch]:02X}" for ch in text)
+        lines.append(f"BT /F{number} {_PIECE_SIZE} Tf {x} 700 Td <{shown}> Tj ET")
+        x += len(text) * _PIECE_WIDTH * _PIECE_SIZE / 1000
+    content = doc.get_new_xref()
+    doc.update_object(content, "<<>>")
+    doc.update_stream(content, "\n".join(lines).encode())
+    doc.xref_set_key(page.xref, "Resources", f"<</Font<<{' '.join(fonts)}>>>>")
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    doc.save(path)
+    return path
+
+
 def type3_copies_at(path: str) -> str:
     doc = pymupdf.open()
     page = doc.new_page()
@@ -224,9 +264,15 @@ def type3_copies_at(path: str) -> str:
 
 
 def _type3_copy(
-    doc: pymupdf.Document, codes: dict[int, str], *, letter: int, prefix: str
+    doc: pymupdf.Document,
+    codes: dict[int, str],
+    *,
+    letter: int,
+    prefix: str,
+    table: dict[str, int] = _TYPE3_CODES,
+    description: int | None = None,
 ) -> str:
-    last = max(_TYPE3_CODES.values())
+    last = max(table.values())
     widths = " ".join("600" if code in codes else "0" for code in range(1, last + 1))
     names = " ".join(f"{code}/g{code}" for code in codes)
     drawings = "".join(f"/g{code} {letter} 0 R" for code in codes)
@@ -236,11 +282,14 @@ def _type3_copy(
     for x in xref.values():
         doc.update_object(x, "<<>>")
     doc.update_stream(xref["to_unicode"], letter_list)
-    doc.update_object(
-        xref["descriptor"],
-        f"<</Type/FontDescriptor/FontName/{prefix * 3}AAA+Drawn-Regular/Flags 32"
-        "/FontBBox[0 0 600 700]/ItalicAngle 0>>",
-    )
+    if description is not None:
+        xref["descriptor"] = description
+    else:
+        doc.update_object(
+            xref["descriptor"],
+            f"<</Type/FontDescriptor/FontName/{prefix * 3}AAA+Drawn-Regular/Flags 32"
+            "/FontBBox[0 0 600 700]/ItalicAngle 0>>",
+        )
     doc.update_object(
         xref["font"],
         "<</Type/Font/Subtype/Type3/FontBBox[0 0 600 700]/FontMatrix[0.001 0 0 0.001 0 0]"

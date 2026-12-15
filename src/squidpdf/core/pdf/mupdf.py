@@ -369,7 +369,14 @@ class _MuPDFDriver:
             resource=listed.resource,
             codes_are_cids=listed.encoding == _IDENTITY_ACROSS,
             in_form=listed.referencer != 0,
+            description_object=self._description_object(listed.font_object)
+            if kind == "Type3"
+            else None,
         )
+
+    def _description_object(self, font_object: int) -> int | None:
+        value_type, value = self.doc.xref_get_key(font_object, "FontDescriptor")
+        return int(value.split()[0]) if value_type == PDF_REFERENCE else None
 
     def _type3_name(self, font_object: int) -> str:
         value_type, value = self.doc.xref_get_key(font_object, "Name")

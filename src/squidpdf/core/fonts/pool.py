@@ -192,11 +192,14 @@ def _previewed_widths(embedded: EmbeddedFont) -> dict[str, float]:
     return {ch: embedded.program.advance(ch) * EM for ch in previewed}
 
 
-def why_unlike_listed(copy: FontCopy, listed: Mapping[str, float] | None) -> Message | None:
+def why_unlike_listed(
+    copy: FontCopy, listed: Mapping[str, float] | None, *, described_alike: bool = False
+) -> Message | None:
+    """`described_alike`: the file says it is one face, so few shared letters is no doubt."""
     if listed is None:
         return Message("font_no_width_list")
     shared = [ch for ch in copy.widths if ch in listed and not ch.isspace()]
-    if len(shared) < constants.SAME_FONT_SHARED:
+    if len(shared) < constants.SAME_FONT_SHARED and not described_alike:
         return Message("copy_too_few_shared")
     widths_differ = any(
         abs(copy.widths[ch] - listed[ch]) > constants.SAME_WIDTH for ch in shared
@@ -214,4 +217,10 @@ def why_turned_away(
     if not (same_kind and same_way):
         return Message("copy_stored_apart")
     pool_widths = {ch: letters[ch].widths[ch] for ch in other.widths if ch in letters}
-    return why_unlike_listed(other, pool_widths)
+    described = own.font.description_object
+    described_alike = (
+        own.font.kind == "type3"
+        and described is not None
+        and other.font.description_object == described
+    )
+    return why_unlike_listed(other, pool_widths, described_alike=described_alike)
