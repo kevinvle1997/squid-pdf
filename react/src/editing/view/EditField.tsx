@@ -63,7 +63,10 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
   const leave = useLeaveTyping(chip);
   const takeRefocus = useCallback(
     (input: HTMLInputElement | null) => {
-      if (refocus === null || input === null) return;
+      if (input === null) return;
+      // Not `autoFocus`: it scrolls a field wider than the window to its end, away from the word pressed.
+      if (refocus === null && !placed.current) input.focus({ preventScroll: true });
+      if (refocus === null) return;
       // Sent back while it has focus already: no focus event comes to take it, so it's taken here.
       if (input === document.activeElement) focusMoved(editor);
       else input.focus();
@@ -100,7 +103,6 @@ export function EditField({ span, info }: { span: SpanInfo; info: PageInfo }) {
           {...fileDrop}
           ref={watchPage}
           data-span-field=""
-          autoFocus
           onFocus={place}
           className={trouble !== "" ? styles.troubleInput : styles.input}
           spellCheck={false}

@@ -1222,6 +1222,53 @@ function lastRendered() {
   return vi.mocked(renderStrips).mock.lastCall?.[1].edits ?? [];
 }
 
+describe("a line wider than the window, zoomed in", () => {
+  const WORDS = "a line of words that runs wider than the window once the page is zoomed in a long way";
+  const fonts = [aFont("Times-Roman", { glyphs: halfWideGlyphs("abcdefghijklmnopqrstuvwxyz ") })];
+  const run = (id: string, text: string, [x0, x1]: [number, number]) =>
+    aSpan({ id, text, size: 20, bbox: { x0, y0: 100, x1, y1: 124 } });
+  const CUT = WORDS.indexOf("wider");
+  const CUT_AT = 40 + (520 * CUT) / WORDS.length;
+  const ONE_RUN = aDoc({ spans: [run("wide", WORDS, [40, 560])], fonts });
+  const TWO_RUNS = aDoc({
+    spans: [run("first", WORDS.slice(0, CUT), [40, CUT_AT]), run("rest", WORDS.slice(CUT), [CUT_AT, 560])],
+    lines: [{ span_ids: ["first", "rest"], room_pt: 20 }],
+    fonts,
+  });
+
+  test.each([
+    ["one run", ONE_RUN],
+    ["two runs", TWO_RUNS],
+  ])(
+    "a click on a word of %s opens its field where it was pressed, and the page stays where it was",
+    async (_, doc) => {
+      await inWindow(700, 600, async () => {
+        const screen = await openEditor({ doc });
+        const zoomIn = screen.getByRole("button", { name: "Zoom in", exact: true });
+        for (let step = 0; step < 4; step++) await zoomIn.click();
+        const pages = screen.getByRole("main").element();
+        screen.getByRole("region", { name: "Page 1", exact: true }).element().scrollIntoView();
+        const marked = await drawnButton(screen, WORDS, { exact: true });
+        const mark = marked.element();
+        expect(mark.getBoundingClientRect().width).toBeGreaterThan(window.innerWidth);
+        // The line starts off the window to the left and ends off it to the right: focus would scroll to either.
+        pages.scrollLeft += mark.getBoundingClientRect().left + 300;
+        const scrolled = pages.scrollLeft;
+        const pressed = mark.getBoundingClientRect().left + 340;
+
+        await marked.click({ position: { x: 340, y: 10 } });
+        const field = screen.getByRole("textbox");
+        await expect.element(field).toHaveFocus();
+
+        expect(pages.scrollLeft).toBe(scrolled);
+        const shown = field.element().getBoundingClientRect();
+        expect(shown.left).toBeLessThanOrEqual(pressed);
+        expect(shown.right).toBeGreaterThan(pressed);
+      });
+    },
+  );
+});
+
 describe("new text", () => {
   const red = aSpan({ ...span, color: [0.8, 0, 0] });
   const RED_DOC = aDoc({
