@@ -51,3 +51,7 @@
   /* A blend can't see through the fill this mode forces on the box, so it has none. */
   .redacted.underNewText, .redactedRun.underNewText { background: transparent; }
 }
+/* Under a dark theme of this mode the tint is forced to black, which multiplies over the words: there it keeps its own colour. */
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .span[data-hovered]:not(.redacted) { forced-color-adjust: none; }
+}

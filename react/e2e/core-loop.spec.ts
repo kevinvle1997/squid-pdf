@@ -92,6 +92,24 @@ async function startEdit(page: Page, { line = LINE, exact = false } = {}): Promi
   return page.getByRole("textbox", { name: `Change “${line}”` });
 }
 
+/** The share of a mark's picture that is light, as paper is: words under it are read only where it is. */
+async function lightShareOf(mark: Locator): Promise<number> {
+  const picture = (await mark.screenshot()).toString("base64");
+  return mark.page().evaluate(async (png) => {
+    const bytes = Uint8Array.from(atob(png), (byte) => byte.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const drawing = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    if (drawing === null) throw new Error("the browser draws on a canvas");
+    drawing.drawImage(image, 0, 0);
+    const { data } = drawing.getImageData(0, 0, image.width, image.height);
+    let light = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      if ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0) > 3 * 128) light += 1;
+    }
+    return (4 * light) / data.length;
+  }, picture);
+}
+
 async function edit(page: Page, text: string) {
   const field = await startEdit(page);
   await field.fill(text);
@@ -376,6 +394,34 @@ test("find counts a date on both pages, Change all changes both, and the undo it
   await expect(page.locator("img[data-strip]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: LINE })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Change to" })).toHaveValue("15 March 2026");
+});
+
+test.describe("in a dark high-contrast theme", () => {
+  test.use({ colorScheme: "dark", forcedColors: "active" });
+  // A picture taken in WebKit adds a style of Playwright's own, which the page's policy refuses.
+  test.skip(({ browserName }) => browserName !== "chromium", "the marks' pictures are read in Chromium");
+
+  test("a line pointed at, a place found and a place shown from the count keep their words in view", async ({
+    page,
+  }) => {
+    await open(page);
+    const line = page.getByRole("button", { name: LINE });
+    await line.hover();
+    await expect.poll(() => lightShareOf(line)).toBeGreaterThan(0.5);
+
+    await page.keyboard.press("Control+f");
+    await page.getByRole("textbox", { name: "Find" }).fill("14 March 2026");
+    await expect.poll(() => lightShareOf(page.locator("[data-found]").first())).toBeGreaterThan(0.5);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: /similar font/ }).click();
+    await page
+      .getByRole("button", { name: /^Show the places in/ })
+      .first()
+      .click();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => lightShareOf(page.locator("[data-shown]").first())).toBeGreaterThan(0.5);
+  });
 });
 
 test("Cmd+S while still typing exports the edit being typed", async ({ page }) => {
