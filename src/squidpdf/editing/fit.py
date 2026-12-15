@@ -351,6 +351,7 @@ def line_fit(
     spans: Sequence[Span],
     texts: Sequence[str],
     *,
+    cut_from: Sequence[Span],
     keys: Sequence[str],
     room_pt: float,
     next_x: float | None,
@@ -360,10 +361,14 @@ def line_fit(
 
     The room ends at a split before `next_x`; a way out scales only the changed runs.
     """
-    own = [engine.fit.plan_for(span, span.text) for span in spans]
+    # Planned as the span each is cut from: a part alone says nothing of how its span is spaced.
+    own = [
+        engine.fit.plan_for(whole, span.text)
+        for span, whole in zip(spans, cut_from, strict=True)
+    ]
     plans = [
-        own_plan if text == span.text else engine.fit.plan_for(span, text)
-        for span, text, own_plan in zip(spans, texts, own, strict=True)
+        own_plan if text == span.text else engine.fit.plan_for(whole, text)
+        for span, whole, text, own_plan in zip(spans, cut_from, texts, own, strict=True)
     ]
     widths = [
         RunWidths(
@@ -385,22 +390,23 @@ def line_fit(
                 engine,
                 span,
                 text,
+                cut_from=whole,
                 key=key,
                 x=x,
                 changed=run.changed,
                 plan=plan,
                 laid_out=laid_out,
             )
-            for span, text, key, x, run, plan in zip(
-                spans, texts, keys, laid_out.starts, widths, plans, strict=True
+            for span, whole, text, key, x, run, plan in zip(
+                spans, cut_from, texts, keys, laid_out.starts, widths, plans, strict=True
             )
         ]
     )
 
 
-def kept_run(engine: Engine, span: Span, *, key: str) -> RunFitted:
-    """A part of a cut span no edit takes, drawn again where it is, as it was."""
-    plan = engine.fit.plan_for(span, span.text)
+def kept_run(engine: Engine, span: Span, *, cut_from: Span, key: str) -> RunFitted:
+    """A part of `cut_from` no edit takes, drawn again where it is, spaced as its span is."""
+    plan = engine.fit.plan_for(cut_from, span.text)
     x, _baseline = span.origin
     return RunFitted(
         key,
@@ -411,7 +417,7 @@ def kept_run(engine: Engine, span: Span, *, key: str) -> RunFitted:
         moved=False,
         report=FitReport(delta_pt=0.0),
         plan=plan,
-        verdict=_verdict_of(engine, span, span.text, plan=plan),
+        verdict=_verdict_of(engine, cut_from, span.text, plan=plan),
     )
 
 
@@ -420,6 +426,7 @@ def _run_fitted(
     span: Span,
     text: str,
     *,
+    cut_from: Span,
     key: str,
     x: float,
     changed: bool,
@@ -442,7 +449,8 @@ def _run_fitted(
         moved=abs(x - span.origin[0]) > MOVED_PT,
         report=report,
         plan=plan,
-        verdict=_verdict_of(engine, span, text, plan=plan),
+        # Its span is drawn again whole, so the edit matches the page only where that does.
+        verdict=_verdict_of(engine, cut_from, text, plan=plan),
     )
     strategy = laid_out.report.strategy
     if not changed or strategy == "as-is":

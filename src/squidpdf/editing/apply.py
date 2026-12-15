@@ -444,6 +444,7 @@ def _line_fit_of(engine: Engine, cut: _CutLine) -> LineFitted:
             engine,
             cut.parts,
             [run.text for run in edit.runs],
+            cut_from=cut.edited.spans,
             keys=cut.keys,
             room_pt=cut.edited.room_pt,
             next_x=cut.next_x,
@@ -491,7 +492,7 @@ def _kept_parts(engine: Engine, span: Span, cuts: list[_CutLine]) -> list[RunFit
     ]
     # Each starts and ends where an edit's part does, which was found, so each is too.
     return [
-        kept_run(engine, part, key=run_key(span.id, taken.start))
+        kept_run(engine, part, cut_from=span, key=run_key(span.id, taken.start))
         for taken, part in parts
         if part is not None
     ]
