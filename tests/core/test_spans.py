@@ -29,7 +29,7 @@ def _piece(
 
 
 def _texts(line: list[TextPiece]) -> list[str]:
-    return [span.text for span in build_index([[line]])]
+    return [span.text for span in build_index([[line]], drawn=[[]])]
 
 
 def test_pieces_split_for_spacing_merge_back_into_one_span():
@@ -61,7 +61,7 @@ def test_a_piece_carries_on_the_span_only_close_by_and_in_its_style(then, carrie
 def test_blank_runs_are_no_span_and_identical_ones_get_their_own_ids():
     cell = [_piece("12", 72, 84)]
     blank = [_piece("  ", 72, 80, baseline=_BASELINE + 20)]
-    index = build_index([[cell, blank, cell]])
+    index = build_index([[cell, blank, cell]], drawn=[[]])
     spans = list(index)
     assert_equal([span.text for span in spans], ["12", "12"], "spans, the blank run left out")
     assert_true(spans[0].id != spans[1].id, f"two spans share the id {spans[0].id}")

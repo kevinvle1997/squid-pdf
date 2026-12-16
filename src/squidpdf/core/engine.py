@@ -74,7 +74,8 @@ class Engine:
         lines_by_page = [self.driver.text_lines(page) for page in range(page_count)]
         for page, lines in enumerate(lines_by_page):
             self.fonts.keep_text_lines(page, lines)
-        return build_index(lines_by_page)
+        drawn = [self.driver.drawn_boxes(page) for page in range(page_count)]
+        return build_index(lines_by_page, drawn=drawn)
 
     def page_count(self) -> int:
         return self.driver.page_count()

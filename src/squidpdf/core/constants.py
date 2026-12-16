@@ -32,6 +32,9 @@ WORD_SPACING_MIN_EM = LETTER_SPACING_MIN_EM
 
 # A stroke's ink spreads a little past where it's drawn.
 LINE_EDGE_SLACK_PT = 1.0
+# A drawn upright bar this thin or thinner, between two runs, is a cell's border and ends
+# the text there; a wider one is a box or a picture, which a line may sit beside.
+RULE_MAX_WIDTH_PT = 3.0
 
 ROOM_TOUCH_PT = 0.1  # boxes overlapping by less than this don't touch: a hairline is no wall
 # Searched apart, so a frame doesn't widen the search through a chart's many short strokes.
@@ -61,7 +64,7 @@ PNG_COLOR_LEVEL = 6  # the usual level, MuPDF's own: lower made some photos larg
 JPEG_QUALITY = 75
 
 # Bump it when what's drawn or judged changes, so nothing older is reused.
-LIBRARY_VERSION = "19"
+LIBRARY_VERSION = "20"
 
 # Part of `build`: a new pin judges every document again.
 GOOGLE_FONTS_COMMIT = "23e54b51ddffbc7713c583748e3bd86f62b1fa4a"
@@ -78,6 +81,7 @@ ANALYSIS_TUNING = {
     "gap_ratio": GAP_RATIO,
     "kerning_pt": KERNING_PT,
     "line_edge_slack_pt": LINE_EDGE_SLACK_PT,
+    "rule_max_width_pt": RULE_MAX_WIDTH_PT,
     "tolerance_pt": TOLERANCE_PT,
     "room_touch_pt": ROOM_TOUCH_PT,
     "letter_spacing_min_em": LETTER_SPACING_MIN_EM,
