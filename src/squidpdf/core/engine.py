@@ -23,6 +23,7 @@ from squidpdf.core.pdf.driver import DriverFactory, PdfDriver
 from squidpdf.core.pdf.mupdf import DRIVER_BUILD, MUPDF_FAILURES, open_driver, open_face
 from squidpdf.core.plan import DrawPlan, DrawPlanner, letter_widths
 from squidpdf.core.redaction import RedactionCheck, any_word_left, holds, whole_words, without
+from squidpdf.core.text.cuts import cut_at_drawings
 from squidpdf.core.text.fidelity import FidelityReport
 from squidpdf.core.text.lines import lines_on
 from squidpdf.core.text.room import line_rooms_on, rooms_on
@@ -71,10 +72,17 @@ class Engine:
     def index(self) -> SpanIndex:
         """Call it on the pristine file: an edited file's spans get other ids."""
         page_count = self.driver.page_count()
-        lines_by_page = [self.driver.text_lines(page) for page in range(page_count)]
+        drawn = [self.driver.drawn_boxes(page) for page in range(page_count)]
+        lines_by_page = [
+            cut_at_drawings(
+                self.driver.text_lines(page),
+                drawn=drawn[page],
+                letters_in=partial(self.driver.letters_in, page),
+            )
+            for page in range(page_count)
+        ]
         for page, lines in enumerate(lines_by_page):
             self.fonts.keep_text_lines(page, lines)
-        drawn = [self.driver.drawn_boxes(page) for page in range(page_count)]
         return build_index(lines_by_page, drawn=drawn)
 
     def page_count(self) -> int:

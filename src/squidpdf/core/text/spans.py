@@ -100,6 +100,8 @@ def _merge(pieces: list[TextPiece], walls: _Walls) -> list[list[TextPiece]]:
 
 
 def _continues(previous: TextPiece, piece: TextPiece, walls: _Walls) -> bool:
+    if piece.cut_before:
+        return False
     if not same_font(previous, piece):
         return False
     if abs(previous.size - piece.size) > constants.SIZE_EPS:
