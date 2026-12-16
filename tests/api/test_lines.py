@@ -200,6 +200,39 @@ def test_cells_a_border_stands_between_are_each_their_own_text_and_other_phrases
         assert_close(after[cell], before[cell], 0.01, f"where {cell} starts")
 
 
+_PACKED_GAP_EM = 0.25  # so tight that MuPDF reads both cells as one piece, a space between
+
+
+def _packed_page() -> bytes:
+    """Two amounts a border apart, and a phrase the same gap apart with no border."""
+    drawing = []
+    for text, at in (("18,250.50", 700), ("Pay", 600)):
+        second = text if at == 700 else "now"
+        width = pymupdf.get_text_length(text, fontsize=_SIZE)
+        gap = _PACKED_GAP_EM * _SIZE
+        drawing.append(f"BT /F {_SIZE} Tf {_LEFT} {at} Td ({text}) Tj ET")
+        drawing.append(f"BT /F {_SIZE} Tf {_LEFT + width + gap} {at} Td ({second}) Tj ET")
+        if at == 700:
+            drawing.append(_rule(_LEFT + width + gap / 2, 692, _LEFT + width + gap / 2, 714))
+    return drawn_page(" ".join(drawing))
+
+
+def test_two_cells_a_border_stands_between_inside_one_piece_are_each_their_own_text(mine):
+    sent = _packed_page()
+    doc = upload(mine, sent).json()
+
+    texts = [span["text"].strip() for span in doc["spans"]]
+    assert_equal(sorted(texts), sorted(["18,250.50", "18,250.50", "Pay now"]), "the texts")
+
+    amount = span_starting(doc, 0, "18,250.50")
+    edits = [{"kind": "replace", "span_id": amount["id"], "text": "18,350.50"}]
+    exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
+
+    before = [x0 for x0, *_rest in pymupdf.open(stream=sent)[0].get_text("words")]
+    after = [x0 for x0, *_rest in pymupdf.open(stream=exported.content)[0].get_text("words")]
+    assert_close(after[1], before[1], 0.01, "where the amount after the border starts")
+
+
 def test_a_lines_room_is_the_least_any_of_its_spans_has_with_the_line_moving_as_one(lines_doc):
     sentence = _line_with(lines_doc, "spans")
     last = span_starting(lines_doc, 0, SENTENCE[2][0])

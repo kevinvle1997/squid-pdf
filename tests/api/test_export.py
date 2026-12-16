@@ -1679,15 +1679,21 @@ _HIGHLIGHTED_DATE = (
 )
 
 
-@pytest.mark.parametrize("typed", ["Due on 31 March", "Due by 30 March"])
-def test_words_drawn_over_a_highlight_still_show_once_their_line_is_edited(mine, typed):
+@pytest.mark.parametrize(
+    ("starts", "typed", "read"),
+    [("Due by", "Due on", "Due on 31 March"), (" 31 March", " 30 March", "Due by 30 March")],
+)
+def test_words_drawn_over_a_highlight_still_show_once_their_line_is_edited(
+    mine, starts, typed, read
+):
     doc = upload(mine, drawn_page(_HIGHLIGHTED_DATE)).json()
-    line = span_starting(doc, 0, "Due by 31 March")
-    replace = {"kind": "replace", "span_id": line["id"], "text": typed}
+    # The highlight's edge cuts the line in two spans: one before it, one on it.
+    span = span_starting(doc, 0, starts)
+    replace = {"kind": "replace", "span_id": span["id"], "text": typed}
 
     pdf = _opened(_export(mine, doc, [replace]))
 
-    assert_equal(pdf[0].get_text().strip(), typed, "the line read back")
+    assert_equal(pdf[0].get_text().strip(), read, "the line read back")
     highlight = pdf[0].get_pixmap(clip=_HIGHLIGHT)
     assert_false(highlight.is_unicolor, "the highlight is one colour: no word shows on it")
 

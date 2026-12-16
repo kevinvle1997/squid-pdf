@@ -36,6 +36,10 @@ LINE_EDGE_SLACK_PT = 1.0
 # the text there; a wider one is a box or a picture, which a line may sit beside.
 RULE_MAX_WIDTH_PT = 3.0
 
+# A drawing taller than this many times a run's height is a background or a stamp, not a mark
+# on its words (an underline, strike or marker): its edge doesn't cut the run.
+DECORATION_HEIGHT_RATIO = 2.0
+
 ROOM_TOUCH_PT = 0.1  # boxes overlapping by less than this don't touch: a hairline is no wall
 # Searched apart, so a frame doesn't widen the search through a chart's many short strokes.
 ROOM_TALL_ART_LINES = 4.0
@@ -64,7 +68,7 @@ PNG_COLOR_LEVEL = 6  # the usual level, MuPDF's own: lower made some photos larg
 JPEG_QUALITY = 75
 
 # Bump it when what's drawn or judged changes, so nothing older is reused.
-LIBRARY_VERSION = "20"
+LIBRARY_VERSION = "21"
 
 # Part of `build`: a new pin judges every document again.
 GOOGLE_FONTS_COMMIT = "23e54b51ddffbc7713c583748e3bd86f62b1fa4a"
@@ -82,6 +86,7 @@ ANALYSIS_TUNING = {
     "kerning_pt": KERNING_PT,
     "line_edge_slack_pt": LINE_EDGE_SLACK_PT,
     "rule_max_width_pt": RULE_MAX_WIDTH_PT,
+    "decoration_height_ratio": DECORATION_HEIGHT_RATIO,
     "tolerance_pt": TOLERANCE_PT,
     "room_touch_pt": ROOM_TOUCH_PT,
     "letter_spacing_min_em": LETTER_SPACING_MIN_EM,

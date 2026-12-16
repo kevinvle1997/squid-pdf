@@ -329,6 +329,73 @@ def test_a_word_of_the_line_below_starting_where_two_runs_meet_leaves_them_one_l
     assert_equal([span["text"] for span in joined], [text for text, _ in _BILL], "the line")
 
 
+_MARKED = "The contract is underlined for emphasis here and marked text here today."
+_MARKED_AT = (_LEFT, 220)
+# A rule goes under the first, a marker behind the second.
+_MARKED_WORDS = ("underlined for emphasis here", "marked text here")
+
+
+def _marked_page() -> bytes:
+    """One style throughout, so the file draws it in one run, with a drawing on part of it."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    x, baseline = float(_MARKED_AT[0]), float(_MARKED_AT[1])
+    page.insert_text((x, baseline), _MARKED, fontsize=_SIZE, fontname="helv")
+
+    def edges_of(words: str) -> tuple[float, float]:
+        start = _MARKED.index(words)
+        before, through = _MARKED[:start], _MARKED[: start + len(words)]
+        return (
+            x + pymupdf.get_text_length(before, "helv", _SIZE),
+            x + pymupdf.get_text_length(through, "helv", _SIZE),
+        )
+
+    underlined, marked = (edges_of(words) for words in _MARKED_WORDS)
+    page.draw_line((underlined[0], baseline + 2), (underlined[1], baseline + 2), width=0.5)
+    marker = pymupdf.Rect(marked[0], baseline - _SIZE, marked[1], baseline + 2)
+    page.draw_rect(marker, color=None, fill=(1, 1, 0))
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize(
+    ("word", "typed", "stays"),
+    [
+        ("contract", "deal", "underlined"),
+        ("emphasis", "stress", "and"),
+        ("underlined", "marked", "and"),
+        ("today", "now", "marked"),
+    ],
+)
+def test_a_change_never_slides_words_out_from_under_a_drawing_on_part_of_the_line(
+    mine, word, typed, stays
+):
+    doc = upload(mine, _marked_page()).json()
+    span = next(span for span in doc["spans"] if word in span["text"])
+    edit = {"kind": "replace", "span_id": span["id"], "text": span["text"].replace(word, typed)}
+
+    saved = _saved_letters(mine, doc, [{**edit, "strategy": "shrink"}])
+
+    drawn = _MARKED_AT[0] + pymupdf.get_text_length(
+        _MARKED[: _MARKED.index(stays)], "helv", _SIZE
+    )
+    assert_close(
+        _letter_x(saved, stays, baseline=_MARKED_AT[1]), drawn, _MOVED, f"where {stays!r} is"
+    )
+
+
+def test_two_marks_meeting_at_a_space_leave_no_text_of_that_space_alone(mine):
+    doc = pymupdf.open(stream=_marked_page(), filetype="pdf")
+    x, baseline = float(_MARKED_AT[0]), float(_MARKED_AT[1])
+    struck_to = x + pymupdf.get_text_length("The contract is", "helv", _SIZE)
+    doc[0].draw_line((x, baseline - 4), (struck_to, baseline - 4), width=0.5)
+
+    spans = upload(mine, doc.tobytes()).json()["spans"]
+
+    blank = [span["text"] for span in spans if not span["text"].strip()]
+    assert_equal(blank, [], "the texts of only a space")
+    assert_equal(spans[0]["text"].strip(), "The contract is", "the struck words")
+
+
 def test_a_line_in_pieces_of_one_type3_face_is_edited_in_its_own_drawings(mine, tmp_path):
     doc = upload(mine, Path(type3_pieces_at(str(tmp_path / "pieces.pdf"))).read_bytes()).json()
     spans = _line_of(doc, "Da")
