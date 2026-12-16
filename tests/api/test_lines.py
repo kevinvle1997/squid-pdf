@@ -35,6 +35,9 @@ _SPACED_APART = (
 _ROW = ("2", "$450.00", "$900.00")
 _COLUMN_GAP_EM = 0.6  # past a word space, short of where MuPDF itself starts a new line
 _KERNED_APART = "[(Pay) -600 (now)] TJ"  # one string, its words set apart by a kern alone
+_BOXED_ROW = ("12,000.00", "13,500.00", "9,250.00")
+_TIGHT_GAP_EM = 0.3  # under a word space, the least MuPDF reads a space into
+_PHRASE = ("Pay", "now")
 
 
 def _lines_page() -> bytes:
@@ -81,6 +84,35 @@ def _row_page() -> bytes:
         cells.append(f"BT /F {_SIZE} Tf {x} 700 Td ({cell}) Tj ET")
         x += pymupdf.get_text_length(cell, fontsize=_SIZE) + _COLUMN_GAP_EM * _SIZE
     return drawn_page(" ".join([*cells, f"BT /F {_SIZE} Tf {_LEFT} 600 Td {_KERNED_APART} ET"]))
+
+
+def _runs_drawn(texts: tuple[str, ...], *, at: float, x: float) -> tuple[str, list[float]]:
+    """Each in a text object of its own, a tight gap apart: where a cell's border would fall."""
+    drawn, edges = [], []
+    for text in texts:
+        drawn.append(f"BT /F {_SIZE} Tf {x} {at} Td ({text}) Tj ET")
+        x += pymupdf.get_text_length(text, fontsize=_SIZE)
+        edges.append(x + _TIGHT_GAP_EM * _SIZE / 2)
+        x += _TIGHT_GAP_EM * _SIZE
+    return " ".join(drawn), edges[:-1]
+
+
+def _rule(x0: float, y0: float, x1: float, y1: float, width: float = 0.5) -> str:
+    return f"{width} w {x0} {y0} m {x1} {y1} l S"
+
+
+def _bordered_page() -> bytes:
+    """A row of amounts with a border between each, and phrases the same gap apart with none."""
+    cells, borders = _runs_drawn(_BOXED_ROW, at=700, x=_LEFT)
+    phrase, _none = _runs_drawn(_PHRASE, at=600, x=_LEFT)
+    drawing = [cells, phrase, *(_rule(x, 692, x, 714) for x in borders)]
+    underlined, _none = _runs_drawn(_PHRASE, at=500, x=_LEFT)
+    boxed, _none = _runs_drawn(_PHRASE, at=400, x=_LEFT)
+    ruled_out, _none = _runs_drawn(_PHRASE, at=300, x=_LEFT)
+    drawing += [underlined, _rule(_LEFT, 498, _LEFT + 50, 498)]
+    drawing += [boxed, f"{_LEFT - 4} 394 60 18 re S"]
+    drawing += [ruled_out, _rule(_LEFT - 20, 100, _LEFT - 20, 760)]
+    return drawn_page(" ".join(drawing))
 
 
 def _starts_of(pdf: pymupdf.Document) -> dict[str, float]:
@@ -148,6 +180,24 @@ def test_cells_drawn_a_column_apart_are_each_their_own_text_and_an_edit_moves_no
     for cell in _ROW[:2]:
         assert_close(after[cell], before[cell], 0.01, f"where {cell} starts")
     assert_close(after["$950.00"], before[_ROW[2]], 0.01, "where the edited cell starts")
+
+
+def test_cells_a_border_stands_between_are_each_their_own_text_and_other_phrases_stay_one(mine):
+    sent = _bordered_page()
+    doc = upload(mine, sent).json()
+
+    texts = [span["text"] for span in doc["spans"]]
+    assert_equal(sorted(texts), sorted([*_BOXED_ROW, *([" ".join(_PHRASE)] * 4)]), "the texts")
+    assert_equal(doc["lines"], [], "the lines joining cells, or splitting a phrase")
+
+    amount = span_starting(doc, 0, _BOXED_ROW[1])
+    edits = [{"kind": "replace", "span_id": amount["id"], "text": "13,900.00"}]
+    exported = mine.post(f"/api/documents/{doc['id']}/export", json={"edits": edits})
+
+    before = _starts_of(pymupdf.open(stream=sent))
+    after = _starts_of(pymupdf.open(stream=exported.content))
+    for cell in (_BOXED_ROW[0], _BOXED_ROW[2]):
+        assert_close(after[cell], before[cell], 0.01, f"where {cell} starts")
 
 
 def test_a_lines_room_is_the_least_any_of_its_spans_has_with_the_line_moving_as_one(lines_doc):
