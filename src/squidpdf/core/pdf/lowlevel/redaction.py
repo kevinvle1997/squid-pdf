@@ -111,6 +111,15 @@ class PageRedaction:
         for number in numbered:
             self.doc.update_object(number, PDF_NULL)
 
+    def drop_thumbnail(self, page: int) -> None:
+        mu = pymupdf.mupdf
+        mu.pdf_dict_del(mu.pdf_lookup_page_obj(pdf_of(self.doc), page), mu.PDF_ENUM_NAME_Thumb)
+
+    def drop_private_data(self, page: int) -> None:
+        mu = pymupdf.mupdf
+        page_obj = mu.pdf_lookup_page_obj(pdf_of(self.doc), page)
+        mu.pdf_dict_del(page_obj, mu.PDF_ENUM_NAME_PieceInfo)
+
     def link_boxes(self, page: int) -> list[Rect]:
         areas = [link.area for link in _links_on(self.doc, page)]
         return [Rect(area.x0, area.y0, area.x1, area.y1) for area in areas]

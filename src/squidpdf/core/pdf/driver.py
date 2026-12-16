@@ -108,6 +108,14 @@ class PdfDriver(Protocol):
         self, page: int, boxes: list[Rect], *, holding: Callable[[str], bool] | None = None
     ) -> None: ...
 
+    def drop_thumbnail(self, page: int) -> None:
+        """A picture of the page as it was: no re-reading finds its words, so it goes."""
+        ...
+
+    def drop_private_data(self, page: int) -> None:
+        """What another application stored on the page (PieceInfo), which may hold the words."""
+        ...
+
     def hidden_copies(self, page: int) -> list[str]: ...
 
     def rewrite_hidden_copies(self, page: int, rewritten: Callable[[str], str]) -> None:

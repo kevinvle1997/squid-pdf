@@ -244,6 +244,11 @@ class Engine:
             around = [line.bbox for line in lines if line.page == page]
             self.driver.drop_links(page, around, holding=holding)
 
+    def drop_thumbnails(self, pages: Iterable[int]) -> None:
+        """An edited page's thumbnail pictures the old text, a redacted one's the words."""
+        for page in pages:
+            self.driver.drop_thumbnail(page)
+
     def drop_hidden_copies(self, runs: list[RedactedRun]) -> None:
         """A signature goes whatever it holds: the redaction rewrites the file."""
         # Signatures included: a pattern of no words would match everywhere.
@@ -252,6 +257,7 @@ class Engine:
         for page, on_page in by_page(runs).items():
             words = whole_words(on_page)
             self.driver.rewrite_hidden_copies(page, partial(without, words))
+            self.driver.drop_private_data(page)
         self.driver.rewrite_document_hidden_copies(partial(without, whole_words(runs)))
         self.driver.drop_signatures()
 

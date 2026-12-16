@@ -484,6 +484,12 @@ class _MuPDFDriver:
     ) -> None:
         self.file.redaction.drop_links(page, boxes, holding=holding)
 
+    def drop_thumbnail(self, page: int) -> None:
+        self.file.redaction.drop_thumbnail(page)
+
+    def drop_private_data(self, page: int) -> None:
+        self.file.redaction.drop_private_data(page)
+
     def hidden_copies(self, page: int) -> list[str]:
         return self.file.page_hidden_copies.read(page)
 

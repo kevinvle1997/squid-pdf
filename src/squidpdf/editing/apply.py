@@ -599,6 +599,7 @@ def run(engine: Engine, steps: Sequence[Step]) -> Ran:
     # A redaction's links (a mailto: can carry its words) and hidden copies go too.
     engine.unlink(runs, lines=[each.span for each in redacted])
     engine.drop_hidden_copies(runs)
+    engine.drop_thumbnails(edited_by(steps))
     finished = [_finish_step(engine, step, stuck=stuck) for step in steps]
     return Ran(
         [notice for ran in finished for notice in ran.notices],
