@@ -486,6 +486,21 @@ test("a line with a bold word is edited in one field, each run in its own face, 
   }
 });
 
+test("a whole line typed over itself with one word changed keeps every other run in its own face", async ({ page }) => {
+  await open(page, boldSentence());
+  const field = await startEdit(page, { line: "Text is grouped into spans (one style)." });
+  await field.fill("Text is grouped into spans (one look).");
+  const runs = field.locator("[data-run]");
+  const words = () => runs.evaluateAll((each) => each.map((run) => run.textContent));
+  await expect.poll(words).toEqual(["Text is grouped into ", "spans", " (one look)."]);
+
+  await field.press("Enter");
+  await expect(page.locator("img[data-strip]")).toHaveCount(1);
+  const { spans } = await exportedDocument(page);
+  const fontsOf = (text: string) => spans.filter((span) => span.text === text).map((span) => span.font);
+  expect(fontsOf("spans")).toEqual([expect.stringMatching(/Bold/)]);
+});
+
 test("Change all in a line's bold word exports with the rest of the line moved along to it", async ({ page }) => {
   await open(page, boldSentence());
   await page.keyboard.press("Control+f");

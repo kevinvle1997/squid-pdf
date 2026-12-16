@@ -40,19 +40,40 @@ export function unionOf(spans: readonly SpanInfo[]): Box {
   };
 }
 
+/** Typed text replaces only what it changes: a whole line pasted over itself keeps every run's own letters in its own font. */
 export function runsEdited(
   runs: readonly string[],
   { start, end, typed }: { start: number; end: number; typed: string },
 ): string[] {
-  const into = runTypedInto(runs, start);
+  const replaced = runs.join("").slice(start, end);
+  const kept = sharedEnds(replaced, typed);
+  const from = start + kept.before;
+  const to = end - kept.after;
+  const words = typed.slice(kept.before, typed.length - kept.after);
+  const into = runTypedInto(runs, from);
   let runStart = 0;
   return runs.map((run, index) => {
-    const from = Math.min(Math.max(start - runStart, 0), run.length);
-    const to = Math.min(Math.max(end - runStart, 0), run.length);
+    const cutFrom = Math.min(Math.max(from - runStart, 0), run.length);
+    const cutTo = Math.min(Math.max(to - runStart, 0), run.length);
     runStart += run.length;
-    return run.slice(0, from) + (index === into ? typed : "") + run.slice(to);
+    return run.slice(0, cutFrom) + (index === into ? words : "") + run.slice(cutTo);
   });
 }
+
+/** How many UTF-16 units `a` and `b` share at their start and at their end, never splitting a surrogate pair. */
+function sharedEnds(a: string, b: string): { before: number; after: number } {
+  const shortest = Math.min(a.length, b.length);
+  let before = 0;
+  while (before < shortest && a[before] === b[before]) before++;
+  if (isHighSurrogate(a.charCodeAt(before - 1))) before--;
+  let after = 0;
+  while (after < shortest - before && a[a.length - 1 - after] === b[b.length - 1 - after]) after++;
+  if (isLowSurrogate(a.charCodeAt(a.length - after))) after--;
+  return { before, after };
+}
+
+const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
+const isLowSurrogate = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
 
 export function runTypedInto(runs: readonly string[], offset: number): number {
   let runEnd = 0;

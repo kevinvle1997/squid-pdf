@@ -32,6 +32,17 @@ test("a range typed over across runs comes out of each, what replaces it in the 
   expect(runsEdited(["", "", ""], { start: 0, end: 0, typed: "new" })).toEqual(["new", "", ""]);
 });
 
+test("a whole line typed over itself changes only the letters that differ, so every run keeps its own", () => {
+  const runs = ["☐", " I agree  ", "☐", " Send me the newsletter  ", "☒", " Renewal"];
+  const line = runs.join("");
+  const typed = line.replace("newsletter", "bulletin");
+  const edited = runsEdited(runs, { start: 0, end: line.length, typed });
+  expect(edited).toEqual(["☐", " I agree  ", "☐", " Send me the bulletin  ", "☒", " Renewal"]);
+  expect(runsEdited(runs, { start: 0, end: line.length, typed: line })).toEqual(runs);
+  expect(runsEdited(["ab", "cd"], { start: 1, end: 3, typed: "bX" })).toEqual(["abX", "d"]);
+  expect(runsEdited(["😀", "x"], { start: 0, end: 3, typed: "😁x" })).toEqual(["😁", "x"]);
+});
+
 test("a delete with only a caret takes the letter, the word or the line before or after it; a selection, itself", () => {
   const text = "Text is grouped into spans";
   expect(deletedBy("deleteContentBackward", text, [26, 26])).toEqual([25, 26]);
