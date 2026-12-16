@@ -1447,6 +1447,65 @@ def test_a_link_over_the_line_goes_when_it_holds_the_words_redacted(mine):
     assert_equal(saved[0].get_links(), [], "the links left on the page")
 
 
+def _with_page_keeps(sent: bytes) -> bytes:
+    """Each page gets a one-pixel thumbnail and private data holding the words as text."""
+    doc = pymupdf.open(stream=sent, filetype="pdf")
+    for page in doc.pages():
+        thumbnail = new_stream(
+            doc,
+            bytes(3),
+            Type="/XObject",
+            Subtype="/Image",
+            Width="1",
+            Height="1",
+            ColorSpace="/DeviceRGB",
+            BitsPerComponent="8",
+        )
+        doc.xref_set_key(page.xref, "Thumb", f"{thumbnail} 0 R")
+        doc.xref_set_key(page.xref, "PieceInfo", "<</Editor<</Notes(invoice 4800 draft)>>>>")
+    return doc.tobytes()
+
+
+def _page_keeps(saved: pymupdf.Document) -> list[tuple[str, str]]:
+    """Per page, whether its thumbnail and its private data are there, as "null" or its type."""
+    return [
+        (
+            saved.xref_get_key(page.xref, "Thumb")[0],
+            saved.xref_get_key(page.xref, "PieceInfo")[0],
+        )
+        for page in saved.pages()
+    ]
+
+
+def _pictures_in(saved: pymupdf.Document) -> int:
+    kinds = (saved.xref_get_key(xref, "Subtype")[1] for xref in range(1, saved.xref_length()))
+    return sum(kind == "/Image" for kind in kinds)
+
+
+def test_a_redaction_takes_its_pages_thumbnail_and_private_data_and_leaves_the_others(mine):
+    drawing = "BT /F 12 Tf 72 100 Td (Invoice 4800 paid) Tj ET"
+    doc = upload(mine, _with_page_keeps(drawn_page(drawing, pages=2))).json()
+    span = span_starting(doc, 0, "Invoice")
+
+    saved = _opened(_export(mine, doc, [_redact_words(span, range(8, 12))]))
+
+    expected = [("null", "null"), ("xref", "dict")]
+    assert_equal(_page_keeps(saved), expected, "each page's thumbnail and private data")
+    assert_equal(_pictures_in(saved), 1, "the pictures left anywhere in the file")
+
+
+def test_a_correction_takes_its_pages_thumbnail_and_keeps_the_private_data(mine):
+    drawing = "BT /F 12 Tf 72 100 Td (Invoice 4800 paid) Tj ET"
+    doc = upload(mine, _with_page_keeps(drawn_page(drawing, pages=2))).json()
+    span = span_starting(doc, 0, "Invoice")
+    edits = [{"kind": "replace", "span_id": span["id"], "text": "Invoice 4801 paid"}]
+
+    saved = _opened(_export(mine, doc, edits))
+
+    expected = [("null", "dict"), ("xref", "dict")]
+    assert_equal(_page_keeps(saved), expected, "each page's thumbnail and private data")
+
+
 _ADDRESS = "jane@acme.com"
 
 
